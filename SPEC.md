@@ -66,7 +66,7 @@ Each criterion is one observable behavior plus the check that returns pass or fa
 - Accessibility: WCAG 2.2 AA, checked by axe on every page. axe catches roughly a third to half of WCAG problems, so keyboard and print checks are added as their own criteria.
 - Performance: Lighthouse mobile score of at least 90 in each category.
 - Privacy: no cookies, no browser storage and no consent banner. No visitor data is collected beyond what Cloudflare Web Analytics processes.
-- Cost ceiling: 0 SEK a month for hosting, analytics and CI (free tiers; GitHub Actions has 2,000 free minutes a month for private repos). A custom domain, if chosen, is the only cost.
+- Cost ceiling: 0 SEK a month for hosting, analytics and CI (free tiers; GitHub Actions runs free on standard runners for public repos). A custom domain, if chosen, is the only cost.
 - Content language: English only.
 - Planned development dependencies, each to be approved in the scaffold pull request: `astro`, `@astrojs/check`, `typescript`, `@playwright/test`, `@axe-core/playwright`, `@lhci/cli`, and one PDF text reader for AC-6 (for example `pdfjs-dist`).
 
@@ -86,6 +86,7 @@ Each secret and setting by name, what it is for and where it is set. Names only:
 - Email alias: decided, but not created yet. The About page keeps a `[PLACEHOLDER]` email until it exists, so `npm run check:content` blocks release until then.
 - Cloudflare account: accepted, but not created yet. Until it exists, `PUBLIC_CF_ANALYTICS_TOKEN` stays unset and the site sends no stats (AC-15).
 - Required checks: when the CI workflow lands, add its jobs as required status checks to the `main` ruleset, so a failing check blocks the merge.
+- CodeQL: default setup is on but has no languages yet, because the repo has no code. GitHub adds JavaScript/TypeScript and GitHub Actions by itself once the scaffold pull request merges, and drops any language whose scan fails. After that merge, the owner checks under Settings, Advanced Security, CodeQL analysis that both languages are listed and the first scan passed.
 
 ## Decision log
 | Decision | Why | Rejected alternatives |
