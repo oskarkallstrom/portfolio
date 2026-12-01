@@ -57,7 +57,7 @@ Each criterion is one observable behavior plus the check that returns pass or fa
 - PDF generation fails during the build (for example, the browser is missing) -> the build fails; an old or missing PDF is never shipped.
 - The visitor prints the CV page from the browser -> the result matches the generated PDF (covered by AC-7).
 - Placeholder text is still present at release time -> `npm run check:content` fails, and the site must not be published until it passes.
-- The email address is harvested by spam bots, since the site is public and indexed -> accepted risk; see Open questions about using an alias.
+- The email address is harvested by spam bots, since the site is public and indexed -> the site shows a separate alias, never the owner's personal address, so a flooded alias can be replaced.
 
 ## Constraints
 - Astro with static output, TypeScript in strict mode, npm, Node 22 LTS (pinned in `.nvmrc`).
@@ -82,11 +82,11 @@ Each secret and setting by name, what it is for and where it is set. Names only:
 - Any criterion that could not be verified is listed with the reason.
 
 ## Open questions
-- Hosting and domain: where will the site deploy, and on which address? This decides `PUBLIC_SITE_URL`, and whether the host's build can run the browser that makes the PDF. If it can't, the site is built in GitHub Actions and the finished files are uploaded instead.
-- Email address on the site: a personal address or a separate alias? The page is public and indexed, so the address will attract spam.
+- Hosting and domain (deferred until there is a site to deploy): where will the site deploy, and on which address? This decides `PUBLIC_SITE_URL`, and whether the host's build can run the browser that makes the PDF. If it can't, the site is built in GitHub Actions and the finished files are uploaded instead.
 - Problem statement: confirm or correct the Problem section, which was inferred from the interview.
-- Cloudflare Web Analytics needs a free Cloudflare account, even if the site is hosted elsewhere. Is that acceptable?
-- GitHub plan: on the free plan, branch protection doesn't work on private repos. Either make the repo public or upgrade to GitHub Pro, so that the CI checks can block merges into `main`.
+- Email alias: decided, but not created yet. The About page keeps a `[PLACEHOLDER]` email until it exists, so `npm run check:content` blocks release until then.
+- Cloudflare account: accepted, but not created yet. Until it exists, `PUBLIC_CF_ANALYTICS_TOKEN` stays unset and the site sends no stats (AC-15).
+- Required checks: when the CI workflow lands, add its jobs as required status checks to the `main` ruleset, so a failing check blocks the merge.
 
 ## Decision log
 | Decision | Why | Rejected alternatives |
@@ -105,3 +105,6 @@ Each secret and setting by name, what it is for and where it is set. Names only:
 | Checks: type check, build, browser tests, WCAG 2.2 AA scan and Lighthouse at 90 or above | Owner picked all four kinds of check; AA is the current standard | Accessibility scan limited to serious and critical issues |
 | CI workflow on every pull request, added in the scaffold pull request | The owner approved a workflow. It is added together with `package.json` so it has something to run; added now, it would fail on every pull request | Claude runs the checks by hand and pastes the output |
 | Hosting decided later | Not needed until there is a site to deploy | Cloudflare Pages; Netlify; GitHub Pages |
+| Show a separate email alias, not the personal address | The page is public and indexed, so the address will attract spam; an alias can be replaced | The owner's personal address |
+| Cloudflare Web Analytics needs a free Cloudflare account; the owner accepts that | Cookie-free stats are free there, even with hosting elsewhere | Self-hosted stats; no stats |
+| Make the repo public and protect `main` with a ruleset (pull request required, no force pushes, no deletion), plus Dependabot alerts and secret scanning with push protection | Branch protection and secret scanning are free on public repos, and nothing in the repo is secret | GitHub Pro (about USD 4 a month); a private repo with no protection |

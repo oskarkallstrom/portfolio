@@ -37,6 +37,7 @@
 # Git workflow
 - Never commit to main and never force-push. Work on a branch named claude/<short-topic> and open a pull request.
 - One topic per pull request. Say what changed, why, and how you tested it.
+- Watch every pull request you open (subscribe to its activity) without asking, so comments and check results reach you. Stop watching once it is merged or closed.
 - Ask before you edit .github/workflows/, .claude/settings.json, .gitignore or .env.
 - Never commit build output, node_modules, logs or data exports.
 - Follow Verifying your work before you call a task done, and report a failure as a failure.
