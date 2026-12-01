@@ -1,7 +1,7 @@
 # SPEC: Portfolio site, version 1 (About and CV)
 
 ## Problem
-The owner, a product manager, has no single up-to-date home for their professional profile. The CV lives in separate documents and on LinkedIn, so keeping one current version and sharing a link or PDF takes manual work every time. Later, the owner also wants a place to show the hobby projects they build. (This statement was inferred from the setup interview. See Open questions.)
+The owner, a product manager, has no single up-to-date home for their professional profile. The CV lives in separate documents and on LinkedIn, so keeping one current version and sharing a link or PDF takes manual work every time. Later, the owner also wants a place to show the hobby projects they build.
 
 ## Users and situation
 - Primary: the owner. They keep their profile and CV in one place, edit it in plain text files, and share a link or a PDF when needed.
@@ -83,7 +83,6 @@ Each secret and setting by name, what it is for and where it is set. Names only:
 
 ## Open questions
 - Hosting and domain (deferred until there is a site to deploy): where will the site deploy, and on which address? This decides `PUBLIC_SITE_URL`, and whether the host's build can run the browser that makes the PDF. If it can't, the site is built in GitHub Actions and the finished files are uploaded instead.
-- Problem statement: confirm or correct the Problem section, which was inferred from the interview.
 - Email alias: decided, but not created yet. The About page keeps a `[PLACEHOLDER]` email until it exists, so `npm run check:content` blocks release until then.
 - Cloudflare account: accepted, but not created yet. Until it exists, `PUBLIC_CF_ANALYTICS_TOKEN` stays unset and the site sends no stats (AC-15).
 - Required checks: when the CI workflow lands, add its jobs as required status checks to the `main` ruleset, so a failing check blocks the merge.
