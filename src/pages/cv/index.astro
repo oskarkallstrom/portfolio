@@ -1,0 +1,122 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import { contactLinks } from '../../lib/contacts';
+import { loadContent } from '../../lib/content';
+
+const { profile, cv } = await loadContent();
+const { Content: Summary } = await render(cv);
+const { name, headline, location } = profile.data;
+const { experience, education, certifications, skills } = cv.data;
+const links = contactLinks(profile.data);
+const dates = (start: string | undefined, end: string) => (start ? `${start} – ${end}` : end);
+---
+<Base
+  title={`CV – ${name}`}
+  description={`CV of ${name}, ${headline}: experience, education, certifications and skills.`}
+  current="cv"
+>
+  <article class="cv">
+    <header class="cv-header">
+      <h1>{name}</h1>
+      <p class="headline">{headline}{location && <span class="meta"> · {location}</span>}</p>
+      {
+        links.length > 0 && (
+          <ul class="cv-contact">
+            {links.map((link) => (
+              <li>
+                <a href={link.href} rel={link.kind === 'email' ? undefined : 'me'}>
+                  {link.display}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+      <p class="no-print"><a href="/cv.pdf" download>Download PDF</a></p>
+    </header>
+
+    <div class="section">
+      <div class="prose">
+        <Summary />
+      </div>
+    </div>
+
+    <section class="section" aria-labelledby="experience-heading">
+      <h2 id="experience-heading">Experience</h2>
+      <div>
+        {
+          experience.map((job) => (
+            <div class="entry">
+              <div class="entry-head">
+                <h3>{job.role}</h3>
+                <p class="meta">
+                  {job.company}
+                  {job.location && `, ${job.location}`}
+                </p>
+                <p class="meta when">{dates(job.start, job.end)}</p>
+              </div>
+              {job.highlights.length > 0 && (
+                <ul>
+                  {job.highlights.map((item) => (
+                    <li>{item}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="education-heading">
+      <h2 id="education-heading">Education</h2>
+      <div>
+        {
+          education.map((item) => (
+            <div class="entry">
+              <div class="entry-head">
+                <h3>{item.degree}</h3>
+                <p class="meta">
+                  {item.school}
+                  {item.location && `, ${item.location}`}
+                </p>
+                <p class="meta when">{dates(item.start, item.end)}</p>
+              </div>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="certifications-heading">
+      <h2 id="certifications-heading">Certifications</h2>
+      <ul class="plain-list">
+        {
+          certifications.map((cert) => (
+            <li>
+              <strong>{cert.name}</strong>
+              {(cert.issuer || cert.year) && (
+                <span class="meta">, {[cert.issuer, cert.year].filter(Boolean).join(', ')}</span>
+              )}
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <section class="section" aria-labelledby="skills-heading">
+      <h2 id="skills-heading">Skills</h2>
+      <dl class="skills">
+        {
+          skills.map((group) => (
+            <div>
+              <dt>{group.group}</dt>
+              <dd>{group.items.join(', ')}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </section>
+  </article>
+</Base>

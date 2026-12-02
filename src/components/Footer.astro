@@ -1,0 +1,13 @@
+---
+interface Props {
+  ownerName: string;
+}
+const { ownerName } = Astro.props;
+const year = new Date().getFullYear();
+---
+<footer class="site-footer">
+  <div class="wrap site-footer__inner">
+    <p>© {year} {ownerName}</p>
+    <a href="/privacy/">Privacy</a>
+  </div>
+</footer>

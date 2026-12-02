@@ -1,0 +1,28 @@
+{
+  "name": "portfolio",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=22.23.4 <23"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "check:content": "node scripts/check-content.mjs",
+    "test": "npm run build && playwright test",
+    "test:analytics": "playwright test --config playwright.analytics.config.ts",
+    "test:perf": "npm run build && lhci autorun"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@axe-core/playwright": "^4.14.1",
+    "@lhci/cli": "^0.16.1",
+    "@playwright/test": "^1.65.2",
+    "astro": "^7.4.13",
+    "pdfjs-dist": "^6.5.438",
+    "typescript": "^6.0.3"
+  }
+}

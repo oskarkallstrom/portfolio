@@ -1,0 +1,55 @@
+---
+import Base from '../../layouts/Base.astro';
+import { loadContent } from '../../lib/content';
+
+const { profile } = await loadContent();
+const { name, email } = profile.data;
+---
+<Base title={`Privacy – ${name}`} description={`How ${name}'s website handles visitor data: cookie-free visitor statistics and no tracking.`}>
+  <h1>Privacy</h1>
+  <div class="prose" style="margin-top: 1.5rem">
+    <p>
+      This site uses no cookies. It has no forms and no sign-in, and it doesn't ask for any personal information.
+    </p>
+  </div>
+
+  <section class="section prose" aria-labelledby="stats-heading">
+    <h2 id="stats-heading">Visitor statistics</h2>
+    <p>
+      To count visits, the site uses Cloudflare Web Analytics. When a page loads, a small script from Cloudflare reports
+      the page view.
+    </p>
+    <p>What Cloudflare collects for each page view:</p>
+    <ul>
+      <li>the address of the page you visited and the page you came from (the referrer)</li>
+      <li>your browser, operating system and device type</li>
+      <li>the country you are in, worked out from your IP address</li>
+      <li>how quickly the page loaded</li>
+    </ul>
+    <p>
+      Cloudflare Web Analytics uses no cookies and no browser storage, and doesn't fingerprint visitors or follow you
+      across other sites. The statistics are only counts and totals; nobody can see who you are from them. If you block
+      the script, the site works as normal.
+    </p>
+  </section>
+
+  <section class="section prose" aria-labelledby="theme-heading">
+    <h2 id="theme-heading">Your light or dark theme</h2>
+    <p>
+      If you use the light/dark switch, your browser saves your choice under the name "theme" in its local storage, so
+      the next page uses the same theme. It stays in your browser and is never sent to this site or anyone else. You can
+      remove it by clearing this site's data in your browser settings.
+    </p>
+  </section>
+
+  {
+    email && (
+      <section class="section prose" aria-labelledby="contact-heading">
+        <h2 id="contact-heading">Questions</h2>
+        <p>
+          This site is run by {name}. Questions about privacy: <a href={`mailto:${email}`}>{email}</a>.
+        </p>
+      </section>
+    )
+  }
+</Base>
