@@ -29,9 +29,11 @@ test('privacy note is linked and complete', async ({ page }) => {
   const text = await page.locator('main').innerText();
   expect(text).toContain('Cloudflare Web Analytics');
   expect(text, 'says what the stats collect').toMatch(/What Cloudflare collects/);
-  for (const item of ['address of the page', 'referrer', 'browser', 'country']) {
+  for (const item of ['address of the page', "site's domain", 'referrer', 'browser', 'operating system', 'device type', 'country', 'how you opened the page', 'how quickly it loaded']) {
     expect(text, `lists "${item}"`).toContain(item);
   }
   expect(text, 'says no cookies are used').toMatch(/uses no cookies/);
+  expect(text, 'says how long Cloudflare keeps the records').toMatch(/7 days/);
+  await expect(page.locator('main a[href="https://www.cloudflare.com/privacypolicy/"]'), 'links to Cloudflare privacy policy').toBeVisible();
   expect(text, 'explains the theme entry').toMatch(/"theme"/);
 });

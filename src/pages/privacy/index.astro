@@ -7,7 +7,7 @@ const { profile } = await loadContent();
 const { name } = profile.data;
 const email = contactLinks(profile.data).find((link) => link.kind === 'email');
 ---
-<Base title={`Privacy – ${name}`} description={`How ${name}'s website handles visitor data: cookie-free visitor statistics and no tracking.`}>
+<Base title={`Privacy – ${name}`} description={`How ${name}'s website handles visitor data: cookie-free visitor statistics from Cloudflare and your saved theme choice.`}>
   <h1>Privacy</h1>
   <div class="prose" style="margin-top: 1.5rem">
     <p>
@@ -19,20 +19,25 @@ const email = contactLinks(profile.data).find((link) => link.kind === 'email');
     <h2 id="stats-heading">Visitor statistics</h2>
     <p>
       To count visits, the site uses Cloudflare Web Analytics. When a page loads, a small script from Cloudflare reports
-      the page view.
+      the page view. Like any web request, loading the script shows Cloudflare your IP address.
     </p>
     <p>What Cloudflare collects for each page view:</p>
     <ul>
-      <li>the address of the page you visited and the page you came from (the referrer)</li>
+      <li>the address of the page you visited, the site's domain and the page you came from (the referrer)</li>
       <li>your browser, operating system and device type</li>
-      <li>the country you are in, worked out from your IP address</li>
-      <li>how quickly the page loaded</li>
+      <li>your country</li>
+      <li>
+        how you opened the page (a link, a reload or the back button) and how quickly it loaded, including which part of
+        the page was slowest to appear
+      </li>
     </ul>
     <p>
-      Cloudflare Web Analytics uses no cookies and no browser storage, and doesn't fingerprint visitors or follow you
-      across other sites. The statistics are only counts and totals; nobody can see who you are from them. If you block
-      the script, the site works as normal.
+      Cloudflare says Web Analytics uses no cookies or browser storage, doesn't fingerprint visitors through their IP
+      address or browser details, and doesn't collect or use visitors' personal data. Cloudflare keeps the full page-view
+      records for 7 days, then keeps a sample of about 10% for long-term statistics. The site owner sees only totals and
+      breakdowns, such as page views per country. If you block the script, the site works as normal.
     </p>
+    <p>More in <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</p>
   </section>
 
   <section class="section prose" aria-labelledby="theme-heading">
