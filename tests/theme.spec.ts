@@ -51,6 +51,22 @@ test('switch flips and remembers the theme', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.reload();
   expect(await isDark(page), 'saved light beats a dark device').toBe(false);
+
+  await test.step('Tab reaches the switch and Space flips it, on every page', async () => {
+    for (const { name, path } of PAGES) {
+      await page.goto(path);
+      const before = await isDark(page);
+      let reached = false;
+      for (let presses = 0; presses < 15 && !reached; presses++) {
+        await page.keyboard.press('Tab');
+        reached = await toggle.evaluate((element) => element === document.activeElement);
+      }
+      expect(reached, `Tab reaches the switch on ${name}`).toBe(true);
+      await page.keyboard.press('Space');
+      expect(await isDark(page), `Space flips the theme on ${name}`).toBe(!before);
+      await expect(toggle).toHaveAttribute('aria-pressed', String(!before));
+    }
+  });
 });
 
 test('print is always light', async ({ page }) => {

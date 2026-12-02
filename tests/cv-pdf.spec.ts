@@ -1,5 +1,6 @@
-// AC-6, plus the edge case "PDF generation fails during the build".
+// AC-6, plus the edge case "PDF generation fails during the build" (the step itself, and a real build).
 import { expect, test } from '@playwright/test';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -57,4 +58,20 @@ test.describe('PDF step fails loudly', () => {
     await expect(buildCvPdf(dir, { executablePath: join(dir, 'no-such-browser') })).rejects.toThrow();
     expect(existsSync(join(dir, 'cv.pdf'))).toBe(false);
   });
+});
+
+test('a real build fails, and ships no PDF, when the browser is missing', async () => {
+  const outDir = mkdtempSync(join(tmpdir(), 'cv-build-'));
+  try {
+    writeFileSync(join(outDir, 'cv.pdf'), 'an old PDF that must not be shipped');
+    const build = spawnSync('npx', ['astro', 'build', '--outDir', outDir], {
+      encoding: 'utf8',
+      env: { ...process.env, CHROME_PATH: join(outDir, 'no-such-browser'), ASTRO_TELEMETRY_DISABLED: '1' },
+    });
+    expect(build.status, 'astro build exits non-zero').not.toBe(0);
+    expect(build.stdout + build.stderr).toContain('cv-pdf');
+    expect(existsSync(join(outDir, 'cv.pdf')), 'no PDF left in the output').toBe(false);
+  } finally {
+    rmSync(outDir, { recursive: true, force: true });
+  }
 });

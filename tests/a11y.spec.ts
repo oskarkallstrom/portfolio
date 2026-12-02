@@ -5,10 +5,18 @@ import { PAGES } from './helpers';
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
 
-for (const theme of ['light', 'dark'] as const) {
+// Dark is scanned twice: set by the device, and chosen with the switch on a light device (separate CSS rules).
+const THEMES = [
+  { label: 'light', device: 'light', saved: null },
+  { label: 'dark', device: 'dark', saved: null },
+  { label: 'chosen dark', device: 'light', saved: 'dark' },
+] as const;
+
+for (const theme of THEMES) {
   for (const { name, path } of PAGES) {
-    test(`${name} has no WCAG 2.2 AA violations (${theme} theme)`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: theme });
+    test(`${name} has no WCAG 2.2 AA violations (${theme.label} theme)`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme.device });
+      if (theme.saved) await page.addInitScript((value) => localStorage.setItem('theme', value), theme.saved);
       await page.goto(path);
       const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
       expect(results.violations).toEqual([]);

@@ -1,9 +1,11 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { contactLinks } from '../../lib/contacts';
 import { loadContent } from '../../lib/content';
 
 const { profile } = await loadContent();
-const { name, email } = profile.data;
+const { name } = profile.data;
+const email = contactLinks(profile.data).find((link) => link.kind === 'email');
 ---
 <Base title={`Privacy – ${name}`} description={`How ${name}'s website handles visitor data: cookie-free visitor statistics and no tracking.`}>
   <h1>Privacy</h1>
@@ -47,7 +49,7 @@ const { name, email } = profile.data;
       <section class="section prose" aria-labelledby="contact-heading">
         <h2 id="contact-heading">Questions</h2>
         <p>
-          This site is run by {name}. Questions about privacy: <a href={`mailto:${email}`}>{email}</a>.
+          This site is run by {name}. Questions about privacy: <a href={email.href}>{email.display}</a>.
         </p>
       </section>
     )

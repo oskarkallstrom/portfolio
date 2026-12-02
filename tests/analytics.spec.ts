@@ -4,8 +4,12 @@ import { expect, test } from '@playwright/test';
 import { BEACON_SRC, PAGES, storageEntries } from './helpers';
 
 test('beacon present, still no cookies', async ({ page, context }) => {
-  // Let the beacon script load, but don't send test page views to Cloudflare.
-  await context.route('**/cdn-cgi/rum**', (route) => route.abort());
+  // The real beacon loads and reports (with the fake token, which Cloudflare ignores), so a cookie
+  // or storage entry from either would be caught. A report sent as the last page closes can't be seen.
+  const beaconStatuses: number[] = [];
+  page.on('response', (response) => {
+    if (response.url() === BEACON_SRC) beaconStatuses.push(response.status());
+  });
 
   for (const { name, path } of PAGES) {
     await page.goto(path);
@@ -19,6 +23,14 @@ test('beacon present, still no cookies', async ({ page, context }) => {
     expect(await storageEntries(page), `no browser storage on ${name}`).toEqual({ local: [], session: [], indexedDB: 0 });
   }
   expect(await context.cookies(), 'no cookies').toEqual([]);
+
+  // Without the real beacon this test proves little, so CI must reach Cloudflare. Offline machines get a note.
+  const loaded = beaconStatuses.some((status) => status >= 200 && status < 300);
+  if (process.env.CI) {
+    expect(loaded, 'the Cloudflare beacon loaded').toBe(true);
+  } else if (!loaded) {
+    test.info().annotations.push({ type: 'warning', description: 'Cloudflare beacon could not load here; CI checks it.' });
+  }
 });
 
 test('site works when the beacon is blocked', async ({ page, context }) => {

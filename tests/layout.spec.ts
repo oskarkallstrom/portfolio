@@ -19,13 +19,14 @@ test('no horizontal scroll at 360 and 1280 px', async ({ page }) => {
 test('long names and titles wrap without horizontal scroll', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   const long = 'Verylongunbrokenwordwithoutanyspaces'.repeat(4);
-  for (const path of ['/', '/cv/']) {
+  for (const { name, path } of PAGES) {
     await page.goto(path);
     await page.evaluate((text) => {
-      document.querySelectorAll('.site-name, h1, .headline, h3, .entry-head p, .plain-list li, .cv-contact a').forEach((element) => {
+      const selector = '.site-name, h1, .headline, h3, .entry-head p, .plain-list li, .cv-contact a, .site-footer p';
+      document.querySelectorAll(selector).forEach((element) => {
         element.textContent = text;
       });
     }, long);
-    expect(await hasHorizontalScroll(page), `${path} with long text`).toBe(false);
+    expect(await hasHorizontalScroll(page), `${name} with long text`).toBe(false);
   }
 });

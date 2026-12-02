@@ -30,7 +30,7 @@ The owner, a product manager, has no single up-to-date home for their profession
 Each criterion is one observable behavior plus the check that returns pass or fail.
 | ID | Given / When / Then | Check that proves it | Kind |
 | --- | --- | --- | --- |
-| AC-1 | Given a clean checkout, when `npm ci && npm run build` runs, then it exits 0 and writes `dist/index.html`, `dist/cv/index.html`, `dist/privacy/index.html`, `dist/404.html` and `dist/cv.pdf` | `tests/build-output.spec.ts` › "build writes every required file" | unit |
+| AC-1 | Given a clean checkout and Playwright's Chromium installed once (`npx playwright install chromium`, or `CHROME_PATH` set), when `npm ci && npm run build` runs, then it exits 0 and writes `dist/index.html`, `dist/cv/index.html`, `dist/privacy/index.html`, `dist/404.html` and `dist/cv.pdf` | `tests/build-output.spec.ts` › "build writes every required file" | unit |
 | AC-2 | Given the source code, when `npm run check` runs, then Astro's type check reports 0 errors | `npm run check` exits 0 (CI job `check`) | unit |
 | AC-3 | Given the build output, when it is scanned, then `dist/` contains no JavaScript files, and each page's only script of its own is the inline theme script (the analytics beacon is loaded from Cloudflare, not bundled) | `tests/build-output.spec.ts` › "no JavaScript is bundled" | unit |
 | AC-4 | Given a visitor opens `/`, then they see one level-1 heading with the owner's name, a bio paragraph, a link to `/cv/`, and contact links whose addresses start with `https://www.linkedin.com/in/`, `https://github.com/` and `mailto:` | `tests/about.spec.ts` › "about page shows bio, CV link and contact links" | browser |
@@ -39,7 +39,7 @@ Each criterion is one observable behavior plus the check that returns pass or fa
 | AC-7 | Given the CV page in print mode, then the site header, navigation and footer are hidden and the CV content is visible | `tests/cv.spec.ts` › "print view shows only the CV" | browser |
 | AC-8 | Given every page, when each internal link is followed, then it answers with status 200, and the header marks the current page with `aria-current="page"` | `tests/links.spec.ts` › "no broken internal links" | browser |
 | AC-9 | Given a visitor opens an address that doesn't exist, then the 404 page is shown with a link back to `/` | `tests/not-found.spec.ts` › "unknown address shows 404 page" | browser |
-| AC-10 | Given each page (`/`, `/cv/`, `/privacy/`, 404) in the light and the dark theme, when axe runs with the WCAG 2.0, 2.1 and 2.2 A and AA rules, then it reports 0 violations | `tests/a11y.spec.ts` › "<page> has no WCAG 2.2 AA violations (<theme> theme)" | browser |
+| AC-10 | Given each page (`/`, `/cv/`, `/privacy/`, 404) in the light theme, the dark theme set by the device, and the dark theme chosen with the switch, when axe runs with the WCAG 2.0, 2.1 and 2.2 A and AA rules, then it reports 0 violations | `tests/a11y.spec.ts` › "<page> has no WCAG 2.2 AA violations (<theme> theme)" | browser |
 | AC-11 | Given each page, when a keyboard user presses Tab from the top, then the first stop is a "Skip to content" link and every link on the page is reachable | `tests/a11y.spec.ts` › "keyboard reaches every link, skip link first" | browser |
 | AC-12 | Given each page at 360 px and 1280 px wide, then the page has no horizontal scroll | `tests/layout.spec.ts` › "no horizontal scroll at 360 and 1280 px" | browser |
 | AC-13 | Given each page, when Lighthouse runs in mobile mode, then the performance, accessibility, best practices and SEO scores are each at least 90 | `npm run test:perf` (assertions in `lighthouserc.json`) | browser |
@@ -60,7 +60,7 @@ Each criterion is one observable behavior plus the check that returns pass or fa
 - A visitor has JavaScript turned off -> every page and the PDF link work; only visitor stats and the theme switch are lost, and the theme follows the device setting (AC-23).
 - An ad blocker blocks the analytics beacon -> the site works as normal. Check: `tests/analytics.spec.ts` › "site works when the beacon is blocked".
 - The browser blocks storage (some private modes and privacy settings) -> the theme switch still works on the current page; the choice just isn't remembered. Check: `tests/theme.spec.ts` › "switch still works when browser storage is blocked".
-- PDF generation fails during the build (for example, the browser is missing) -> the build fails; an old or missing PDF is never shipped. Check: `tests/cv-pdf.spec.ts` › "PDF step fails loudly".
+- PDF generation fails during the build (for example, the browser is missing) -> the build fails; an old or missing PDF is never shipped. Checks: `tests/cv-pdf.spec.ts` › "PDF step fails loudly" and "a real build fails, and ships no PDF, when the browser is missing".
 - The visitor prints the CV page from the browser -> the result matches the generated PDF, in the light theme (covered by AC-7 and AC-22).
 - Placeholder text is still present at release time -> `npm run check:content` fails, and the site must not be published until it passes.
 - The email address is harvested by spam bots, since the site is public and indexed -> the site shows a separate alias, never the owner's personal address, so a flooded alias can be replaced.
@@ -121,3 +121,4 @@ Each secret and setting by name, what it is for and where it is set. Names only:
 | Allow one small inline script for the theme switch | A switch can't work without JavaScript; inlining it keeps zero script files and no extra request | No switch (device setting only); a CSS-only switch that forgets the choice on every page |
 | Minimal, typographic style with system fonts | Owner's choice. System fonts need no third-party request and load instantly | Warm editorial style; web fonts |
 | `CHROME_PATH` lets the tests, the PDF step and Lighthouse use an installed Chrome | Some machines, such as the Claude cloud container, can't download Playwright's browser; Lighthouse already reads this variable | A separate variable for each tool |
+| AC-1 names the one-time browser install (`npx playwright install chromium`) | The build renders the PDF in Chromium, and `npm ci` doesn't download browsers. Downloading one on every install (a `postinstall` script) would add about 150 MB to each install and break installs where the download is blocked | A `postinstall` script that downloads Chromium |
