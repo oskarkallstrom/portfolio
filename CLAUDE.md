@@ -2,7 +2,7 @@
 - What this is: A personal portfolio website. Version 1 is an About page and a CV page (with a PDF generated from the CV page); hobby projects come in a later version. See SPEC.md.
 - Stack: Astro (static output) with TypeScript, npm, Node 22 LTS. Hosting not decided yet (the build output is static files in dist/). No database, no server functions, no secrets. Optional cookie-free visitor stats via Cloudflare Web Analytics.
 - Commands: build `npm run build`, test `npm test`, lint none yet (no linter chosen; `npm run check` covers type errors).
-- Status: the commands above are planned. They are created with the Astro scaffold in the first feature pull request; update this file if their names change.
+- Status: the commands above exist since the scaffold pull request. Update this file if their names change.
 
 # Secrets
 - Never write a secret into a file that Git tracks. A secret is any API key, token, password, private key or connection string. This covers code, comments, tests, docs, prompts, logs and this file.
@@ -27,7 +27,7 @@
 
 # Verifying your work
 - SPEC.md, when the repo has one, is the definition of done. Each acceptance criterion names the check that proves it.
-- More commands: one test file `npx playwright test <path>`, typecheck `npm run check`, evals none. Also planned: performance `npm run test:perf` (Lighthouse), content release check `npm run check:content`.
+- More commands: one test file `npx playwright test <path>`, typecheck `npm run check`, evals none. Also: performance `npm run test:perf` (Lighthouse), analytics build test `npm run test:analytics`, content release check `npm run check:content`.
 - Before you call a task done, run the checks that cover the change, then the full test suite. Paste the commands you ran and their output.
 - If a check fails, fix the code, not the test. Never skip, delete or loosen a test, an eval threshold or a labelled answer to get green. If you think one is wrong, stop and tell me why.
 - For work against SPEC.md, run the spec-reviewer subagent on the diff and fix the correctness gaps it reports.
