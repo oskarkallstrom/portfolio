@@ -1,0 +1,4 @@
+{
+  "about": "Images and 3D models of the owner, each with the SHA-256 fingerprint the owner approved. Only processed files go in this folder: no originals, no metadata, within the size limits. See SPEC.md, \"Personal images and models\". Each entry: { \"file\": \"<name>\", \"sha256\": \"<fingerprint>\", \"approved\": \"<YYYY-MM-DD>\" }. Show a file's fingerprint with: node scripts/personal-images.mjs <file>",
+  "files": []
+}

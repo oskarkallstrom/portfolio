@@ -22,7 +22,10 @@ test('long names and titles wrap without horizontal scroll', async ({ page }) =>
   for (const { name, path } of PAGES) {
     await page.goto(path);
     await page.evaluate((text) => {
-      const selector = '.site-name, h1, .headline, h3, .entry-head p, .plain-list li, .cv-contact a, .site-footer p';
+      const selector = [
+        '.site-name, h1, h2, .headline, h3, .entry-head p, .plain-list li, .cv-contact a, .site-footer p',
+        '.summary, .principles li, .company, .pill, .contact-email, .contact-other a, .chips li, .languages dt, .languages dd',
+      ].join(', ');
       document.querySelectorAll(selector).forEach((element) => {
         element.textContent = text;
       });

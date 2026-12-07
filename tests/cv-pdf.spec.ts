@@ -1,4 +1,4 @@
-// AC-6, plus the edge case "PDF generation fails during the build" (the step itself, and a real build).
+// AC-6 (name, section headings, every skill, each language with its level), plus the edge case "PDF generation fails during the build" (the step itself, and a real build).
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { buildCvPdf } from '../scripts/cv-pdf.mjs';
+import { loadCv } from './helpers';
 
 async function pdfText(file: string): Promise<string> {
   const pdf = await getDocument({ data: new Uint8Array(readFileSync(file)) }).promise;
@@ -17,8 +18,12 @@ async function pdfText(file: string): Promise<string> {
   return text;
 }
 
-/** Ignore spacing and case: PDF text extraction splits words and keeps CSS capitals. */
-const squash = (text: string) => text.replace(/\s+/g, '').toLowerCase();
+/**
+ * Ignore spacing and case: PDF text extraction splits words and keeps CSS capitals. Square brackets are ignored too:
+ * some system fonts (Inter, for one) draw them with alternate glyphs that read back as private-use characters,
+ * so the [PLACEHOLDER] markers can't be read back as typed.
+ */
+const squash = (text: string) => text.replace(/[\s[\]\uE000-\uF8FF]+/g, '').toLowerCase();
 
 test('PDF matches the CV page', async ({ page }) => {
   const file = join(process.cwd(), 'dist', 'cv.pdf');
@@ -34,6 +39,19 @@ test('PDF matches the CV page', async ({ page }) => {
   expect(text, 'PDF contains the owner name').toContain(squash(name ?? ''));
   for (const heading of headings) {
     expect(text, `PDF contains the heading "${heading}"`).toContain(squash(heading));
+  }
+  expect(headings, 'the Languages section is on the page').toContain('Languages');
+
+  const cv = loadCv();
+  const skills = cv.skills.flatMap((group) => group.items);
+  expect(skills.length).toBeGreaterThan(0);
+  for (const skill of skills) {
+    expect(text, `PDF contains the skill "${skill}"`).toContain(squash(skill));
+  }
+  expect(cv.languages.length).toBeGreaterThan(0);
+  for (const { language, level } of cv.languages) {
+    // The level follows its language, with nothing but spacing between them.
+    expect(text, `PDF contains "${language}" with its level "${level}"`).toContain(squash(language) + squash(level));
   }
 });
 

@@ -1,4 +1,5 @@
 ---
+import { Image } from 'astro:assets';
 import { render } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import { contactLinks } from '../lib/contacts';
@@ -6,64 +7,115 @@ import { loadContent } from '../lib/content';
 
 const { profile, cv } = await loadContent();
 const { Content: Bio } = await render(profile);
-const { name, headline, location, summary } = profile.data;
+const { name, headline, location, summary, tagline, principles, portrait } = profile.data;
 const links = contactLinks(profile.data);
+const email = links.find((link) => link.kind === 'email');
+const otherLinks = links.filter((link) => link.kind !== 'email');
 const roles = cv.data.experience.slice(0, 3);
 const certifications = cv.data.certifications;
+// The portrait stays hidden until profile.md names an image (with alt text, which the schema requires).
+const photo = portrait?.image ? { image: portrait.image, alt: portrait.alt, caption: portrait.caption } : undefined;
+// At most three sizes, none wider than the photo itself, and the largest one doubles as the plain `src`.
+const photoWidth = photo ? Math.min(960, photo.image.width) : 0;
+const photoWidths = [...new Set([320, 640, photoWidth].filter((width) => width <= photoWidth))];
 ---
-<Base title={`${name} – ${headline}`} description={summary} current="about">
-  <div class="lead">
-    <h1>{name}</h1>
-    <p class="headline">{headline}{location && <span class="meta"> · {location}</span>}</p>
-  </div>
-  <div class="prose bio" style="margin-top: 1.5rem">
-    <Bio />
-  </div>
-  <p class="cta"><a href="/cv/">Read my CV</a></p>
+<Base title={`${name} – ${headline}`} description={summary} current="about" width="wide">
+  <div class="stack">
+    <div class="hero card glass">
+      <h1>{name}</h1>
+      <p class="headline">{headline}{location && <span> · {location}</span>}</p>
+      <p class="summary">{summary}</p>
+      <p class="cta"><a href="/cv/">Read my CV</a></p>
+    </div>
 
-  <section class="section" aria-labelledby="roles-heading">
-    <h2 id="roles-heading">Recent roles</h2>
-    <ul class="plain-list">
-      {
-        roles.map((job) => (
-          <li>
-            <strong>{job.role}</strong>, {job.company} <span class="meta">({job.start} – {job.end})</span>
-          </li>
-        ))
-      }
-    </ul>
-  </section>
+    <section class="about stack" aria-labelledby="about-heading">
+      <div class="grid grid--about">
+        <div class="card glass stack">
+          <p class="eyebrow">About</p>
+          <h2 id="about-heading">{tagline}</h2>
+          <div class="prose bio">
+            <Bio />
+          </div>
+        </div>
+        {
+          photo && (
+            <figure class="portrait glass card">
+              <Image
+                src={photo.image}
+                alt={photo.alt}
+                width={photoWidth}
+                widths={photoWidths}
+                sizes="(min-width: 60rem) 22rem, (min-width: 40rem) 45vw, 90vw"
+                format="webp"
+              />
+              {photo.caption && <figcaption>{photo.caption}</figcaption>}
+            </figure>
+          )
+        }
+        <div class="card glass stack">
+          <h3 class="label">Principles</h3>
+          <ol class="principles">
+            {principles.map((principle) => <li>{principle}</li>)}
+          </ol>
+        </div>
+      </div>
+    </section>
 
-  {
-    certifications.length > 0 && (
-      <section class="section" aria-labelledby="certifications-heading">
-        <h2 id="certifications-heading">Certifications</h2>
-        <ul class="plain-list">
-          {certifications.map((cert) => (
-            <li>
-              {cert.name}
-              {cert.issuer && <span class="meta">, {cert.issuer}</span>}
+    <section class="section" aria-labelledby="roles-heading">
+      <h2 id="roles-heading" class="section-title glass">Recent roles</h2>
+      <ul class="card-list plain-list">
+        {
+          roles.map((job) => (
+            <li class="card glass">
+              <h3>{job.role}</h3>
+              <p class="company">{job.company}</p>
+              <p class="pill">
+                {job.start} – {job.end}
+              </p>
             </li>
-          ))}
-        </ul>
-      </section>
-    )
-  }
+          ))
+        }
+      </ul>
+    </section>
 
-  {
-    links.length > 0 && (
-      <section class="section" aria-labelledby="contact-heading">
-        <h2 id="contact-heading">Contact</h2>
-        <ul class="plain-list">
-          {links.map((link) => (
-            <li>
-              <a href={link.href} rel={link.kind === 'email' ? undefined : 'me'}>
-                {link.kind === 'email' ? link.display : link.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
-    )
-  }
+    {
+      certifications.length > 0 && (
+        <section class="section" aria-labelledby="certifications-heading">
+          <h2 id="certifications-heading" class="section-title glass">Certifications</h2>
+          <ul class="card-list plain-list">
+            {certifications.map((cert) => (
+              <li class="card glass">
+                <h3>{cert.name}</h3>
+                {(cert.issuer || cert.year) && <p class="meta">{[cert.issuer, cert.year].filter(Boolean).join(', ')}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+
+    {
+      links.length > 0 && (
+        <section class="section contact card glass" aria-labelledby="contact-heading">
+          <h2 id="contact-heading">Contact</h2>
+          {email && (
+            <a class="contact-email" href={email.href}>
+              {email.display}
+            </a>
+          )}
+          {otherLinks.length > 0 && (
+            <ul class="contact-other">
+              {otherLinks.map((link) => (
+                <li>
+                  <a class="button--glass" href={link.href} rel="me">
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )
+    }
+  </div>
 </Base>

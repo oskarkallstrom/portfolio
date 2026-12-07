@@ -1,25 +1,101 @@
 // AC-4: the About page.
 import { expect, test } from '@playwright/test';
-import { frontMatterField } from './helpers';
+import { contactLinks } from '../src/lib/contacts';
+import { loadCv, loadProfile, markdownText } from './helpers';
 
-test('about page shows bio, CV link and contact links', async ({ page }) => {
+const squash = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').trim();
+
+test('about page shows hero, tagline, bio, principles, roles, certifications and contact', async ({ page }) => {
+  const profile = loadProfile();
+  const cv = loadCv();
   await page.goto('/');
+  const main = page.locator('main');
 
-  const heading = page.getByRole('heading', { level: 1 });
-  await expect(heading).toHaveCount(1);
-  await expect(heading).toHaveText(frontMatterField('src/content/profile.md', 'name'));
+  await test.step('hero: name, headline · location, summary and one "Read my CV" link', async () => {
+    const heading = page.getByRole('heading', { level: 1 });
+    await expect(heading).toHaveCount(1);
+    await expect(heading).toHaveText(profile.name);
 
-  const bio = page.locator('main .bio p').first();
-  await expect(bio).toBeVisible();
-  await expect(bio).not.toBeEmpty();
+    const hero = main.locator('.hero');
+    await expect(hero).toContainText(profile.headline);
+    await expect(hero).toContainText(profile.location);
+    await expect(hero.locator('p', { hasText: profile.summary })).toBeVisible();
 
-  await expect(page.locator('main a[href="/cv/"]')).toBeVisible();
+    const cvLink = page.getByRole('link', { name: 'Read my CV', exact: true });
+    await expect(cvLink).toHaveCount(1);
+    await expect(cvLink).toHaveAttribute('href', '/cv/');
 
-  for (const prefix of ['https://www.linkedin.com/in/', 'https://github.com/', 'mailto:']) {
-    const link = page.locator(`main a[href^="${prefix}"]`);
-    await expect(link, `contact link starting with ${prefix}`).toHaveCount(1);
-    await expect(link).toBeVisible();
-    const href = (await link.getAttribute('href')) ?? '';
-    expect(href.length, `${prefix} link has an address after the prefix`).toBeGreaterThan(prefix.length);
-  }
+    // No hero tags: the hero holds the heading, three lines of text and the one link, nothing else.
+    await expect(hero.locator('li, dl, ul, ol'), 'no tags in the hero').toHaveCount(0);
+    await expect(hero.locator('a'), 'one link in the hero').toHaveCount(1);
+  });
+
+  await test.step('the tagline as a level-2 heading, followed by the bio', async () => {
+    const tagline = page.getByRole('heading', { level: 2, name: profile.tagline, exact: true });
+    await expect(tagline).toBeVisible();
+    const bio = main.locator('.bio');
+    await expect(bio).toBeVisible();
+    expect(squash(await bio.innerText())).toBe(markdownText(profile.body));
+    const follows = await tagline.evaluate(
+      (heading, bioElement) => Boolean(heading.compareDocumentPosition(bioElement as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
+      await bio.elementHandle(),
+    );
+    expect(follows, 'the bio comes after the tagline').toBe(true);
+  });
+
+  await test.step('the three principles as a numbered list', async () => {
+    const items = main.locator('ol.principles > li');
+    await expect(items).toHaveCount(3);
+    await expect(items).toHaveText(profile.principles);
+  });
+
+  await test.step('"Recent roles" and "Certifications" as cards', async () => {
+    const expected = {
+      'Recent roles': cv.experience.slice(0, 3).map((job) => job.role),
+      Certifications: cv.certifications.map((cert) => cert.name),
+    };
+    for (const [name, titles] of Object.entries(expected)) {
+      const section = main.locator('section', { has: page.getByRole('heading', { level: 2, name, exact: true }) });
+      const cards = section.locator('li');
+      await expect(cards, `${name} cards`).toHaveCount(titles.length);
+      for (const [index, title] of titles.entries()) {
+        const card = cards.nth(index);
+        await expect(card).toContainText(title);
+        const style = await card.evaluate((element) => {
+          const css = getComputedStyle(element);
+          return { background: css.backgroundColor, radius: parseFloat(css.borderTopLeftRadius), border: parseFloat(css.borderTopWidth) };
+        });
+        expect(style.background, `${name} card ${index + 1} has a fill`).not.toBe('rgba(0, 0, 0, 0)');
+        expect(style.radius, `${name} card ${index + 1} has rounded corners`).toBeGreaterThan(0);
+        expect(style.border, `${name} card ${index + 1} has a border`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  await test.step('Contact: one link of each kind, and the email shown large', async () => {
+    const contact = main.locator('section', { has: page.getByRole('heading', { level: 2, name: 'Contact', exact: true }) });
+    await expect(contact).toBeVisible();
+
+    for (const prefix of ['https://www.linkedin.com/in/', 'https://github.com/', 'mailto:']) {
+      const link = main.locator(`a[href^="${prefix}"]`);
+      await expect(link, `contact link starting with ${prefix}`).toHaveCount(1);
+      await expect(link).toBeVisible();
+      await expect(contact.locator(`a[href^="${prefix}"]`), `${prefix} link is in Contact`).toHaveCount(1);
+      const href = (await link.getAttribute('href')) ?? '';
+      expect(href.length, `${prefix} link has an address after the prefix`).toBeGreaterThan(prefix.length);
+    }
+
+    const email = contact.locator('a[href^="mailto:"]');
+    const address = contactLinks(profile).find((link) => link.kind === 'email')?.display ?? '';
+    await expect(email, 'the address is shown as text').toHaveText(address);
+    const size = (locator: typeof email) => locator.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+    const emailSize = await size(email);
+    for (const prefix of ['https://www.linkedin.com/in/', 'https://github.com/']) {
+      expect(emailSize, `email is larger than the ${prefix} link`).toBeGreaterThan(await size(contact.locator(`a[href^="${prefix}"]`)));
+    }
+  });
+
+  await test.step('no "Now" or "Local time" cards', async () => {
+    await expect(main.getByText(/^\s*(Now|Local time)\s*$/i)).toHaveCount(0);
+  });
 });

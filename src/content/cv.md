@@ -41,6 +41,13 @@ skills:
   - group: "[PLACEHOLDER] Skill group, for example Tools"
     items:
       - "[PLACEHOLDER] Skill"
+
+languages:
+  # Each language with your level, for example "Native", "Fluent" or "Conversational".
+  - language: "[PLACEHOLDER] Language"
+    level: "[PLACEHOLDER] Level"
+  - language: "[PLACEHOLDER] Language"
+    level: "[PLACEHOLDER] Level"
 ---
 
 [PLACEHOLDER] A two-sentence profile that opens the CV.
