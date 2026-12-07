@@ -107,9 +107,10 @@ test('map tool stays out of the build and CI', () => {
     expect(readFileSync(file, 'utf8'), `${file} runs or names the map tool`).not.toMatch(mentionsTool);
   }
 
-  // The raw download can't be committed by mistake: git ignores the whole raw/ folder.
-  for (const file of ['export.json', 'lm.json']) {
-    const ignored = spawnSync('git', ['check-ignore', '--quiet', `${TOOL}/raw/${file}`]);
-    expect(ignored.status, `git ignores ${TOOL}/raw/${file}`).toBe(0);
+  // The raw download, and the copy AC-45's command writes (`python3 -I process.py raw out.json`), can't be committed
+  // by mistake: git ignores the whole raw/ folder and out.json.
+  for (const file of ['raw/export.json', 'raw/lm.json', 'out.json']) {
+    const ignored = spawnSync('git', ['check-ignore', '--quiet', `${TOOL}/${file}`]);
+    expect(ignored.status, `git ignores ${TOOL}/${file}`).toBe(0);
   }
 });

@@ -15,8 +15,10 @@ build/
 .venv/
 __pycache__/
 
-# The map tool's raw OpenStreetMap download (SPEC: never committed)
+# The map tool's raw OpenStreetMap download (SPEC: never committed), and the copy of the map file
+# that AC-45's check command writes next to the tool
 tools/vasastan-map/raw/
+tools/vasastan-map/out.json
 
 # Astro, Playwright and Lighthouse output
 .astro/
