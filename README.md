@@ -46,6 +46,7 @@ The portrait stays hidden until you add one. Photos and other images of you go o
 | `npm run test:perf` | Builds, then runs Lighthouse on every page (each score must be at least 90) |
 | `npm run check:content` | Release check: fails while any `[PLACEHOLDER]` text is left |
 | `node scripts/personal-images.mjs <file>` | Prints a personal image's fingerprint, size and any metadata; `--check` checks the whole folder |
+| `python3 -I tools/vasastan-map/process.py <raw folder> <out.json>` | Rebuilds the map file `public/map/vasastan.json` from a new OpenStreetMap download. Run by hand only, never in the build or CI; see [tools/vasastan-map/README.md](tools/vasastan-map/README.md) |
 | `node scripts/design-text.mjs <canvas.html> <classification.json>` | Remakes `tests/fixtures/design-text.json`, the fingerprints of the design's stand-in text. Both inputs stay outside the repo |
 
 GitHub Actions runs the type check, build, browser tests and Lighthouse on every pull request (`.github/workflows/ci.yml`).
@@ -58,6 +59,6 @@ Names only. Values never go in this file, the code or the repo.
 | --- | --- | --- | --- |
 | `PUBLIC_SITE_URL` | Public setting | The site's final address, used for canonical links | Hosting platform's build settings; `.env.local` on your own computer |
 | `PUBLIC_CF_ANALYTICS_TOKEN` | Public setting | Cloudflare Web Analytics site token. Visible in the page by design. Leave unset to turn stats off | Hosting platform's build settings only |
-| `CHROME_PATH` | Optional local setting | Path to a Chrome or Chromium binary for the tests, the PDF step and Lighthouse, when Playwright can't install its own browser | Your shell environment; unset in CI |
+| `CHROME_PATH` | Optional local setting | Path to a Chrome or Chromium binary for the tests, the PDF step, Lighthouse and the map tool's `plot.js`, when Playwright can't install its own browser | Your shell environment; unset in CI |
 
 There are no secrets in version 1. If one is added later, it goes in this table by name, and its value goes in the platform's secret store.
