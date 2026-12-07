@@ -19,6 +19,8 @@ const { title, description, current, canonical = true, width = 'narrow' } = Astr
 const { profile } = await loadContent();
 const canonicalUrl = canonical && Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined;
 const analyticsToken = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN?.trim();
+// <body id="top" tabindex="-1">: "Back to top" in the footer moves the view and keyboard focus to the top of the
+// page, so the next Tab reaches "Skip to content" first, as on a fresh page load.
 ---
 <!doctype html>
 <html lang="en">
@@ -32,7 +34,7 @@ const analyticsToken = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN?.trim();
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <ThemeScript />
   </head>
-  <body>
+  <body id="top" tabindex="-1">
     <a class="skip-link" href="#main">Skip to content</a>
     <Header siteName={profile.data.name} current={current} />
     <main id="main" tabindex="-1">

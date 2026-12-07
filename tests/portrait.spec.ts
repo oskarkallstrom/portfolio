@@ -3,11 +3,10 @@
 // made-up metadata, and checks that the built copies carry none (AC-48).
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { checkBuiltFiles, checkFile } from '../scripts/personal-images.mjs';
-import { loadProfile } from './helpers';
 import { neutralPng } from './png';
 
 /** The made-up EXIF data (with a GPS position) from the AC-48 test files, as a PNG eXIf chunk. */
@@ -19,57 +18,46 @@ function madeUpExif(): Buffer {
 }
 
 test('portrait hidden without a photo, optimized with one', async ({ page }) => {
-  test.setTimeout(180_000);
-
-  await test.step('no portrait image: no image, no empty frame, no alt text', async () => {
-    const profile = loadProfile();
-    expect(profile.portrait?.image, 'profile.md ships without a portrait image').toBeFalsy();
-    await page.goto('/');
-    await expect(page.locator('main img, main picture, main figure, main .portrait')).toHaveCount(0);
-    const alt = profile.portrait?.alt ?? '';
-    if (alt) {
-      expect(await page.locator('main').innerText(), 'alt text is not shown').not.toContain(alt);
-      expect(await page.content(), 'alt text is nowhere in the page').not.toContain(alt);
-    }
-  });
+  test.setTimeout(240_000);
 
   const root = mkdtempSync(join(tmpdir(), 'portrait-site-'));
   try {
-    await test.step('build a copy of the site with a neutral test image', async () => {
-      for (const item of ['src', 'public', 'scripts', 'astro.config.mjs', 'tsconfig.json', 'package.json']) {
-        cpSync(item, join(root, item), { recursive: true });
-      }
-      // Link each package rather than the whole folder, so this build's caches stay out of the real node_modules.
-      mkdirSync(join(root, 'node_modules'));
-      for (const name of readdirSync('node_modules').filter((entry) => !entry.startsWith('.'))) {
-        symlinkSync(resolve('node_modules', name), join(root, 'node_modules', name));
-      }
-      // The test image carries made-up EXIF, GPS and text metadata, so the build has something to strip (AC-48).
-      const testImage = join(root, 'src/assets/personal/neutral-test.png');
-      writeFileSync(testImage, neutralPng(1200, 1500, [
-        { type: 'eXIf', data: madeUpExif() },
-        { type: 'tEXt', data: Buffer.from('Comment\0Made-up test text', 'latin1') },
-      ]));
-      expect(checkFile(testImage), 'the source image carries metadata').toEqual([
-        'neutral-test.png: carries metadata: EXIF',
-        'neutral-test.png: carries metadata: GPS',
-        'neutral-test.png: carries metadata: text (tEXt)',
-      ]);
-      const profileFile = join(root, 'src/content/profile.md');
-      const source = readFileSync(profileFile, 'utf8');
-      const edited = source
-        .replace(/^ {2}image: .*$/m, '  image: "../assets/personal/neutral-test.png"')
-        .replace(/^ {2}alt: .*$/m, '  alt: "A neutral grey-green test gradient"')
-        .replace(/^ {2}caption: .*$/m, '  caption: "A neutral test caption"');
-      expect(edited.match(/neutral/g), 'the portrait block was edited').toHaveLength(3);
-      writeFileSync(profileFile, edited);
+    for (const item of ['src', 'public', 'scripts', 'astro.config.mjs', 'tsconfig.json', 'package.json']) {
+      cpSync(item, join(root, item), { recursive: true });
+    }
+    // Link each package rather than the whole folder, so this build's caches stay out of the real node_modules.
+    mkdirSync(join(root, 'node_modules'));
+    for (const name of readdirSync('node_modules').filter((entry) => !entry.startsWith('.'))) {
+      symlinkSync(resolve('node_modules', name), join(root, 'node_modules', name));
+    }
+    const profileFile = join(root, 'src/content/profile.md');
+    const original = readFileSync(profileFile, 'utf8');
 
+    /**
+     * Builds the copy with `portrait` as the profile's portrait block (replacing the real one, if any). Expects the
+     * build to pass, or, given `failure`, to fail with that message.
+     */
+    const buildWith = (portrait: string[], failure?: string) => {
+      const lines = original.split('\n');
+      const close = lines.indexOf('---', 1);
+      const at = lines.findIndex((line, index) => index > 0 && index < close && line.startsWith('portrait:'));
+      let end = at + 1;
+      while (at !== -1 && end < close && /^\s/.test(lines[end] ?? '')) end += 1;
+      if (at === -1) lines.splice(close, 0, ...portrait);
+      else lines.splice(at, end - at, ...portrait);
+      writeFileSync(profileFile, lines.join('\n'));
       const build = spawnSync('npx', ['astro', 'build', '--root', root], {
         encoding: 'utf8',
         env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' },
       });
-      expect(build.status, `build with a portrait:\n${build.stdout}\n${build.stderr}`).toBe(0);
-    });
+      const output = `${build.stdout}\n${build.stderr}`;
+      if (failure) {
+        expect(build.status, `build with ${portrait.join(' ')} fails`).not.toBe(0);
+        expect(output).toContain(failure);
+      } else {
+        expect(build.status, `build with ${portrait.join(' ')}:\n${output}`).toBe(0);
+      }
+    };
 
     const dist = join(root, 'dist');
     // Serve the copy's build to the browser from a made-up origin.
@@ -84,9 +72,55 @@ test('portrait hidden without a photo, optimized with one', async ({ page }) => 
       return route.fulfill({ path: file });
     });
 
+    await test.step('no portrait image: no image, no empty frame, no alt text', async () => {
+      buildWith(['portrait:', '  image: ""', '  alt: "A neutral hidden alt text"', '  caption: "A neutral hidden caption"']);
+      await page.goto(`${origin}/`);
+      await expect(page.locator('main h1')).toHaveCount(1);
+      await expect(page.locator('main img, main picture, main figure, main .portrait')).toHaveCount(0);
+      const html = await page.content();
+      expect(html, 'alt text is nowhere in the page').not.toContain('A neutral hidden alt text');
+      expect(html, 'caption is nowhere in the page').not.toContain('A neutral hidden caption');
+    });
+
+    // The test image carries made-up EXIF, GPS and text metadata, so the build has something to strip (AC-48).
+    const testImage = join(root, 'src/assets/personal/neutral-test.png');
+    writeFileSync(testImage, neutralPng(1200, 1500, [
+      { type: 'eXIf', data: madeUpExif() },
+      { type: 'tEXt', data: Buffer.from('Comment\0Made-up test text', 'latin1') },
+    ]));
+    expect(checkFile(testImage), 'the source image carries metadata').toEqual([
+      'neutral-test.png: carries metadata: EXIF',
+      'neutral-test.png: carries metadata: GPS',
+      'neutral-test.png: carries metadata: text (tEXt)',
+    ]);
+    const image = page.locator('main figure img');
+
+    await test.step('with Astro\'s own image helper, a bad portrait fails the build and names the field', async () => {
+      copyFileSync(testImage, join(root, 'src/assets/elsewhere.png'));
+      buildWith(
+        ['portrait:', '  image: "../assets/elsewhere.png"', '  alt: "A neutral grey-green test gradient"'],
+        'portrait.image must be a file in src/assets/personal/',
+      );
+      buildWith(['portrait:', '  image: "../assets/personal/neutral-test.png"', '  alt: ""'], 'portrait.alt is required when portrait.image is set');
+    });
+
+    await test.step('a portrait without a caption has no caption element', async () => {
+      buildWith(['portrait:', '  image: "../assets/personal/neutral-test.png"', '  alt: "A neutral grey-green test gradient"', '  caption: ""']);
+      await page.goto(`${origin}/`);
+      await expect(image).toHaveCount(1);
+      await expect(image).toHaveAttribute('alt', 'A neutral grey-green test gradient');
+      await expect(page.locator('main figure figcaption')).toHaveCount(0);
+    });
+
+    buildWith([
+      'portrait:',
+      '  image: "../assets/personal/neutral-test.png"',
+      '  alt: "A neutral grey-green test gradient"',
+      '  caption: "A neutral test caption"',
+    ]);
+
     await test.step('the portrait is shown, optimized, with its alt text and caption', async () => {
       await page.goto(`${origin}/`);
-      const image = page.locator('main figure img');
       await expect(image).toHaveCount(1);
       await expect(image).toBeVisible();
       await expect(image).toHaveAttribute('alt', 'A neutral grey-green test gradient');

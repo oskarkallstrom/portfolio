@@ -3,7 +3,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { ALLOWED_LABELS, FIXTURE, findDesignText, fingerprint, textItems } from '../scripts/design-text.mjs';
+import { ALLOWED_LABELS, FIXTURE, designPhrases, findDesignText, fingerprint, textItems } from '../scripts/design-text.mjs';
 
 interface Fixture {
   source: { file: string; sha256: string };
@@ -72,6 +72,18 @@ test('no design stand-in text on any page', async () => {
     expect(textItems('<p>Dark <em>Moss</em></p>')).toEqual(['Dark', 'Moss']);
     expect(findDesignText('<p>About</p><p>Read my CV</p><p>Ada</p><p>Lovelace was here</p>', madeUp)).toEqual(['ada lovelace']);
     expect(findDesignText('<p>Nothing to see</p>', madeUp)).toEqual([]);
+  });
+
+  await test.step('phrases go across inline markup, but not across labels or generic words (made-up design)', () => {
+    const design = `<div><p>A made-up <em>sentence split</em> by inline markup.</p>
+      <ul><li>Alpha</li><li>Beta</li><li>Gamma</li><li>Delta</li><li>Epsilon</li><li>Zeta</li></ul>
+      <p><span>01</span> <span>Short made-up rule</span> <span>Generic</span> <span>words here too</span></p></div>`;
+    const generic = new Set(['01', 'Generic', 'Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta']);
+    const phrases = designPhrases(design, (item) => !generic.has(item), 6);
+    expect(phrases.sort()).toEqual(['a made up sentence split by', 'made up sentence split by inline', 'up sentence split by inline markup'].sort());
+    const madeUp = { maxNameWords: 1, items: [], names: [], phraseWords: 6, phrases: phrases.map(fingerprint) };
+    expect(findDesignText('<p>Here: a made-up sentence split by inline markup, copied whole.</p>', madeUp)).toHaveLength(3);
+    expect(findDesignText('<p>Alpha, Beta, Gamma, Delta, Epsilon, Zeta</p>', madeUp)).toEqual([]);
   });
 
   await test.step('every page in the build', () => {

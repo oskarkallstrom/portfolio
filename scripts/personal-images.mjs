@@ -1,7 +1,8 @@
 // Checks images and 3D models of the owner (SPEC.md, "Personal images and models", AC-48), in plain Node:
 // - every file in src/assets/personal/ is listed in approved.json with the SHA-256 the owner approved, and matches it;
-// - no file carries metadata: EXIF (and GPS), XMP, IPTC, comments, PNG text chunks, or glTF `extras`,
-//   also in the texture images packed inside a .glb file;
+// - no file carries metadata: EXIF (and GPS), XMP, IPTC, comments, PNG text chunks, any other segment or chunk that
+//   doesn't describe how to draw the image, data after the end of the image (such as a phone's extra pictures), or
+//   glTF `extras`, also in the texture images packed inside a .glb file;
 // - images stay within their size limit: 1600 px on the long side, 1024 px for a 3D model's textures.
 //
 // Show a file's fingerprint, size and any metadata before approving it:
@@ -63,37 +64,66 @@ function exifFindings(exif) {
   return tiffHasGps(tiff) ? ['EXIF', 'GPS'] : ['EXIF'];
 }
 
-/** @param {Buffer} bytes */
+/**
+ * Walks every JPEG segment, through all the image data, to the end-of-image marker. Phone photos can hide more
+ * pictures (with their own EXIF and GPS data) after that marker, so any bytes after it count as metadata.
+ * @param {Buffer} bytes
+ */
 function jpegFindings(bytes) {
   const found = [];
   let at = 2;
-  while (at + 4 <= bytes.length) {
-    if (bytes[at] !== 0xff) break;
+  while (at + 2 <= bytes.length) {
+    if (bytes[at] !== 0xff) {
+      found.push('unreadable segment');
+      break;
+    }
     const marker = bytes[at + 1];
-    if (marker === 0xd9 || marker === 0xda) break; // end of image, or start of the image data
+    if (marker === 0xd9) {
+      if (at + 2 < bytes.length) found.push('data after the end of the image');
+      break;
+    }
     if (marker === 0xff || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
       at += marker === 0xff ? 1 : 2;
       continue;
     }
+    if (at + 4 > bytes.length) break;
     const length = bytes.readUInt16BE(at + 2);
     const body = bytes.subarray(at + 4, at + 2 + length);
+    if (marker === 0xda) {
+      // Start of scan: skip the compressed image data to the next marker. In that data, 0xFF is followed by 0x00
+      // (a stuffed byte), a restart marker (0xD0-0xD7) or more 0xFF fill bytes.
+      at += 2 + length;
+      while (at + 1 < bytes.length) {
+        const next = bytes[at + 1];
+        if (bytes[at] === 0xff && next !== 0x00 && next !== 0xff && !(next >= 0xd0 && next <= 0xd7)) break;
+        at += 1;
+      }
+      if (at + 1 >= bytes.length) found.push('image data without an end marker');
+      continue;
+    }
     if (marker === 0xe1 && body.toString('latin1', 0, 6) === 'Exif\0\0') found.push(...exifFindings(body));
     else if (marker === 0xe1 && body.toString('latin1', 0, 28) === 'http://ns.adobe.com/xap/1.0/') found.push('XMP');
     else if (marker === 0xe1 && body.toString('latin1', 0, 35) === 'http://ns.adobe.com/xmp/extension/') found.push('XMP');
     else if (marker === 0xed) found.push('IPTC');
     else if (marker === 0xfe) found.push('comment');
-    // APP0 (JFIF), APP2 (colour profile) and APP14 (Adobe colour transform) describe how to draw the image; any other
-    // application segment can carry data about the photo, so it counts as metadata.
+    // APP0 (JFIF), APP2 holding a colour profile and APP14 (Adobe colour transform) describe how to draw the image.
+    // Any other application segment can carry data about the photo (APP2 also holds the Multi-Picture Format index of
+    // extra pictures), so it counts as metadata.
+    else if (marker === 0xe2 && body.toString('latin1', 0, 12) !== 'ICC_PROFILE\0') found.push('APP2 segment (not a colour profile)');
     else if (marker >= 0xe0 && marker <= 0xef && ![0xe0, 0xe2, 0xee].includes(marker)) found.push(`APP${marker - 0xe0} segment`);
     at += 2 + length;
   }
   return found;
 }
 
+/** PNG chunks that only describe how to draw the image (or animate it). Any other ancillary chunk counts as metadata. */
+const PNG_DRAWING_CHUNKS = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'cHRM', 'gAMA', 'iCCP', 'sBIT', 'sRGB', 'cICP', 'mDCV', 'cLLI', 'bKGD', 'hIST', 'pHYs', 'sPLT', 'acTL', 'fcTL', 'fdAT']);
+
 /** @param {Buffer} bytes */
 function pngFindings(bytes) {
   const found = [];
   let at = 8;
+  let ended = false;
   while (at + 12 <= bytes.length) {
     const length = bytes.readUInt32BE(at);
     const type = bytes.toString('latin1', at + 4, at + 8);
@@ -102,24 +132,36 @@ function pngFindings(bytes) {
     else if (type === 'iTXt' && body.toString('latin1', 0, 17) === 'XML:com.adobe.xmp') found.push('XMP');
     else if (type === 'tEXt' || type === 'zTXt' || type === 'iTXt') found.push(`text (${type})`);
     else if (type === 'tIME') found.push('time (tIME)');
-    if (type === 'IEND') break;
+    else if (!PNG_DRAWING_CHUNKS.has(type)) found.push(`chunk ${type}`);
     at += 12 + length;
+    if (type === 'IEND') {
+      ended = true;
+      break;
+    }
   }
+  if (!ended) found.push('no end chunk');
+  else if (at < bytes.length) found.push('data after the end of the image');
   return found;
 }
+
+/** WebP chunks that only describe how to draw the image (or animate it). Any other chunk counts as metadata. */
+const WEBP_DRAWING_CHUNKS = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP']);
 
 /** @param {Buffer} bytes */
 function webpFindings(bytes) {
   const found = [];
+  const end = Math.min(bytes.length, 8 + bytes.readUInt32LE(4));
   let at = 12;
-  while (at + 8 <= bytes.length) {
+  while (at + 8 <= end) {
     const type = bytes.toString('latin1', at, at + 4);
     const length = bytes.readUInt32LE(at + 4);
     const body = bytes.subarray(at + 8, at + 8 + length);
     if (type === 'EXIF') found.push(...exifFindings(body));
     else if (type === 'XMP ') found.push('XMP');
+    else if (!WEBP_DRAWING_CHUNKS.has(type)) found.push(`chunk ${type.trim()}`);
     at += 8 + length + (length % 2);
   }
+  if (bytes.length > end + (end % 2)) found.push('data after the end of the image');
   return found;
 }
 
@@ -217,7 +259,7 @@ function extrasPaths(value, path = '') {
 
 /**
  * Checks one image's bytes: metadata and size. Returns problems as text.
- * @param {Buffer} bytes @param {string} name @param {number} limit
+ * @param {Buffer} bytes @param {string} name @param {number} limit (Infinity for no size limit)
  */
 function checkImageBytes(bytes, name, limit) {
   const problems = [];
@@ -236,9 +278,9 @@ function checkImageBytes(bytes, name, limit) {
 
 /**
  * Checks a glTF model: no `extras`, and its packed or embedded texture images pass the image check.
- * @param {Buffer} bytes @param {string} name
+ * @param {Buffer} bytes @param {string} name @param {number} textureLimit
  */
-function checkModelBytes(bytes, name) {
+function checkModelBytes(bytes, name, textureLimit) {
   let json;
   let bin = Buffer.alloc(0);
   if (sniff(bytes) === 'glb') {
@@ -275,22 +317,23 @@ function checkModelBytes(bytes, name) {
       continue;
     }
     if (!data) problems.push(`${label}: texture data can't be found`);
-    else problems.push(...checkImageBytes(data, label, TEXTURE_LIMIT));
+    else problems.push(...checkImageBytes(data, label, textureLimit));
   }
   return problems;
 }
 
 /**
- * Checks one file of the owner's images or models for metadata and size.
+ * Checks one file of the owner's images or models for metadata and, unless `sizes` is false, size.
  * @param {string} file
+ * @param {{ sizes?: boolean }} [options]
  * @returns {string[]} problems as text; empty when the file passes
  */
-export function checkFile(file) {
+export function checkFile(file, { sizes = true } = {}) {
   const bytes = readFileSync(file);
   const extension = extname(file).toLowerCase();
   const name = basename(file);
-  if (MODEL_TYPES.has(extension)) return checkModelBytes(bytes, name);
-  if (IMAGE_TYPES.has(extension)) return checkImageBytes(bytes, name, IMAGE_LIMIT);
+  if (MODEL_TYPES.has(extension)) return checkModelBytes(bytes, name, sizes ? TEXTURE_LIMIT : Infinity);
+  if (IMAGE_TYPES.has(extension)) return checkImageBytes(bytes, name, sizes ? IMAGE_LIMIT : Infinity);
   return [`${name}: not an allowed type (${[...IMAGE_TYPES, ...MODEL_TYPES].join(', ')})`];
 }
 
@@ -311,9 +354,15 @@ export function checkPersonalFolder(folder = PERSONAL_FOLDER) {
     return { files: [], problems: [`${APPROVED_FILE} can't be read as JSON`] };
   }
   const listed = new Map((approved.files ?? []).map((entry) => [entry.file, entry.sha256]));
-  const files = readdirSync(folder, { recursive: true, withFileTypes: true })
+  const entries = readdirSync(folder, { recursive: true, withFileTypes: true });
+  const pathOf = (entry) => relative(folder, join(entry.parentPath, entry.name)).split('\\').join('/');
+  // A link could point at an original elsewhere, which the build would follow, so only plain files are allowed.
+  for (const entry of entries.filter((item) => !item.isFile() && !item.isDirectory())) {
+    problems.push(`${pathOf(entry)}: not a plain file (links aren't allowed)`);
+  }
+  const files = entries
     .filter((entry) => entry.isFile())
-    .map((entry) => relative(folder, join(entry.parentPath, entry.name)).split('\\').join('/'))
+    .map(pathOf)
     .filter((file) => file !== APPROVED_FILE && !file.endsWith('.gitkeep'))
     .sort();
   for (const file of files) {
@@ -329,14 +378,15 @@ export function checkPersonalFolder(folder = PERSONAL_FOLDER) {
 }
 
 /**
- * Every image and model in a build folder, checked for metadata (and size).
+ * Every image and model in a build folder, checked for metadata. Sizes aren't checked here: the build holds other
+ * images too, such as the scene's still images, and the size limits apply to the owner's source files.
  * @param {string} dir
  */
 export function checkBuiltFiles(dir) {
   const files = readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && (IMAGE_TYPES.has(extname(entry.name).toLowerCase()) || MODEL_TYPES.has(extname(entry.name).toLowerCase())))
     .map((entry) => join(entry.parentPath, entry.name));
-  return { files, problems: files.flatMap((file) => checkFile(file).map((problem) => `${relative(dir, file)}: ${problem}`)) };
+  return { files, problems: files.flatMap((file) => checkFile(file, { sizes: false }).map((problem) => `${relative(dir, file)}: ${problem}`)) };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

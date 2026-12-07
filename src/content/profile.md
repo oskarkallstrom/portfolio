@@ -1,6 +1,8 @@
 ---
 # About page and site-wide details. Replace every placeholder before publishing;
 # `npm run check:content` lists any that are left.
+# Keep each value on one line in double quotes, as below: the tests read this file with a simple reader that
+# doesn't take YAML's multi-line text (`>` or `|`) or [a, b] lists.
 
 name: "[PLACEHOLDER] Your name"
 headline: "[PLACEHOLDER] Your role, for example Product Manager"

@@ -3,6 +3,8 @@
 # About page lists your roles and certifications from it.
 # Replace every placeholder before publishing; `npm run check:content` lists any that are left.
 # Dates are plain text, for example "2022-03" or "Mar 2022". Use the same style throughout.
+# Keep each value on one line in double quotes, as below: the tests read this file with a simple reader that
+# doesn't take YAML's multi-line text (`>` or `|`) or [a, b] lists.
 
 experience:
   # Newest first. Leave out `end` for your current role ("Present" is shown).

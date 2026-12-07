@@ -185,6 +185,14 @@ const files = {
   ),
   'texture-exif-gps.glb': glb(exifGpsJpeg, 'image/jpeg'),
   'texture-too-large.glb': glb(png(1100, 4), 'image/png'),
+  // Like a phone photo with a second picture: a Multi-Picture Format index in APP2, and after the end of the image a
+  // whole second JPEG with its own EXIF and GPS data.
+  'mpf-extra-picture.jpg': Buffer.concat([
+    jpegWith(segment(0xe2, Buffer.concat([Buffer.from('MPF\0', 'latin1'), Buffer.from('II*\0\x08\0\0\0', 'latin1')]))),
+    exifGpsJpeg,
+  ]),
+  'trailing-data.png': Buffer.concat([png(8, 8), Buffer.from('Made-up hidden data after the end', 'latin1')]),
+  'unknown-chunk.png': png(8, 8, [pngChunk('caBX', Buffer.from('Made-up content credentials', 'latin1'))]),
 };
 
 for (const [name, bytes] of Object.entries(files)) writeFileSync(join(here, name), bytes);

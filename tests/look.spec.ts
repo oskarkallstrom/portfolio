@@ -10,6 +10,8 @@ const PALETTE = {
 
 const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
 const SANS = 'system-ui, sans-serif';
+/** Headings and the design's display lines, set in the serif stack (see SPEC.md, "The look"). */
+const SERIF_LINES = 'h1, h2, h3, h4, h5, h6, .monogram, .principles, .company, .languages dd, figcaption';
 
 // Dark is checked twice: set by the device, and chosen with the switch on a light device (separate CSS rules).
 const THEMES = [
@@ -120,6 +122,19 @@ for (const theme of THEMES) {
           expect(family, `heading font on ${name}`).toBe(SERIF);
         }
         expect((await computed(page, 'body', 'font-family'))[0], `body font on ${name}`).toBe(SANS);
+        // Every piece of text: the serif stack for headings and the design's display lines, system-ui for the rest.
+        const texts = await page.evaluate((serifLines) => {
+          const result: { text: string; serif: boolean; family: string }[] = [];
+          for (const element of document.body.querySelectorAll('*')) {
+            const own = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent ?? '').join('').trim();
+            if (!own || !(element as HTMLElement).offsetParent) continue;
+            result.push({ text: own.slice(0, 40), serif: Boolean(element.closest(serifLines)), family: getComputedStyle(element).fontFamily });
+          }
+          return result;
+        }, SERIF_LINES);
+        expect(texts.length, `text on ${name}`).toBeGreaterThan(5);
+        const wrong = texts.filter((text) => text.family !== (text.serif ? SERIF : SANS)).map((text) => `"${text.text}": ${text.family}`);
+        expect(wrong, `text in the wrong font on ${name}`).toEqual([]);
         expect(await page.evaluate(() => document.fonts.size), `no web fonts declared on ${name}`).toBe(0);
       });
     }

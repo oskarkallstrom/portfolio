@@ -18,12 +18,8 @@ async function pdfText(file: string): Promise<string> {
   return text;
 }
 
-/**
- * Ignore spacing and case: PDF text extraction splits words and keeps CSS capitals. Square brackets are ignored too:
- * some system fonts (Inter, for one) draw them with alternate glyphs that read back as private-use characters,
- * so the [PLACEHOLDER] markers can't be read back as typed.
- */
-const squash = (text: string) => text.replace(/[\s[\]\uE000-\uF8FF]+/g, '').toLowerCase();
+/** Ignore spacing and case: PDF text extraction splits words and keeps CSS capitals. */
+const squash = (text: string) => text.replace(/\s+/g, '').toLowerCase();
 
 test('PDF matches the CV page', async ({ page }) => {
   const file = join(process.cwd(), 'dist', 'cv.pdf');

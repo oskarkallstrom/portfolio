@@ -77,6 +77,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Browsers give buttons their own font; use the page's. */
+button {
+  font: inherit;
+}
+
 h1,
 h2,
 h3 {
@@ -756,6 +761,9 @@ main {
   body {
     font-size: 10pt;
     line-height: 1.45;
+    /* Contextual letter forms (such as raised brackets next to capitals) come out of a PDF as unreadable characters,
+       which breaks copying text and CV-reading software. Plain forms keep the PDF's text exact. */
+    font-variant-ligatures: no-contextual;
     background: #fff;
   }
 

@@ -2,9 +2,9 @@
 // The checker's own test uses made-up files in tests/fixtures/personal-images/ (none is a photo of anyone;
 // make-fixtures.mjs there makes them).
 import { expect, test } from '@playwright/test';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { checkBuiltFiles, checkFile, checkPersonalFolder, sha256 } from '../scripts/personal-images.mjs';
 import { isInPersonalFolder } from '../src/lib/schemas';
 
@@ -17,6 +17,13 @@ test('personal images are approved, small and carry no metadata', () => {
   // The schema takes a portrait only from that folder (tested in full in content-schema.spec.ts).
   expect(isInPersonalFolder('../assets/personal/portrait.webp')).toBe(true);
   expect(isInPersonalFolder('../assets/portrait.webp')).toBe(false);
+
+  // The portrait field is the only way into the pages: the content files' text holds no images of its own.
+  for (const file of readdirSync('src/content').filter((name) => name.endsWith('.md'))) {
+    const text = readFileSync(join('src/content', file), 'utf8');
+    expect(text, `${file} has no Markdown image`).not.toMatch(/!\[[^\]]*\]\s*[([]/);
+    expect(text, `${file} has no HTML image`).not.toMatch(/<(img|picture|source|svg|image)\b/i);
+  }
 
   // The built copies: every image and model in dist/.
   const built = checkBuiltFiles('dist');
@@ -38,6 +45,12 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
     'extras.gltf': ['extras.gltf: carries metadata: glTF extras at nodes[0].extras'],
     'texture-exif-gps.glb': ['texture-exif-gps.glb texture 0: carries metadata: EXIF', 'texture-exif-gps.glb texture 0: carries metadata: GPS'],
     'texture-too-large.glb': ['texture-too-large.glb texture 0: 1100×4 px is larger than 1024 px on its long side'],
+    'mpf-extra-picture.jpg': [
+      'mpf-extra-picture.jpg: carries metadata: APP2 segment (not a colour profile)',
+      'mpf-extra-picture.jpg: carries metadata: data after the end of the image',
+    ],
+    'trailing-data.png': ['trailing-data.png: carries metadata: data after the end of the image'],
+    'unknown-chunk.png': ['unknown-chunk.png: carries metadata: chunk caBX'],
   };
   for (const [file, problems] of Object.entries(expected)) {
     expect(checkFile(join(FIXTURES, file)), file).toEqual(problems);
@@ -81,6 +94,14 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
       'portrait.jpg: listed in approved.json but missing',
     ]);
 
+    // A link could point at an original elsewhere, which the build would follow.
+    rmSync(join(folder, 'original.heic'));
+    symlinkSync(resolve(FIXTURES, 'clean.jpg'), join(folder, 'linked.jpg'));
+    approve([]);
+    expect(checkPersonalFolder(folder).problems, 'a link instead of a file').toEqual([
+      "linked.jpg: not a plain file (links aren't allowed)",
+    ]);
+
     rmSync(join(folder, 'approved.json'));
     expect(checkPersonalFolder(folder).problems).toEqual([`approved.json is missing from ${folder}`]);
 
@@ -88,6 +109,9 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
     const build = join(dir, 'dist');
     mkdirSync(join(build, '_astro'), { recursive: true });
     copyFileSync(join(FIXTURES, 'clean.jpg'), join(build, '_astro', 'clean.jpg'));
+    expect(checkBuiltFiles(build).problems).toEqual([]);
+    // Sizes apply to the owner's source files only; the build also holds other, larger images.
+    copyFileSync(join(FIXTURES, 'too-large.png'), join(build, '_astro', 'background.png'));
     expect(checkBuiltFiles(build).problems).toEqual([]);
     copyFileSync(join(FIXTURES, 'texture-exif-gps.glb'), join(build, '_astro', 'head.glb'));
     expect(checkBuiltFiles(build).problems).toEqual([

@@ -95,6 +95,39 @@ function runs(wordList, length) {
   return result;
 }
 
+/** Tags that end a run of text: a sentence doesn't continue across them, while it does across inline tags. */
+const BLOCK_TAG = /<\/?(?:address|article|aside|blockquote|body|br|button|dd|details|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|head|header|hr|html|label|li|main|nav|ol|option|p|pre|section|select|summary|table|tbody|td|tfoot|th|thead|title|tr|ul)\b[^>]*>/gi;
+
+/**
+ * The runs of `phraseWords` words in a design's stand-in sentences. Inline markup (such as <em> or <a>) can split a
+ * sentence into several text items, so the runs go across the items of each block, in document order. They stop at
+ * block tags and at any item that isn't stand-in text (an allowed label or a generic word), so no run joins a sentence
+ * to a label or to a list of generic words.
+ * @param {string} html @param {(item: string) => boolean} isStandIn @param {number} phraseWords
+ * @returns {string[]} the runs, normalized
+ */
+export function designPhrases(html, isStandIn, phraseWords) {
+  const phrases = new Set();
+  const blocks = html
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(BLOCK_TAG, (tag) => `\0${tag}\0`)
+    .split('\0');
+  for (const block of blocks) {
+    let sentence = [];
+    const flush = () => {
+      for (const run of runs(sentence, phraseWords)) phrases.add(run);
+      sentence = [];
+    };
+    for (const item of textItems(block)) {
+      if (isStandIn(item)) sentence.push(...words(item));
+      else flush();
+    }
+    flush();
+  }
+  return [...phrases];
+}
+
 /**
  * Finds design stand-in text in an HTML page: whole text items that match an item fingerprint; runs of words (across
  * the whole page, in order) that match a name fingerprint; and runs of `phraseWords` words that match a phrase from
@@ -137,12 +170,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const checked = designItems.filter((item) => !allowed.has(item) && !generic.has(item));
   const names = [...new Set(classification.names.map(normalize))];
   const phraseWords = 6;
-  const phrases = [...new Set(checked.flatMap((item) => runs(words(item), phraseWords)))];
+  const standIn = new Set(checked);
+  const phrases = designPhrases(canvas.toString('utf8'), (item) => standIn.has(normalize(item)), phraseWords);
   const fixture = {
     about:
       'SHA-256 fingerprints of the stand-in text in the design "Round 6 — Real Vasastan + my street", made by scripts/design-text.mjs. ' +
       'The design text itself is never committed. "items" are whole text items no page may show; "names" are names no page may contain anywhere; ' +
-      '"phrases" are runs of six words from the design\'s stand-in sentences, so a sentence copied in other markup is found too. ' +
+      '"phrases" are runs of six words from the design\'s stand-in sentences (across inline markup), so a sentence copied in other markup is found too. ' +
       'Interface labels the spec allows, and generic words real content may share with the design (job titles, skills, languages and levels, years), are left out; see SPEC.md, AC-50.',
     source: { file: basename(canvasFile), sha256: createHash('sha256').update(canvas).digest('hex') },
     normalization: 'NFKC, lower case, every punctuation mark and symbol made a space, spaces collapsed',

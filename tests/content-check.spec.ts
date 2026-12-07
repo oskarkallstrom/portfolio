@@ -1,7 +1,7 @@
 // AC-18 and AC-24: the release check refuses to pass while placeholder text is left, also in the new fields.
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -31,28 +31,60 @@ test('release check catches placeholders', () => {
   }
 });
 
+/**
+ * Sets a top-level front matter field in `source` to `lines`: replaces the field and its indented lines when present,
+ * otherwise adds it just before the closing `---`.
+ */
+function setField(source: string, key: string, lines: string[]): string {
+  const all = source.split('\n');
+  const close = all.indexOf('---', 1);
+  const at = all.findIndex((line, index) => index > 0 && index < close && line.startsWith(`${key}:`));
+  if (at === -1) {
+    all.splice(close, 0, ...lines);
+    return all.join('\n');
+  }
+  let end = at + 1;
+  while (end < close && (/^\s/.test(all[end] ?? '') || all[end] === '')) end += 1;
+  all.splice(at, end - at, ...lines);
+  return all.join('\n');
+}
+
 test('release check catches the new placeholder fields', () => {
-  // Test copies of the real content files, so the check runs on the fields exactly as they ship.
+  // Test copies of the real content files, with placeholder text written into each new field, so the check is
+  // tested on the files as they ship whether or not the owner has filled them in yet.
   const dir = mkdtempSync(join(tmpdir(), 'content-check-'));
   try {
-    for (const file of ['profile.md', 'cv.md']) copyFileSync(join('src', 'content', file), join(dir, file));
+    let profile = readFileSync(join('src', 'content', 'profile.md'), 'utf8');
+    profile = setField(profile, 'tagline', ['tagline: "[PLACEHOLDER] test tagline"']);
+    profile = setField(profile, 'principles', [
+      'principles:',
+      '  - "[PLACEHOLDER] test principle 1"',
+      '  - "[PLACEHOLDER] test principle 2"',
+      '  - "[PLACEHOLDER] test principle 3"',
+    ]);
+    profile = setField(profile, 'portrait', ['portrait:', '  image: ""', '  alt: "[PLACEHOLDER] test alt"', '  caption: ""']);
+    let cv = readFileSync(join('src', 'content', 'cv.md'), 'utf8');
+    cv = setField(cv, 'languages', [
+      'languages:',
+      '  - language: "[PLACEHOLDER] test language"',
+      '    level: "[PLACEHOLDER] test level"',
+    ]);
+    writeFileSync(join(dir, 'profile.md'), profile);
+    writeFileSync(join(dir, 'cv.md'), cv);
 
-    /** Line numbers (from 1) of the lines in `file` that match `pattern`. */
-    const linesOf = (file: string, pattern: RegExp) =>
-      readFileSync(join(dir, file), 'utf8')
-        .split(/\r?\n/)
-        .flatMap((line, index) => (pattern.test(line) ? [index + 1] : []));
-
+    /** Line numbers (from 1) of the lines in `text` that hold `marker`. */
+    const linesOf = (text: string, marker: string) =>
+      text.split('\n').flatMap((line, index) => (line.includes(marker) ? [index + 1] : []));
     const expected = {
       'profile.md': [
-        ...linesOf('profile.md', /^tagline:/),
-        ...linesOf('profile.md', /principle\.?"$/), // the three items under `principles:`
-        ...linesOf('profile.md', /^\s+alt:/),
+        ...linesOf(profile, '[PLACEHOLDER] test tagline'),
+        ...linesOf(profile, '[PLACEHOLDER] test principle'),
+        ...linesOf(profile, '[PLACEHOLDER] test alt'),
       ],
-      'cv.md': [...linesOf('cv.md', /^\s+- language:/), ...linesOf('cv.md', /^\s+level:/)],
+      'cv.md': [...linesOf(cv, '[PLACEHOLDER] test language'), ...linesOf(cv, '[PLACEHOLDER] test level')],
     };
     expect(expected['profile.md'], 'tagline, three principles and the portrait alt text').toHaveLength(5);
-    expect(expected['cv.md'].length, 'at least one language and one level').toBeGreaterThanOrEqual(2);
+    expect(expected['cv.md'], 'one language and its level').toHaveLength(2);
 
     const result = runCheck(dir);
     expect(result.status, 'exits non-zero').not.toBe(0);

@@ -25,9 +25,11 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
     await expect(cvLink).toHaveCount(1);
     await expect(cvLink).toHaveAttribute('href', '/cv/');
 
-    // No hero tags: the hero holds the heading, three lines of text and the one link, nothing else.
+    // No hero tags: the hero holds the heading, the headline and location, the summary and the one link, nothing else.
     await expect(hero.locator('li, dl, ul, ol'), 'no tags in the hero').toHaveCount(0);
     await expect(hero.locator('a'), 'one link in the hero').toHaveCount(1);
+    const heroText = [profile.name, profile.location ? `${profile.headline} · ${profile.location}` : profile.headline, profile.summary, 'Read my CV'];
+    expect(squash(await hero.innerText()), 'the hero shows no other text').toBe(squash(heroText.join(' ')));
   });
 
   await test.step('the tagline as a level-2 heading, followed by the bio', async () => {
@@ -96,6 +98,10 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
   });
 
   await test.step('no "Now" or "Local time" cards', async () => {
-    await expect(main.getByText(/^\s*(Now|Local time)\s*$/i)).toHaveCount(0);
+    // No heading or label starts with "Now" or "Local time", and no local time is shown anywhere.
+    const labels = main.locator(':is(h1, h2, h3, h4, h5, h6, dt, .eyebrow, .label, .section-title)');
+    expect(await labels.allInnerTexts(), 'no "Now" or "Local time" heading or label').not.toContainEqual(expect.stringMatching(/^\s*(Now|Local time)\b/i));
+    await expect(main.getByText(/Local time/i)).toHaveCount(0);
+    await expect(main.locator('time:not([datetime*="-"])'), 'no clock').toHaveCount(0);
   });
 });
