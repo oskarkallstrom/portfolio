@@ -450,9 +450,24 @@ main {
   }
 }
 
-.hero h1 {
+/* The name, with the role right under it in italic at the same size, as in the design. The role is a subtitle
+   outside the heading, so the page's level-1 heading stays the name alone. */
+.hero__title {
+  margin: 0;
+}
+
+.hero h1,
+.hero .role {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
   font-size: clamp(2.75rem, 9vw, 6rem);
   line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.hero .role {
+  font-style: italic;
 }
 
 .hero .summary {

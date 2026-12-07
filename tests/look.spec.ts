@@ -11,7 +11,7 @@ const PALETTE = {
 const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
 const SANS = 'system-ui, sans-serif';
 /** Headings and the design's display lines, set in the serif stack (see SPEC.md, "The look"). */
-const SERIF_LINES = 'h1, h2, h3, h4, h5, h6, .monogram, .principles, .company, .languages dd, figcaption';
+const SERIF_LINES = 'h1, h2, h3, h4, h5, h6, .role, .monogram, .principles, .company, .languages dd, figcaption';
 
 // Dark is checked twice: set by the device, and chosen with the switch on a light device (separate CSS rules).
 const THEMES = [
@@ -133,6 +133,21 @@ for (const theme of THEMES) {
           return result;
         }, SERIF_LINES);
         expect(texts.length, `text on ${name}`).toBeGreaterThan(5);
+        if (path === '/') {
+          // The headline sits right under the name, in italic at the name's size.
+          const [nameStyle, roleStyle] = await Promise.all(
+            ['.hero h1', '.hero .role'].map((selector) =>
+              page.locator(selector).evaluate((element) => {
+                const style = getComputedStyle(element);
+                return { size: style.fontSize, style: style.fontStyle, top: element.getBoundingClientRect().top, bottom: element.getBoundingClientRect().bottom };
+              }),
+            ),
+          );
+          expect(roleStyle?.style, 'the headline is italic').toBe('italic');
+          expect(nameStyle?.style, 'the name is upright').toBe('normal');
+          expect(roleStyle?.size, 'the headline is the size of the name').toBe(nameStyle?.size);
+          expect((roleStyle?.top ?? 0) - (nameStyle?.bottom ?? 0), 'the headline sits right under the name').toBeLessThan(8);
+        }
         const wrong = texts.filter((text) => text.family !== (text.serif ? SERIF : SANS)).map((text) => `"${text.text}": ${text.family}`);
         expect(wrong, `text in the wrong font on ${name}`).toEqual([]);
         expect(await page.evaluate(() => document.fonts.size), `no web fonts declared on ${name}`).toBe(0);

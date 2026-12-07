@@ -22,8 +22,11 @@ const photoWidths = [...new Set([320, 640, photoWidth].filter((width) => width <
 <Base title={`${name} – ${headline}`} description={summary} current="about" width="wide">
   <div class="stack">
     <div class="hero card glass">
-      <h1>{name}</h1>
-      <p class="headline">{headline}{location && <span> · {location}</span>}</p>
+      <hgroup class="hero__title">
+        <h1>{name}</h1>
+        <p class="role">{headline}</p>
+      </hgroup>
+      {location && <p class="headline">{location}</p>}
       <p class="summary">{summary}</p>
       <p class="cta"><a href="/cv/">Read my CV</a></p>
     </div>

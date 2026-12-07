@@ -11,7 +11,7 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
   await page.goto('/');
   const main = page.locator('main');
 
-  await test.step('hero: name, headline · location, summary and one "Read my CV" link', async () => {
+  await test.step('hero: name, headline, location, summary and one "Read my CV" link', async () => {
     const heading = page.getByRole('heading', { level: 1 });
     await expect(heading).toHaveCount(1);
     await expect(heading).toHaveText(profile.name);
@@ -25,10 +25,14 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
     await expect(cvLink).toHaveCount(1);
     await expect(cvLink).toHaveAttribute('href', '/cv/');
 
+    // The headline is the line right under the name, outside the heading (the heading is the name alone).
+    const role = hero.locator('hgroup > h1 + p.role');
+    await expect(role).toHaveText(profile.headline);
+
     // No hero tags: the hero holds the heading, the headline and location, the summary and the one link, nothing else.
     await expect(hero.locator('li, dl, ul, ol'), 'no tags in the hero').toHaveCount(0);
     await expect(hero.locator('a'), 'one link in the hero').toHaveCount(1);
-    const heroText = [profile.name, profile.location ? `${profile.headline} · ${profile.location}` : profile.headline, profile.summary, 'Read my CV'];
+    const heroText = [profile.name, profile.headline, ...(profile.location ? [profile.location] : []), profile.summary, 'Read my CV'];
     expect(squash(await hero.innerText()), 'the hero shows no other text').toBe(squash(heroText.join(' ')));
   });
 
