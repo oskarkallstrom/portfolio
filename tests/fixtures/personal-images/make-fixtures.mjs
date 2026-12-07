@@ -1,5 +1,6 @@
 // Makes the made-up test files for tests/personal-images.spec.ts (AC-48). None is a photo of anyone: the base images
-// are a 16 × 16 px grey-green gradient drawn in a browser canvas, and every piece of metadata is made up.
+// are a 16 × 16 px grey-green gradient drawn in a browser canvas, or a plain grey-green square saved by sharp, and
+// every piece of metadata is made up.
 // Run from the repo root: node tests/fixtures/personal-images/make-fixtures.mjs
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -32,6 +33,37 @@ const BASE_WEBP = Buffer.from(
   'WVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAM' +
   'ZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADZWUDggLAAAADACAJ0BKhAAEAABQCYllAJ0AR9uobiE' +
   'zm7kAPzSkqMqtLjX097dhGGdYAAA',
+  'base64',
+);
+
+// A plain 16 × 16 px grey-green square saved by sharp: a progressive JPEG (several scans), an AVIF, and an AVIF with a
+// made-up EXIF copyright line.
+const BASE_PROGRESSIVE_JPEG = Buffer.from(
+  '/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBD' +
+  'AQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wgARCAAQABAD' +
+  'ASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAP/xAAVAQEBAAAAAAAAAAAAAAAAAAACBP/aAAwDAQACEAMQAAABuBP/AP/E' +
+  'ABQQAQAAAAAAAAAAAAAAAAAAACD/2gAIAQEAAQUCH//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQMBAT8Bf//EABQRAQAAAAAA' +
+  'AAAAAAAAAAAAAAD/2gAIAQIBAT8Bf//EABQQAQAAAAAAAAAAAAAAAAAAACD/2gAIAQEABj8CH//EABQQAQAAAAAAAAAAAAAAAAAA' +
+  'ACD/2gAIAQEAAT8hH//aAAwDAQACAAMAAAAQ9//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQMBAT8Qf//EABQRAQAAAAAAAAAA' +
+  'AAAAAAAAAAD/2gAIAQIBAT8Qf//EABQQAQAAAAAAAAAAAAAAAAAAACD/2gAIAQEAAT8QH//Z',
+  'base64',
+);
+const BASE_AVIF = Buffer.from(
+  'AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAANZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAA' +
+  'ACJpbG9jAAAAAERAAAEAAQAAAAAA+gABAAAAAAAAACEAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABhdjAxAAAAAA5waXRt' +
+  'AAAAAAABAAAAVmlwcnAAAAA4aXBjbwAAAAxhdjFDgSACAAAAABRpc3BlAAAAAAAAABAAAAAQAAAAEHBpeGkAAAAAAwgICAAAABZp' +
+  'cG1hAAAAAAAAAAEAAQOBAgMAAAApbWRhdBIACgg4DP/aQENBpDITGUJjBMAANAAEokw8q7Bg9YPNow==',
+  'base64',
+);
+const EXIF_AVIF = Buffer.from(
+  'AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAARdtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAA' +
+  'ADRpbG9jAAAAAERAAAIAAQAAAAABOwABAAAAAAAAACEAAgAAAAABXAABAAAAAAAAANIAAAA4aWluZgAAAAAAAgAAABVpbmZlAgAA' +
+  'AAABAABhdjAxAAAAABVpbmZlAgAAAQACAABFeGlmAAAAAA5waXRtAAAAAAABAAAAVmlwcnAAAAA4aXBjbwAAAAxhdjFDgSACAAAA' +
+  'ABRpc3BlAAAAAAAAABAAAAAQAAAAEHBpeGkAAAAAAwgICAAAABZpcG1hAAAAAAAAAAEAAQOBAgMAAAAaaXJlZgAAAAAAAAAOY2Rz' +
+  'YwACAAEAAQAAAPttZGF0EgAKCDgM/9pAQ0GkMhMZQmMEwAA0AASiTDyrsGD1g82jAAAABkV4aWYAAElJKgAIAAAABwASAQMAAQAA' +
+  'AAEAAAAaAQUAAQAAAGIAAAAbAQUAAQAAAGoAAAAoAQMAAQAAAAIAAAATAgMAAQAAAAEAAACYggIACAAAAHIAAABphwQAAQAAAHoA' +
+  'AAAAAAAAOGMAAOgDAAA4YwAA6AMAAG1hZGUtdXAABgAAkAcABAAAADAyMTABkQcABAAAAAECAwAAoAcABAAAADAxMDABoAMAAQAA' +
+  'AP//AAACoAQAAQAAABAAAAADoAQAAQAAABAAAAAAAAAA',
   'base64',
 );
 
@@ -128,17 +160,40 @@ function png(width, height, extra = []) {
 
 /** The base WebP with EXIF and XMP chunks added, and the extended header's flags set to match. */
 function webpWithExifAndXmp() {
-  const chunk = (type, data) => {
-    const head = Buffer.alloc(8);
-    head.write(type, 0, 'latin1');
-    head.writeUInt32LE(data.length, 4);
-    return Buffer.concat([head, data, Buffer.alloc(data.length % 2)]);
-  };
-  const file = Buffer.concat([BASE_WEBP, chunk('EXIF', exif(false).subarray(6)), chunk('XMP ', XMP)]);
+  const file = Buffer.concat([BASE_WEBP, webpChunk('EXIF', exif(false).subarray(6)), webpChunk('XMP ', XMP)]);
   if (file.toString('latin1', 12, 16) !== 'VP8X') throw new Error('The base WebP needs an extended header');
   file[20] |= 0x08 | 0x04; // EXIF and XMP flags
   file.writeUInt32LE(file.length - 8, 4);
   return file;
+}
+
+/** A WebP chunk: type, length, data and padding. */
+function webpChunk(type, data) {
+  const head = Buffer.alloc(8);
+  head.write(type, 0, 'latin1');
+  head.writeUInt32LE(data.length, 4);
+  return Buffer.concat([head, data, Buffer.alloc(data.length % 2)]);
+}
+
+/** The base WebP with `chunks` added and its RIFF size set to match. */
+function webpWith(...chunks) {
+  const file = Buffer.concat([BASE_WEBP, ...chunks]);
+  file.writeUInt32LE(file.length - 8, 4);
+  return file;
+}
+
+/** A JFIF header (APP0) with a 2 × 2 px thumbnail. */
+function jfifWithThumbnail() {
+  const header = Buffer.from([0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x02, 0x02]);
+  return Buffer.concat([header, Buffer.alloc(2 * 2 * 3, 0x80)]);
+}
+
+/** An ISO-BMFF box: size, type, data. */
+function box(type, data) {
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(data.length + 8, 0);
+  head.write(type, 4, 'latin1');
+  return Buffer.concat([head, data]);
 }
 
 /** A binary glTF (.glb) with one packed texture image. */
@@ -193,6 +248,20 @@ const files = {
   ]),
   'trailing-data.png': Buffer.concat([png(8, 8), Buffer.from('Made-up hidden data after the end', 'latin1')]),
   'unknown-chunk.png': png(8, 8, [pngChunk('caBX', Buffer.from('Made-up content credentials', 'latin1'))]),
+  // A JPEG is read past its image data: a comment between the last scan and the end marker is found.
+  'clean-progressive.jpg': BASE_PROGRESSIVE_JPEG,
+  'comment-after-image-data.jpg': Buffer.concat([
+    BASE_JPEG.subarray(0, -2),
+    segment(0xfe, Buffer.from('Made-up comment after the image data', 'latin1')),
+    BASE_JPEG.subarray(-2),
+  ]),
+  'jfif-thumbnail.jpg': jpegWith(segment(0xe0, jfifWithThumbnail())),
+  'unknown-chunk.webp': webpWith(webpChunk('META', Buffer.from('Made-up metadata chunk', 'latin1'))),
+  'trailing-data.webp': Buffer.concat([BASE_WEBP, Buffer.from('Made-up hidden data after the end', 'latin1')]),
+  'clean.avif': BASE_AVIF,
+  'exif.avif': EXIF_AVIF,
+  'unknown-box.avif': Buffer.concat([BASE_AVIF, box('uuid', Buffer.from('0123456789abcdefMade-up box data', 'latin1'))]),
+  'trailing-data.avif': Buffer.concat([BASE_AVIF, Buffer.from('Made-up hidden data after the end', 'latin1')]),
 };
 
 for (const [name, bytes] of Object.entries(files)) writeFileSync(join(here, name), bytes);

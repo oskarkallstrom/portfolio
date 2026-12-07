@@ -84,6 +84,9 @@ test('no design stand-in text on any page', async () => {
     const madeUp = { maxNameWords: 1, items: [], names: [], phraseWords: 6, phrases: phrases.map(fingerprint) };
     expect(findDesignText('<p>Here: a made-up sentence split by inline markup, copied whole.</p>', madeUp)).toHaveLength(3);
     expect(findDesignText('<p>Alpha, Beta, Gamma, Delta, Epsilon, Zeta</p>', madeUp)).toEqual([]);
+    // Two sentences in separate blocks are not joined.
+    expect(designPhrases('<p>One two three four</p><p>five six seven eight</p>', () => true, 6)).toEqual([]);
+    expect(designPhrases('<p>One two <b>three</b> four five six</p>', () => true, 6)).toEqual(['one two three four five six']);
   });
 
   await test.step('every page in the build', () => {

@@ -1,7 +1,8 @@
 // Checks images and 3D models of the owner (SPEC.md, "Personal images and models", AC-48), in plain Node:
 // - every file in src/assets/personal/ is listed in approved.json with the SHA-256 the owner approved, and matches it;
-// - no file carries metadata: EXIF (and GPS), XMP, IPTC, comments, PNG text chunks, any other segment or chunk that
-//   doesn't describe how to draw the image, data after the end of the image (such as a phone's extra pictures), or
+// - no file carries metadata: EXIF (and GPS), XMP, IPTC, comments, PNG text chunks, thumbnails, any other segment,
+//   chunk or box that doesn't describe how to draw the image, data after the end of the image (such as a phone's extra
+//   pictures), or
 //   glTF `extras`, also in the texture images packed inside a .glb file;
 // - images stay within their size limit: 1600 px on the long side, 1024 px for a 3D model's textures.
 //
@@ -110,6 +111,9 @@ function jpegFindings(bytes) {
     // Any other application segment can carry data about the photo (APP2 also holds the Multi-Picture Format index of
     // extra pictures), so it counts as metadata.
     else if (marker === 0xe2 && body.toString('latin1', 0, 12) !== 'ICC_PROFILE\0') found.push('APP2 segment (not a colour profile)');
+    // APP0 is allowed only as a plain JFIF header: a JFIF thumbnail or a JFXX extension holds a small copy of the photo.
+    else if (marker === 0xe0 && body.toString('latin1', 0, 5) === 'JFIF\0' && (body[12] ?? 0) * (body[13] ?? 0) > 0) found.push('thumbnail (APP0)');
+    else if (marker === 0xe0 && body.toString('latin1', 0, 5) !== 'JFIF\0') found.push('APP0 segment (not a plain JFIF header)');
     else if (marker >= 0xe0 && marker <= 0xef && ![0xe0, 0xe2, 0xee].includes(marker)) found.push(`APP${marker - 0xe0} segment`);
     at += 2 + length;
   }
@@ -195,13 +199,30 @@ function walkBoxes(bytes, visit) {
 }
 
 /** @param {Buffer} bytes */
+/** AVIF boxes at the top of the file, and item types, that only hold or describe the image. Anything else is metadata. */
+const AVIF_TOP_BOXES = new Set(['ftyp', 'meta', 'mdat', 'free', 'skip']);
+const AVIF_IMAGE_ITEMS = new Set(['av01', 'grid', 'iovl']);
+
+/** @param {Buffer} bytes */
 function avifFindings(bytes) {
   const found = [];
+  let at = 0;
+  while (at + 8 <= bytes.length) {
+    let size = bytes.readUInt32BE(at);
+    const type = bytes.toString('latin1', at + 4, at + 8);
+    if (size === 1 && at + 16 <= bytes.length) size = Number(bytes.readBigUInt64BE(at + 8));
+    else if (size === 0) size = bytes.length - at;
+    if (size < 8 || at + size > bytes.length) break;
+    if (!AVIF_TOP_BOXES.has(type)) found.push(`box ${type.trim()}`);
+    at += size;
+  }
+  if (at < bytes.length) found.push('data after the end of the image');
   walkBoxes(bytes, (type, body) => {
     if (type !== 'infe' || body[0] < 2) return;
     const itemType = body.toString('latin1', body[0] === 2 ? 8 : 10, body[0] === 2 ? 12 : 14);
     if (itemType === 'Exif') found.push('EXIF');
-    if (itemType === 'mime' && body.includes('application/rdf+xml')) found.push('XMP');
+    else if (itemType === 'mime' && body.includes('application/rdf+xml')) found.push('XMP');
+    else if (!AVIF_IMAGE_ITEMS.has(itemType)) found.push(`item ${itemType.trim()}`);
   });
   return found;
 }
@@ -335,6 +356,16 @@ export function checkFile(file, { sizes = true } = {}) {
   if (MODEL_TYPES.has(extension)) return checkModelBytes(bytes, name, sizes ? TEXTURE_LIMIT : Infinity);
   if (IMAGE_TYPES.has(extension)) return checkImageBytes(bytes, name, sizes ? IMAGE_LIMIT : Infinity);
   return [`${name}: not an allowed type (${[...IMAGE_TYPES, ...MODEL_TYPES].join(', ')})`];
+}
+
+/**
+ * The images written into a content file's text, as Markdown (![alt](file)) or HTML (<img>, <picture> and the like).
+ * The portrait field is the only way an image of the owner may reach a page.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function contentImages(text) {
+  return [...text.matchAll(/!\[[^\]]*\]\s*[([][^)\]]*[)\]]?|<(?:img|picture|source|svg|image)\b[^>]*>?/gi)].map((match) => match[0]);
 }
 
 /**

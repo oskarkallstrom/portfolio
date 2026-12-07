@@ -5,6 +5,7 @@
 // classification.json (also outside the repo) lists, as plain text:
 //   "names":   proper names from the design (person, companies, schools, places, email domain), found anywhere in a page;
 //   "generic": design text items that real content may also contain, left out of the check (see SPEC.md, AC-50).
+// Six-word phrases go across inline markup within a block, and stop at block tags and at labels or generic words.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
@@ -177,7 +178,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       'SHA-256 fingerprints of the stand-in text in the design "Round 6 — Real Vasastan + my street", made by scripts/design-text.mjs. ' +
       'The design text itself is never committed. "items" are whole text items no page may show; "names" are names no page may contain anywhere; ' +
       '"phrases" are runs of six words from the design\'s stand-in sentences (across inline markup), so a sentence copied in other markup is found too. ' +
-      'Interface labels the spec allows, and generic words real content may share with the design (job titles, skills, languages and levels, years), are left out; see SPEC.md, AC-50.',
+      'Interface labels the spec allows, and generic words real content may share with the design (job titles, skills and work areas, the "Toolkit" heading, languages and levels, years, dates and numbers, "LinkedIn"), are left out; see SPEC.md, AC-50.',
     source: { file: basename(canvasFile), sha256: createHash('sha256').update(canvas).digest('hex') },
     normalization: 'NFKC, lower case, every punctuation mark and symbol made a space, spaces collapsed',
     counts: {

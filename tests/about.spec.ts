@@ -101,6 +101,7 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
     // No heading or label starts with "Now" or "Local time", and no local time is shown anywhere.
     const labels = main.locator(':is(h1, h2, h3, h4, h5, h6, dt, .eyebrow, .label, .section-title)');
     expect(await labels.allInnerTexts(), 'no "Now" or "Local time" heading or label').not.toContainEqual(expect.stringMatching(/^\s*(Now|Local time)\b/i));
+    await expect(main.getByText(/^\s*Now\s*$/i), 'no element whose text is "Now"').toHaveCount(0);
     await expect(main.getByText(/Local time/i)).toHaveCount(0);
     await expect(main.locator('time:not([datetime*="-"])'), 'no clock').toHaveCount(0);
   });

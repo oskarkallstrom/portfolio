@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { checkBuiltFiles, checkFile, checkPersonalFolder, sha256 } from '../scripts/personal-images.mjs';
+import { checkBuiltFiles, checkFile, checkPersonalFolder, contentImages, sha256 } from '../scripts/personal-images.mjs';
 import { isInPersonalFolder } from '../src/lib/schemas';
 
 const FIXTURES = 'tests/fixtures/personal-images';
@@ -20,9 +20,7 @@ test('personal images are approved, small and carry no metadata', () => {
 
   // The portrait field is the only way into the pages: the content files' text holds no images of its own.
   for (const file of readdirSync('src/content').filter((name) => name.endsWith('.md'))) {
-    const text = readFileSync(join('src/content', file), 'utf8');
-    expect(text, `${file} has no Markdown image`).not.toMatch(/!\[[^\]]*\]\s*[([]/);
-    expect(text, `${file} has no HTML image`).not.toMatch(/<(img|picture|source|svg|image)\b/i);
+    expect(contentImages(readFileSync(join('src/content', file), 'utf8')), `images in ${file}`).toEqual([]);
   }
 
   // The built copies: every image and model in dist/.
@@ -51,10 +49,29 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
     ],
     'trailing-data.png': ['trailing-data.png: carries metadata: data after the end of the image'],
     'unknown-chunk.png': ['unknown-chunk.png: carries metadata: chunk caBX'],
+    'clean-progressive.jpg': [],
+    'comment-after-image-data.jpg': ['comment-after-image-data.jpg: carries metadata: comment'],
+    'jfif-thumbnail.jpg': ['jfif-thumbnail.jpg: carries metadata: thumbnail (APP0)'],
+    'unknown-chunk.webp': ['unknown-chunk.webp: carries metadata: chunk META'],
+    'trailing-data.webp': ['trailing-data.webp: carries metadata: data after the end of the image'],
+    'clean.avif': [],
+    'exif.avif': ['exif.avif: carries metadata: EXIF'],
+    'unknown-box.avif': ['unknown-box.avif: carries metadata: box uuid'],
+    'trailing-data.avif': ['trailing-data.avif: carries metadata: data after the end of the image'],
   };
   for (const [file, problems] of Object.entries(expected)) {
     expect(checkFile(join(FIXTURES, file)), file).toEqual(problems);
   }
+
+  // Images written into a content file's text (made-up text).
+  expect(contentImages('A bio with ![Me at work](../assets/me.jpg) inside.')).toEqual(['![Me at work](../assets/me.jpg)']);
+  expect(contentImages('A bio with ![Me][photo] as a reference.')).toEqual(['![Me][photo]']);
+  expect(contentImages('Text <img src="me.jpg" alt="Me"> and <picture><source srcset="me.webp"></picture>.')).toEqual([
+    '<img src="me.jpg" alt="Me">',
+    '<picture>',
+    '<source srcset="me.webp">',
+  ]);
+  expect(contentImages('A plain bio [with a link](https://example.com) and an exclamation! [note]')).toEqual([]);
 
   const dir = mkdtempSync(join(tmpdir(), 'personal-'));
   try {
