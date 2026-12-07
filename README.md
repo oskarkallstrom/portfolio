@@ -59,6 +59,6 @@ Names only. Values never go in this file, the code or the repo.
 | --- | --- | --- | --- |
 | `PUBLIC_SITE_URL` | Public setting | The site's final address, used for canonical links | Hosting platform's build settings; `.env.local` on your own computer |
 | `PUBLIC_CF_ANALYTICS_TOKEN` | Public setting | Cloudflare Web Analytics site token. Visible in the page by design. Leave unset to turn stats off | Hosting platform's build settings only |
-| `CHROME_PATH` | Optional local setting | Path to a Chrome or Chromium binary for the tests, the PDF step and Lighthouse, when Playwright can't install its own browser | Your shell environment; unset in CI |
+| `CHROME_PATH` | Optional local setting | Path to a Chrome or Chromium binary for the tests, the PDF step, Lighthouse and the map tool's `plot.js`, when Playwright can't install its own browser | Your shell environment; unset in CI |
 
 There are no secrets in version 1. If one is added later, it goes in this table by name, and its value goes in the platform's secret store.

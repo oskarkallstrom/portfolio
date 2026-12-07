@@ -250,11 +250,11 @@ Each criterion is one observable behavior plus the check that returns pass or fa
 ## Delivery plan
 Each pull request waits for the owner's merge before the next one starts.
 1. PR 1: this SPEC, for approval before any code.
-2. PR 2: the new content fields and the look, on a solid background in the palette: AC-4, AC-5, AC-6, AC-24 to AC-28, AC-50, the content-schema edge case, the smart-punctuation edge case, and AC-48's rules and test (the portrait stays hidden until the owner adds the photo). Until PR 3, AC-3 holds in its old form (no JavaScript files at all).
+2. PR 2: the new content fields and the look, on a solid background in the palette: AC-4, AC-5, AC-6, AC-24 to AC-28, AC-50, the content-schema edge case, the smart-punctuation edge case, and AC-48's rules and test (the portrait stays hidden until the owner adds the photo). Until PR 3d, AC-3 holds in its old form (no JavaScript files at all).
 3. PR 3: the scene, the still images, the pause button, the credit, the performance work, `tools/vasastan-map/`, the map file and the ported smoke test: AC-3, AC-12, AC-13, AC-15, AC-29 to AC-45, AC-49, and the scene's edge-case checks (including "scene runs when browser storage is blocked"). It also adds `three` and lists the scene in the README. It is delivered as four pull requests, each merged before the next starts; "PR 3" elsewhere in this spec means all four:
    - 3a, the map tool and the map file: `tools/vasastan-map/`, `public/map/vasastan.json` and the `.gitignore` line for `tools/vasastan-map/raw/`: AC-45. Visitors see no change.
    - 3b, the scene engine, not yet on any page: `three` and `@types/three`, the scene ported to three.js 0.187 in `src/scene/` with the background-thread build, the detail settings and the frame cap, the ported smoke test, and the side-by-side frames from 0.158.0 and 0.187: AC-49 and the `scene-smoke` parts of AC-35, AC-40 and AC-42. No page imports the scene yet, so AC-3 holds in its old form.
-   - 3c, the still images and the credit, on every page (About shows the still image until 3d): AC-31, AC-36, and the still-image parts of AC-37, AC-38 and AC-43.
+   - 3c, the still images and the credit, on every page (About shows the still image until 3d): AC-31, AC-36, and the still-image parts of AC-37, AC-38 (on every page, About included, since About shows the still image until 3d) and AC-43.
    - 3d, the live scene on About: the loader, the capability rule, the pause button, the fallbacks and the performance work: AC-3, AC-12, AC-13, AC-15, AC-29, AC-30, AC-32 to AC-34, AC-39, AC-41, AC-44, the browser parts of AC-35, AC-40 and AC-42, the live-scene parts of AC-37, AC-38 and AC-43, the scene's edge-case checks, and the scene in the README.
 4. PR 4: the 3D head: AC-46, AC-47, AC-48 for the head, and AC-15 and AC-38 again with the head in place.
 
@@ -263,7 +263,7 @@ Each secret and setting by name, what it is for and where it is set. Names only:
 - No secrets in this version.
 - `PUBLIC_SITE_URL` (public setting): the site's final address, used for canonical links. Set in the hosting platform's build settings; on your own computer, in `.env.local`.
 - `PUBLIC_CF_ANALYTICS_TOKEN` (public setting): the Cloudflare Web Analytics site token. It is visible in the page by design, so it is not a secret. Set in the hosting platform's build settings only; left unset locally and in CI, so no stats are sent from there.
-- `CHROME_PATH` (optional local setting, not a secret): the path to a Chrome or Chromium binary for the tests, the PDF step and Lighthouse, on machines where Playwright can't install its own browser. Set in the shell; unset in CI.
+- `CHROME_PATH` (optional local setting, not a secret): the path to a Chrome or Chromium binary for the tests, the PDF step, Lighthouse and the map tool's `plot.js`, on machines where Playwright can't install its own browser. Set in the shell; unset in CI.
 - The 3D background adds no setting. `?scene=force` is part of the page address, not a setting.
 
 ## Proof of done

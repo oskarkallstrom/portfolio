@@ -42,7 +42,7 @@ Run the queries by hand: don't script calls to the public Overpass servers, as t
    python3 -I process.py raw ../../public/map/vasastan.json
    ```
 
-   `process.py` reads every `.json` file in `raw/` except `lm.json` and merges them by element, so a download in several parts also works. It takes a few seconds. With the download from 2026-12-04, it rebuilds the committed file byte for byte; `git status` then shows no change.
+   `process.py` reads every `.json` and `.txt` file in `raw/` (except `lm.json`) that holds an Overpass reply, and merges them by element, so a download in several parts also works. Keep only the download in `raw/` as Overpass replies: any other reply saved there is merged in too. It takes a few seconds. With the download from 2026-12-04, it rebuilds the committed file byte for byte; `git status` then shows no change.
 
 5. Look at the map (the PNG goes in `raw/`, so it can't be committed by mistake):
 
