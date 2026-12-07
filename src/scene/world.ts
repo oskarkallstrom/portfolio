@@ -33,7 +33,8 @@ type Seg = [Pt, Pt, number, Street];
 /** The memory behind each array in a vertex buffer, to hand it over without copying. */
 const buffersOf = (data: VertexData): ArrayBuffer[] => [data.position, data.normal, data.uv, data.color, data.snow].filter((a): a is F32 => !!a).map((a) => a.buffer);
 
-/** The biggest piece of a mesh the page adds in one frame, in vertices (a multiple of 6). */
+/** The most vertices in one mesh piece (a multiple of 6, so no triangle is split). The page adds a
+ *  few pieces a frame (engine.ts), so no single frame uploads a big share of the city. */
 export const PIECE = 49152;
 
 /** A growing list of 32-bit numbers. */
@@ -444,12 +445,12 @@ export function buildWorld(DD: MapData, options: WorldOptions, emit: Emit): void
     return false;
   };
   const layers: [GroundLayer, number[]][] = [['water', LW], ['grass', LG], ['sand', LS], ['pave', LP], ['road', LR], ['path', LF]];
-  for (const [kind, b] of layers) {
-    if (!b.length) continue;
-    const position = new Float32Array(b), normal = new Float32Array(b.length);
-    for (let i = 1; i < normal.length; i += 3) normal[i] = 1;
-    emit({ type: 'mesh', kind, data: { position, normal } }, [position.buffer, normal.buffer]);
-  }
+  for (const [kind, b] of layers)
+    for (let v0 = 0; v0 * 3 < b.length; v0 += PIECE) {
+      const position = new Float32Array(b.slice(v0 * 3, (v0 + PIECE) * 3)), normal = new Float32Array(position.length);
+      for (let i = 1; i < normal.length; i += 3) normal[i] = 1;
+      emit({ type: 'mesh', kind, data: { position, normal } }, [position.buffer, normal.buffer]);
+    }
 
   // ---- trees in the parks (positions made up, kept off buildings and paths)
   type Tree = [number, number, number, boolean, number];

@@ -32,15 +32,31 @@ export interface SceneHandle {
 
 /** Most vertices handed to the graphics card in one frame while the city arrives, so no single
  *  frame has to upload all of it (SPEC: "Performance plan", step 1). */
-const VERTICES_PER_FRAME = 150_000;
+export const VERTICES_PER_FRAME = 150_000;
 /** The first frame with the whole city is marked under this name for Lighthouse and the tests. */
 export const FIRST_FRAME_MARK = 'scene-first-frame';
 
-const weight = (part: FromWorker): number => {
+/** What a piece of the city costs to add, in vertices. Trees and traffic are drawn as copies of a
+ *  few small shapes, but each copy has its own place to upload, so each counts as half a frame. */
+export const weight = (part: FromWorker): number => {
   if (part.type === 'mesh') return part.data.position.length / 3;
   if (part.type === 'trees' || part.type === 'traffic') return VERTICES_PER_FRAME / 2;
   return 0;
 };
+
+/** Takes the pieces to add in one frame from the front of the queue: as many as fit in
+ *  VERTICES_PER_FRAME, and always at least one, so the city keeps arriving. */
+export function takeBatch(queue: FromWorker[]): FromWorker[] {
+  const batch: FromWorker[] = [];
+  let budget = VERTICES_PER_FRAME;
+  while (queue.length) {
+    const cost = weight(queue[0]!);
+    if (batch.length && cost > budget) break;
+    budget -= cost;
+    batch.push(queue.shift()!);
+  }
+  return batch;
+}
 
 /** Starts the scene on the canvas. Throws at once if the browser can't draw WebGL; any later
  *  failure goes to `onError`. */
@@ -53,12 +69,18 @@ export function startScene(o: SceneOptions): SceneHandle {
   renderer.setClearColor(0x000000, 0);
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1, 0.1, 6000);
-  const pmrem = new PMREMGenerator(renderer);
+  let pmrem: PMREMGenerator, worker: Worker;
+  try {
+    pmrem = new PMREMGenerator(renderer);
+    // The map file downloads while the page sets up its own part of the scene.
+    worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  } catch (error) {
+    renderer.dispose();
+    throw error;
+  }
   const setup = createArt({ renderer, scene, camera, detail: o.detail, environment: pmrem, season, advent, light });
   let art: Art | null = null;
 
-  // The map file downloads while the page sets up its own part of the scene.
-  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   const send = (message: ToWorker) => worker.postMessage(message);
   send({ type: 'fetch', url: o.mapUrl });
   const queue: FromWorker[] = [];
@@ -98,10 +120,7 @@ export function startScene(o: SceneOptions): SceneHandle {
       send({ type: 'build', detail: o.detail, seed: art.rng.state });
       return art;
     }
-    let budget = VERTICES_PER_FRAME;
-    while (queue.length && budget > 0) {
-      const part = queue.shift()!;
-      budget -= weight(part);
+    for (const part of takeBatch(queue)) {
       a.add(part);
       if (part.type === 'done') built = true;
     }
@@ -170,6 +189,7 @@ export function startScene(o: SceneOptions): SceneHandle {
     else queue.push(e.data);
   };
   worker.onerror = (e) => fail(new Error(e.message || 'background thread failed'));
+  worker.onmessageerror = () => fail(new Error('background thread: unreadable message'));
 
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', size);

@@ -33,7 +33,7 @@ export type ToWorker =
   | { type: 'fetch'; url: string }
   | { type: 'build'; detail: Detail; seed: number };
 
-/** Vertex data for one mesh. The page adds big buffers in pieces, one piece per frame. */
+/** Vertex data for one mesh. Big buffers come in pieces of at most 49,152 vertices (world.ts). */
 export interface VertexData {
   position: F32;
   normal: F32;

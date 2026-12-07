@@ -9,12 +9,13 @@ import { expect, test } from '@playwright/test';
 import { InstancedMesh, Mesh, PerspectiveCamera, PointLight, Scene, Texture, type BufferGeometry, type Object3D } from 'three';
 import { createArt, type Art, type ArtRenderer, type EnvironmentBaker, type Pointer } from '../src/scene/art';
 import { DETAIL, detailFor, pixelRatioFor, type Detail } from '../src/scene/detail';
+import { takeBatch, VERTICES_PER_FRAME, weight } from '../src/scene/engine';
 import { createFrameTimer, MIN_FRAME_MS } from '../src/scene/frame-timer';
 import type { FromWorker, MapData } from '../src/scene/protocol';
 import { SEASONS, seasonFor, type Season } from '../src/scene/season';
 import { approvedText } from '../src/scene/text';
 import type { Canvas2D, MakeCanvas } from '../src/scene/textures';
-import { buildWorld } from '../src/scene/world';
+import { buildWorld, PIECE } from '../src/scene/world';
 
 const MAP_TEXT = readFileSync(new URL('../public/map/vasastan.json', import.meta.url), 'utf8');
 const map = (): MapData => JSON.parse(MAP_TEXT) as MapData;
@@ -78,7 +79,7 @@ interface Built {
   texts: string[];
 }
 
-function build(look: { season: Season; advent: boolean; light: boolean }, detail: Detail): Built {
+function build(look: { season: Season; advent: boolean; light: boolean }, detail: Detail, data: MapData = map()): Built {
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1440 / 900, 0.1, 6000);
   const renderer = fakeRenderer();
@@ -89,7 +90,7 @@ function build(look: { season: Season; advent: boolean; light: boolean }, detail
   const art = step.value;
   art.fit(1440, 900);
   const parts: FromWorker[] = [];
-  buildWorld(map(), { detail, seed: art.rng.state }, (part, transfer) => parts.push(overTheWire(part, transfer)));
+  buildWorld(data, { detail, seed: art.rng.state }, (part, transfer) => parts.push(overTheWire(part, transfer)));
   for (const part of parts) art.add(part);
   return { art, scene, camera, renderer, texts };
 }
@@ -107,38 +108,50 @@ const render = (scene: Scene, camera: PerspectiveCamera) => {
   expect(finite(camera.projectionMatrix.elements), 'projection matrix').toBe(true);
 };
 
+/** Counts the shapes and their vertices, and the objects with a NaN anywhere: in a shape's points
+ *  (meshes, lights and particles), in the place of any copy (trees, cars, buses, pedestrians), or
+ *  in the object's own place in the world. */
 const counts = (scene: Scene) => {
   let meshes = 0, vertices = 0, bad = 0;
+  scene.updateMatrixWorld(true);
   scene.traverse((ob: Object3D) => {
     const geometry = (ob as { geometry?: BufferGeometry }).geometry;
     const position = geometry?.attributes.position;
-    if (!position) return;
-    if (ob instanceof Mesh) { meshes++; vertices += position.count; }
-    if (!finite(position.array)) bad++;
+    if (ob instanceof Mesh && position) { meshes++; vertices += position.count; }
+    const ok = (!position || finite(position.array)) && (!(ob instanceof InstancedMesh) || finite(ob.instanceMatrix.array)) && finite(ob.matrixWorld.elements);
+    if (!ok) bad++;
   });
   return { meshes, vertices, bad };
 };
 
 // ---------- the independent "inside a building" check, from the design's smoke test ----------
 
-interface Footprint { pts: [number, number][]; h: number; bb: [number, number, number, number] }
+interface Footprint { pts: [number, number][]; top: number; bb: [number, number, number, number] }
 const footprints = (data: MapData): Footprint[] => {
   const box = (pts: [number, number][]): Footprint['bb'] => {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
     return [x0, z0, x1, z1];
   };
+  const area = (pts: [number, number][]) => {
+    let a = 0;
+    for (let i = 0; i < pts.length; i++) { const p = pts[i]!, q = pts[(i + 1) % pts.length]!; a += p[0] * q[1] - q[0] * p[1]; }
+    return Math.abs(a / 2);
+  };
   const list = data.b.map((r) => {
     const pts: [number, number][] = [];
     for (let i = 0; i < r[4].length; i += 2) pts.push([r[4][i]!, r[4][i + 1]!]);
-    return { pts, h: r[0], bb: box(pts) };
+    // A roof reaches up to 6 m above the walls, as in the design's test. A dome (16) or a spire
+    // (32) is higher: 1.6 times the radius of a circle with the building's area, plus the ball on top.
+    const tower = r[2] & 48 ? 1.6 * Math.sqrt(area(pts) / Math.PI) + 0.5 : 0;
+    return { pts, top: r[0] + Math.max(6, tower), bb: box(pts) };
   });
   // The house on the made-up street, from its frame: 24 m along the street, 14 m deep, 22 m high.
   const { c, n } = data.house!;
   const th = Math.atan2(n[0], n[1]);
   const at = (lx: number, lz: number): [number, number] => [c[0] + Math.cos(th) * lx + Math.sin(th) * lz, c[1] - Math.sin(th) * lx + Math.cos(th) * lz];
   const house = [at(-12, 0), at(12, 0), at(12, -14), at(-12, -14)];
-  list.push({ pts: house, h: 22, bb: box(house) });
+  list.push({ pts: house, top: 22 + 6, bb: box(house) });
   return list;
 };
 const insidePolygon = (x: number, z: number, r: [number, number][]) => {
@@ -158,11 +171,11 @@ const buildingCheck = (data: MapData) => {
         if (!grid.has(k)) grid.set(k, []);
         grid.get(k)!.push(b);
       }
-  /** True when the point is inside an outline and below its roof (walls plus 6 m for the roof). */
+  /** True when the point is inside an outline and below the top of its roof. */
   return (p: { x: number; y: number; z: number }) => {
     for (const b of grid.get(key(Math.floor(p.x / cell), Math.floor(p.z / cell))) ?? []) {
       if (p.x < b.bb[0] || p.x > b.bb[2] || p.z < b.bb[1] || p.z > b.bb[3]) continue;
-      if (insidePolygon(p.x, p.z, b.pts) && p.y < b.h + 6) return true;
+      if (insidePolygon(p.x, p.z, b.pts) && p.y < b.top) return true;
     }
     return false;
   };
@@ -248,6 +261,41 @@ test.describe('scene smoke test', () => {
       expect(found, 'camera inside a building').toEqual([]);
       art.dispose();
     }
+    // On the real map the path never comes near a roof, so the camera's lift over roofs never acts
+    // (the design's test found the same). A made-up flat-roofed tower, 30 m higher than the camera
+    // at the start of the path, checks that the lift does: the camera must stay above its roof.
+    const look = { season: 'winter', advent: true, light: false } as const;
+    const probe = build(look, 'low');
+    probe.art.update(0, 0.05, 0, NO_MOUSE);
+    const { x, y, z } = probe.camera.position, r = 30, roof = y + 30;
+    probe.art.dispose();
+    const data = map();
+    data.b.push([roof, 0, 8, 0, [x - r, z - r, x + r, z - r, x + r, z + r, x - r, z + r]]);
+    const { art, camera } = build(look, 'low', data);
+    const inTower = () => Math.abs(camera.position.x - x) < r && Math.abs(camera.position.z - z) < r;
+    let over = 0;
+    const below: string[] = [];
+    for (const ptr of POINTERS)
+      for (let s = 0; s <= 0.3; s += 0.005)
+        for (let t = 0; t < (2 * Math.PI) / 0.016 + 1; t += 6) {
+          art.update(t, s, 0, ptr);
+          if (!inTower()) continue;
+          over++;
+          if (camera.position.y < roof && below.length < 5) below.push(`s=${s.toFixed(3)} t=${t} y=${camera.position.y.toFixed(1)}`);
+        }
+    // The same after a jump, with the lift easing over time.
+    for (const [from, to] of [[0.3, 0], [0, 0.3]] as const) {
+      let eased: number = from, t = 0;
+      for (let k = 0; k < 200; k++) {
+        t += 0.033;
+        eased += (to - eased) * 0.08;
+        art.update(t, eased, 0.033, NO_MOUSE);
+        if (inTower()) { over++; if (camera.position.y < roof && below.length < 5) below.push(`jump ${from}→${to} frame ${k}`); }
+      }
+    }
+    expect(over, 'samples over the made-up tower').toBeGreaterThan(100);
+    expect(below, 'camera inside the made-up tower').toEqual([]);
+    art.dispose();
   });
 
   test('traffic and pedestrians move', () => {
@@ -261,8 +309,9 @@ test.describe('scene smoke test', () => {
       art.update(1.033, 0, 0.033, NO_MOUSE);
       expect(art.world.movers.length).toBeGreaterThan(0);
       expect(art.world.peds.length).toBeGreaterThan(0);
-      expect(art.world.movers.every((m, i) => m.p !== movers[i]), `${detail}: every vehicle moved`).toBe(true);
-      expect(art.world.peds.every((q, i) => q.p !== peds[i]), `${detail}: every pedestrian moved`).toBe(true);
+      expect(art.world.movers.every((m, i) => Number.isFinite(m.p) && m.p !== movers[i]), `${detail}: every vehicle moved`).toBe(true);
+      expect(art.world.peds.every((q, i) => Number.isFinite(q.p) && q.p !== peds[i]), `${detail}: every pedestrian moved`).toBe(true);
+      expect(instanced.every((ob) => finite(ob.instanceMatrix.array)), `${detail}: every copy has a place`).toBe(true);
       const changed = instanced.filter((ob, i) => ob.instanceMatrix.array.some((v, j) => v !== before[i]![j]));
       // Car bodies, car cabins, buses, bus windows and pedestrians.
       expect(changed.length, `${detail}: moving instanced shapes`).toBe(5);
@@ -307,6 +356,29 @@ test.describe('scene smoke test', () => {
     expect(detailFor({ ...desktop, coarsePointer: true })).toBe('low');
     expect(detailFor({ ...desktop, memory: 2 })).toBe('low');
     expect(detailFor({ ...desktop, cores: 2 })).toBe('low');
+  });
+
+  test('the city reaches the page in small steps', () => {
+    // SPEC "Performance plan", step 1: no frame adds a big share of the city.
+    for (const detail of ['full', 'low'] as const) {
+      const parts: FromWorker[] = [];
+      buildWorld(map(), { detail, seed: 1 }, (part) => parts.push(part));
+      expect(parts.at(-1)?.type).toBe('done');
+      for (const part of parts) if (part.type === 'mesh') expect(part.data.position.length / 3, `${detail} ${part.kind} piece`).toBeLessThanOrEqual(PIECE);
+      const queue = [...parts], taken: FromWorker[] = [];
+      let frames = 0;
+      while (queue.length) {
+        const batch = takeBatch(queue);
+        frames++;
+        expect(batch.length, 'at least one piece a frame').toBeGreaterThan(0);
+        const cost = batch.reduce((sum, part) => sum + weight(part), 0);
+        if (batch.length > 1) expect(cost, `${detail}, frame ${frames}`).toBeLessThanOrEqual(VERTICES_PER_FRAME);
+        taken.push(...batch);
+      }
+      // Every piece arrives once, in the order it was sent. (Compared here: expect() would copy them.)
+      expect(taken.length === parts.length && taken.every((part, i) => part === parts[i]), `${detail}: every piece once, in order`).toBe(true);
+      expect(frames, detail).toBeGreaterThan(3);
+    }
   });
 
   test('frame timer caps at 30 at 60 and 120 Hz', () => {
