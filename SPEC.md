@@ -228,7 +228,7 @@ Each criterion is one observable behavior plus the check that returns pass or fa
 | --- | --- | --- |
 | Map tool: `process.py`, `madeup.py`, `geo.py`, `validate.py`, `synth.py`, `plot.js`, `choice.json`, the two Overpass queries, and a README rewritten for this repo | `tools/vasastan-map/` | Yes |
 | The map file | `public/map/vasastan.json`, served at `/map/vasastan.json` | Yes, as a site asset (see the decision log) |
-| The raw download (`export.json`, 18.9 MB, and `lm.json`) | `tools/vasastan-map/raw/` on the owner's computer; a backup stays on the design canvas | Never. PR 3 asks the owner to add this folder to `.gitignore` |
+| The raw download (`export.json`, 18.9 MB, and `lm.json`) | `tools/vasastan-map/raw/` on the owner's computer; the owner keeps a backup outside the repo | Never. `.gitignore` keeps this folder out (added in PR 3a) |
 | Design canvas files: `RealVasastan.dc.html`, `art6.js`, `assemble.py` | Nowhere in the repo; the scene is ported from them | Never (they are canvas-only and contain stand-in text) |
 | The ported scene: loader, scene module, worker | `src/scene/` | Yes |
 | The ported smoke test | `tests/scene-smoke.spec.ts` | Yes |

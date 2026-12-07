@@ -46,6 +46,7 @@ The portrait stays hidden until you add one. Photos and other images of you go o
 | `npm run test:perf` | Builds, then runs Lighthouse on every page (each score must be at least 90) |
 | `npm run check:content` | Release check: fails while any `[PLACEHOLDER]` text is left |
 | `node scripts/personal-images.mjs <file>` | Prints a personal image's fingerprint, size and any metadata; `--check` checks the whole folder |
+| `python3 -I tools/vasastan-map/process.py <raw folder> <out.json>` | Rebuilds the map file `public/map/vasastan.json` from a new OpenStreetMap download. Run by hand only, never in the build or CI; see [tools/vasastan-map/README.md](tools/vasastan-map/README.md) |
 | `node scripts/design-text.mjs <canvas.html> <classification.json>` | Remakes `tests/fixtures/design-text.json`, the fingerprints of the design's stand-in text. Both inputs stay outside the repo |
 
 GitHub Actions runs the type check, build, browser tests and Lighthouse on every pull request (`.github/workflows/ci.yml`).
