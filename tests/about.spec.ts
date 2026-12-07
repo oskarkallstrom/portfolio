@@ -1,7 +1,7 @@
 // AC-4: the About page.
 import { expect, test } from '@playwright/test';
 import { contactLinks } from '../src/lib/contacts';
-import { loadCv, loadProfile, markdownText } from './helpers';
+import { loadCv, loadProfile, markdownText, plainPunctuation } from './helpers';
 
 const squash = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').trim();
 
@@ -41,7 +41,7 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
     await expect(tagline).toBeVisible();
     const bio = main.locator('.bio');
     await expect(bio).toBeVisible();
-    expect(squash(await bio.innerText())).toBe(markdownText(profile.body));
+    expect(plainPunctuation(squash(await bio.innerText()))).toBe(markdownText(profile.body));
     const follows = await tagline.evaluate(
       (heading, bioElement) => Boolean(heading.compareDocumentPosition(bioElement as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
       await bio.elementHandle(),

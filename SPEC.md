@@ -185,6 +185,7 @@ Each criterion is one observable behavior plus the check that returns pass or fa
 
 ## Edge cases
 - A contact field is left empty in the content file -> that link is not shown (never rendered with an empty address), and AC-4 fails until all three are filled in. Check: `tests/contact-links.spec.ts` › "empty contact fields are not shown".
+- The bio or the CV profile has straight quotes, an apostrophe, `--`, `---` or `...` -> Astro's Markdown shows them as typographic punctuation (‘’ “” – — …), and AC-4's and AC-5's checks still match the page to the content file, because they compare both with typographic punctuation turned back to plain (added in PR 2). Check: `tests/markdown-text.spec.ts` › "bio and CV profile match their Markdown, with smart punctuation".
 - A very long name, job title or company name -> the text wraps, with no horizontal scroll at 360 px. Check: `tests/layout.spec.ts` › "long names and titles wrap without horizontal scroll".
 - A visitor has JavaScript turned off -> every page and the PDF link work; only visitor stats, the theme switch and the live scene are lost, the theme follows the device setting (AC-23), and the still image is shown (AC-30).
 - An ad blocker blocks the analytics beacon -> the site works as normal. Check: `tests/analytics.spec.ts` › "site works when the beacon is blocked".

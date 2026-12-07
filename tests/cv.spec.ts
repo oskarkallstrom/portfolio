@@ -1,7 +1,7 @@
 // AC-5, AC-7 and AC-28: the CV page, its print view, and the skill chips.
 import { expect, test } from '@playwright/test';
 import { contactLinks } from '../src/lib/contacts';
-import { loadCv, loadProfile, markdownText } from './helpers';
+import { loadCv, loadProfile, markdownText, plainPunctuation } from './helpers';
 
 const SECTIONS = ['Experience', 'Education', 'Certifications', 'Skills', 'Languages'];
 
@@ -42,7 +42,7 @@ test('CV page has all sections and a working PDF link', async ({ page, request }
   await test.step('the profile paragraph', async () => {
     const profileText = main.locator('.profile');
     await expect(profileText).toBeVisible();
-    expect(squash(await profileText.innerText())).toBe(markdownText(cv.body));
+    expect(plainPunctuation(squash(await profileText.innerText()))).toBe(markdownText(cv.body));
   });
 
   await test.step('every section heading', async () => {

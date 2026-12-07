@@ -165,9 +165,25 @@ export function loadCv() {
 
 /** Markdown as the reader sees it: link text kept, formatting marks and extra spaces dropped. */
 export function markdownText(markdown: string): string {
-  return markdown
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/[*_`#>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return plainPunctuation(
+    markdown
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/[*_`#>]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  );
+}
+
+/**
+ * Typographic punctuation back to plain. Astro's Markdown turns ' " -- --- ... into ‘’ “” – — … when it builds a
+ * page, so the page tests run both the page text and the Markdown through this before comparing them. Plain and
+ * typographic forms in the content files then compare the same, whichever way Astro curls a quote.
+ */
+export function plainPunctuation(text: string): string {
+  return text
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/—/g, '---')
+    .replace(/–/g, '--')
+    .replace(/…/g, '...');
 }
