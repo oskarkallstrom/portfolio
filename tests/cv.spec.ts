@@ -21,7 +21,9 @@ test('CV page has all sections and a working PDF link', async ({ page, request }
     await expect(heading).toHaveCount(1);
     await expect(heading).toHaveText(profile.name);
     await expect(header.locator('h1')).toHaveCount(1);
-    await expect(header).toContainText(profile.headline);
+    // The headline is the line right under the name, outside the heading, as on About.
+    await expect(header.locator('hgroup > h1 + p.role')).toHaveText(profile.headline);
+    if (profile.location) await expect(header.locator('p.headline')).toHaveText(profile.location);
 
     const links = contactLinks(profile);
     expect(links.length, 'contact links in profile.md').toBeGreaterThan(0);

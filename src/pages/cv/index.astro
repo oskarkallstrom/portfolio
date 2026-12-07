@@ -18,8 +18,11 @@ const dates = (start: string | undefined, end: string) => (start ? `${start} –
 >
   <article class="cv">
     <header class="cv-header card glass">
-      <h1>{name}</h1>
-      <p class="headline">{headline}{location && <span> · {location}</span>}</p>
+      <hgroup>
+        <h1>{name}</h1>
+        <p class="role">{headline}</p>
+      </hgroup>
+      {location && <p class="headline">{location}</p>}
       {
         links.length > 0 && (
           <ul class="cv-contact">

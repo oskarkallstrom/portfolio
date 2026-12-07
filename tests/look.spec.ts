@@ -133,10 +133,10 @@ for (const theme of THEMES) {
           return result;
         }, SERIF_LINES);
         expect(texts.length, `text on ${name}`).toBeGreaterThan(5);
-        if (path === '/') {
+        if (path === '/' || path === '/cv/') {
           // The headline sits right under the name, in italic at the name's size.
           const [nameStyle, roleStyle] = await Promise.all(
-            ['.hero h1', '.hero .role'].map((selector) =>
+            ['hgroup h1', 'hgroup .role'].map((selector) =>
               page.locator(selector).evaluate((element) => {
                 const style = getComputedStyle(element);
                 return { size: style.fontSize, style: style.fontStyle, top: element.getBoundingClientRect().top, bottom: element.getBoundingClientRect().bottom };

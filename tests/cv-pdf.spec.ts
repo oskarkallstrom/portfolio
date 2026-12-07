@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { buildCvPdf } from '../scripts/cv-pdf.mjs';
-import { loadCv } from './helpers';
+import { loadCv, loadProfile } from './helpers';
 
 async function pdfText(file: string): Promise<string> {
   const pdf = await getDocument({ data: new Uint8Array(readFileSync(file)) }).promise;
@@ -33,6 +33,7 @@ test('PDF matches the CV page', async ({ page }) => {
   expect(headings.length).toBeGreaterThanOrEqual(4);
 
   expect(text, 'PDF contains the owner name').toContain(squash(name ?? ''));
+  expect(text, 'PDF contains the headline').toContain(squash(loadProfile().headline));
   for (const heading of headings) {
     expect(text, `PDF contains the heading "${heading}"`).toContain(squash(heading));
   }

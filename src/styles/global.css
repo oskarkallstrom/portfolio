@@ -101,6 +101,22 @@ h2 {
   font-size: clamp(1.75rem, 3.5vw, 2.5rem);
 }
 
+/* The name, with the role right under it in italic at the same size, as in the design (About and CV). The role is a
+   subtitle outside the heading, so the page's level-1 heading stays the name alone. */
+hgroup {
+  margin: 0;
+}
+
+.role {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-style: italic;
+  font-size: clamp(2.25rem, 6vw, 3.5rem);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
 h3 {
   font-size: 1.3125rem;
   line-height: 1.25;
@@ -450,24 +466,10 @@ main {
   }
 }
 
-/* The name, with the role right under it in italic at the same size, as in the design. The role is a subtitle
-   outside the heading, so the page's level-1 heading stays the name alone. */
-.hero__title {
-  margin: 0;
-}
-
 .hero h1,
 .hero .role {
-  margin: 0;
-  font-family: var(--serif);
-  font-weight: 400;
   font-size: clamp(2.75rem, 9vw, 6rem);
   line-height: 1;
-  letter-spacing: -0.02em;
-}
-
-.hero .role {
-  font-style: italic;
 }
 
 .hero .summary {
@@ -805,7 +807,8 @@ main {
     gap: 0;
   }
 
-  h1 {
+  h1,
+  .role {
     font-size: 20pt;
   }
 
