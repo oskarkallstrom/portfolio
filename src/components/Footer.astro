@@ -6,8 +6,15 @@ const { ownerName } = Astro.props;
 const year = new Date().getFullYear();
 ---
 <footer class="site-footer">
-  <div class="wrap site-footer__inner">
-    <p>© {year} {ownerName}</p>
-    <a href="/privacy/">Privacy</a>
+  <div class="wrap">
+    <div class="site-footer__inner glass">
+      <p>© {year} {ownerName}</p>
+      <nav aria-label="Footer">
+        <ul>
+          <li><a href="/privacy/">Privacy</a></li>
+          <li><a href="#top">Back to top</a></li>
+        </ul>
+      </nav>
+    </div>
   </div>
 </footer>

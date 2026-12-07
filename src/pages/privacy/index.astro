@@ -8,55 +8,57 @@ const { name } = profile.data;
 const email = contactLinks(profile.data).find((link) => link.kind === 'email');
 ---
 <Base title={`Privacy – ${name}`} description={`How ${name}'s website handles visitor data: cookie-free visitor statistics from Cloudflare and your saved theme choice.`}>
-  <h1>Privacy</h1>
-  <div class="prose" style="margin-top: 1.5rem">
-    <p>
-      This site uses no cookies. It has no forms and no sign-in, and it doesn't ask for any personal information.
-    </p>
+  <div class="card glass page-card">
+    <h1>Privacy</h1>
+    <div class="prose" style="margin-top: 1.5rem">
+      <p>
+        This site uses no cookies. It has no forms and no sign-in, and it doesn't ask for any personal information.
+      </p>
+    </div>
+
+    <section class="section prose" aria-labelledby="stats-heading">
+      <h2 id="stats-heading">Visitor statistics</h2>
+      <p>
+        To count visits, the site uses Cloudflare Web Analytics. When a page loads, a small script from Cloudflare reports
+        the page view. Like any web request, loading the script shows Cloudflare your IP address.
+      </p>
+      <p>What Cloudflare collects for each page view:</p>
+      <ul>
+        <li>the address of the page you visited, the site's domain and the page you came from (the referrer)</li>
+        <li>your browser, operating system and device type</li>
+        <li>your country</li>
+        <li>
+          how you opened the page (a link, a reload or the back button) and how quickly it loaded, including which part of
+          the page was slowest to appear
+        </li>
+      </ul>
+      <p>
+        Cloudflare says Web Analytics uses no cookies or browser storage, doesn't fingerprint visitors through their IP
+        address or browser details, and doesn't collect or use visitors' personal data. Cloudflare keeps the full page-view
+        records for 7 days, then keeps a sample of about 10% for long-term statistics. The site owner sees only totals and
+        breakdowns, such as page views per country. If you block the script, the site works as normal.
+      </p>
+      <p>More in <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</p>
+    </section>
+
+    <section class="section prose" aria-labelledby="theme-heading">
+      <h2 id="theme-heading">Your light or dark theme</h2>
+      <p>
+        If you use the light/dark switch, your browser saves your choice under the name "theme" in its local storage, so
+        the next page uses the same theme. It stays in your browser and is never sent to this site or anyone else. You can
+        remove it by clearing this site's data in your browser settings.
+      </p>
+    </section>
+
+    {
+      email && (
+        <section class="section prose" aria-labelledby="contact-heading">
+          <h2 id="contact-heading">Questions</h2>
+          <p>
+            This site is run by {name}. Questions about privacy: <a href={email.href}>{email.display}</a>.
+          </p>
+        </section>
+      )
+    }
   </div>
-
-  <section class="section prose" aria-labelledby="stats-heading">
-    <h2 id="stats-heading">Visitor statistics</h2>
-    <p>
-      To count visits, the site uses Cloudflare Web Analytics. When a page loads, a small script from Cloudflare reports
-      the page view. Like any web request, loading the script shows Cloudflare your IP address.
-    </p>
-    <p>What Cloudflare collects for each page view:</p>
-    <ul>
-      <li>the address of the page you visited, the site's domain and the page you came from (the referrer)</li>
-      <li>your browser, operating system and device type</li>
-      <li>your country</li>
-      <li>
-        how you opened the page (a link, a reload or the back button) and how quickly it loaded, including which part of
-        the page was slowest to appear
-      </li>
-    </ul>
-    <p>
-      Cloudflare says Web Analytics uses no cookies or browser storage, doesn't fingerprint visitors through their IP
-      address or browser details, and doesn't collect or use visitors' personal data. Cloudflare keeps the full page-view
-      records for 7 days, then keeps a sample of about 10% for long-term statistics. The site owner sees only totals and
-      breakdowns, such as page views per country. If you block the script, the site works as normal.
-    </p>
-    <p>More in <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</p>
-  </section>
-
-  <section class="section prose" aria-labelledby="theme-heading">
-    <h2 id="theme-heading">Your light or dark theme</h2>
-    <p>
-      If you use the light/dark switch, your browser saves your choice under the name "theme" in its local storage, so
-      the next page uses the same theme. It stays in your browser and is never sent to this site or anyone else. You can
-      remove it by clearing this site's data in your browser settings.
-    </p>
-  </section>
-
-  {
-    email && (
-      <section class="section prose" aria-labelledby="contact-heading">
-        <h2 id="contact-heading">Questions</h2>
-        <p>
-          This site is run by {name}. Questions about privacy: <a href={email.href}>{email.display}</a>.
-        </p>
-      </section>
-    )
-  }
 </Base>

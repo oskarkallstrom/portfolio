@@ -18,10 +18,21 @@ npm run dev
 
 All text lives in two files:
 
-- `src/content/profile.md`: name, headline, contact links and the About page bio.
-- `src/content/cv.md`: experience, education, certifications and skills. The CV page, the CV PDF and the role list on the About page are all built from it.
+- `src/content/profile.md`: name, headline, summary, tagline, three principles, an optional portrait, contact links and the About page bio.
+- `src/content/cv.md`: experience, education, certifications, skills and languages. The CV page, the CV PDF and the role list on the About page are all built from it.
 
-Each file starts with comments that explain the fields. Replace every `[PLACEHOLDER]` before publishing; `npm run check:content` lists any that are left and fails until none are.
+Each file starts with comments that explain the fields. Replace every `[PLACEHOLDER]` before publishing; `npm run check:content` lists any that are left and fails until none are. A field that breaks a rule (for example two principles instead of three) stops the build with a message that names the field.
+
+### Your photo
+
+The portrait stays hidden until you add one. Photos and other images of you go only in `src/assets/personal/`, and each one must be listed in `src/assets/personal/approved.json` with its fingerprint:
+
+1. Remove the photo's metadata (EXIF, GPS and the like) and make it at most 1600 px on its long side.
+2. Put it in `src/assets/personal/` and run `node scripts/personal-images.mjs src/assets/personal/<file>`. It prints the file's SHA-256 fingerprint and any problem it finds.
+3. Add `{ "file": "<file>", "sha256": "<fingerprint>", "approved": "YYYY-MM-DD" }` to `files` in `approved.json`.
+4. In `profile.md`, set `portrait.image` to `../assets/personal/<file>` and write `portrait.alt`.
+
+`npm test` fails if a file there is unlisted, changed since you approved it, too large or still carries metadata.
 
 ## Commands
 
@@ -34,6 +45,8 @@ Each file starts with comments that explain the fields. Replace every `[PLACEHOL
 | `npm run test:analytics` | Builds with a test analytics token into `build/analytics/` and checks the beacon |
 | `npm run test:perf` | Builds, then runs Lighthouse on every page (each score must be at least 90) |
 | `npm run check:content` | Release check: fails while any `[PLACEHOLDER]` text is left |
+| `node scripts/personal-images.mjs <file>` | Prints a personal image's fingerprint, size and any metadata; `--check` checks the whole folder |
+| `node scripts/design-text.mjs <canvas.html> <classification.json>` | Remakes `tests/fixtures/design-text.json`, the fingerprints of the design's stand-in text. Both inputs stay outside the repo |
 
 GitHub Actions runs the type check, build, browser tests and Lighthouse on every pull request (`.github/workflows/ci.yml`).
 

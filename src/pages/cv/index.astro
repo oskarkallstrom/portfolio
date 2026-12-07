@@ -7,19 +7,22 @@ import { loadContent } from '../../lib/content';
 const { profile, cv } = await loadContent();
 const { Content: Summary } = await render(cv);
 const { name, headline, location } = profile.data;
-const { experience, education, certifications, skills } = cv.data;
+const { experience, education, certifications, skills, languages } = cv.data;
 const links = contactLinks(profile.data);
 const dates = (start: string | undefined, end: string) => (start ? `${start} – ${end}` : end);
 ---
 <Base
   title={`CV – ${name}`}
-  description={`CV of ${name}, ${headline}: experience, education, certifications and skills.`}
+  description={`CV of ${name}, ${headline}: experience, education, certifications, skills and languages.`}
   current="cv"
 >
   <article class="cv">
-    <header class="cv-header">
-      <h1>{name}</h1>
-      <p class="headline">{headline}{location && <span class="meta"> · {location}</span>}</p>
+    <header class="cv-header card glass">
+      <hgroup>
+        <h1>{name}</h1>
+        <p class="role">{headline}</p>
+      </hgroup>
+      {location && <p class="headline">{location}</p>}
       {
         links.length > 0 && (
           <ul class="cv-contact">
@@ -33,16 +36,23 @@ const dates = (start: string | undefined, end: string) => (start ? `${start} –
           </ul>
         )
       }
-      <p class="no-print"><a href="/cv.pdf" download>Download PDF</a></p>
+      <p class="no-print">
+        <a class="button button--glass" href="/cv.pdf" download>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M8 2v9M4 7.5 8 11.5l4-4M3 14h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          Download PDF
+        </a>
+      </p>
     </header>
 
-    <div class="section">
+    <div class="section card glass profile">
       <div class="prose">
         <Summary />
       </div>
     </div>
 
-    <section class="section" aria-labelledby="experience-heading">
+    <section class="section card glass" aria-labelledby="experience-heading">
       <h2 id="experience-heading">Experience</h2>
       <div>
         {
@@ -57,7 +67,7 @@ const dates = (start: string | undefined, end: string) => (start ? `${start} –
                 <p class="meta when">{dates(job.start, job.end)}</p>
               </div>
               {job.highlights.length > 0 && (
-                <ul>
+                <ul class="highlights">
                   {job.highlights.map((item) => (
                     <li>{item}</li>
                   ))}
@@ -69,7 +79,7 @@ const dates = (start: string | undefined, end: string) => (start ? `${start} –
       </div>
     </section>
 
-    <section class="section" aria-labelledby="education-heading">
+    <section class="section card glass" aria-labelledby="education-heading">
       <h2 id="education-heading">Education</h2>
       <div>
         {
@@ -89,7 +99,7 @@ const dates = (start: string | undefined, end: string) => (start ? `${start} –
       </div>
     </section>
 
-    <section class="section" aria-labelledby="certifications-heading">
+    <section class="section card glass" aria-labelledby="certifications-heading">
       <h2 id="certifications-heading">Certifications</h2>
       <ul class="plain-list">
         {
@@ -105,15 +115,35 @@ const dates = (start: string | undefined, end: string) => (start ? `${start} –
       </ul>
     </section>
 
-    <section class="section" aria-labelledby="skills-heading">
+    <section class="section card glass" aria-labelledby="skills-heading">
       <h2 id="skills-heading">Skills</h2>
       <dl class="skills">
         {
           skills.map((group) => (
             <div>
               <dt>{group.group}</dt>
-              <dd>{group.items.join(', ')}</dd>
+              <dd>
+                <ul class="chips">
+                  {group.items.map((item) => (
+                    <li>{item}</li>
+                  ))}
+                </ul>
+              </dd>
             </div>
+          ))
+        }
+      </dl>
+    </section>
+
+    <section class="section card glass" aria-labelledby="languages-heading">
+      <h2 id="languages-heading">Languages</h2>
+      <dl class="languages">
+        {
+          languages.map((item) => (
+            <>
+              <dt>{item.language}</dt>
+              <dd>{item.level}</dd>
+            </>
           ))
         }
       </dl>
