@@ -15,6 +15,9 @@ build/
 .venv/
 __pycache__/
 
+# The map tool's raw OpenStreetMap download (SPEC: never committed)
+tools/vasastan-map/raw/
+
 # Astro, Playwright and Lighthouse output
 .astro/
 test-results/
