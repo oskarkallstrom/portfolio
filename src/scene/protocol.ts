@@ -6,7 +6,7 @@ export type F32 = Float32Array<ArrayBuffer>;
 export type F64 = Float64Array<ArrayBuffer>;
 export type U32 = Uint32Array<ArrayBuffer>;
 
-/** The map file at /map/vasastan.json, made by tools/vasastan-map/. Only the fields the scene reads.
+/** The map file at /map/vasastan.json (see SPEC.md: "Where things go"). Only the fields the scene reads.
  *  Coordinates are metres, x east and z south, as flat [x, z, x, z, ...] lists. */
 export interface MapData {
   /** Street widths by street class. */
