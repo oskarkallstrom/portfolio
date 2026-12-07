@@ -10,7 +10,8 @@ import { markdownText, plainPunctuation } from './helpers';
 
 const SAMPLE =
   `I said "hello" and 'hi', it's the '90s -- a dash, a --- dash, 2020-2024, and so on... ` +
-  `A [link](https://example.com) and *emphasis*.`;
+  `A [link](https://example.com) and *emphasis*. Longer runs ---- and ----- and four dots.... ` +
+  `Already typographic: it’s “quoted” – and — and…`;
 
 const squash = (text: string) => text.replace(/\s+/g, ' ').trim();
 
