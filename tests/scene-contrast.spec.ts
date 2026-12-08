@@ -1,0 +1,221 @@
+// AC-38, over the still image: every text sits on glass or a solid surface and reaches 4.5:1 (3:1 for large text)
+// against its glass over every colour the still image has there (measured by `npm run scene:colours`), and the
+// focus rings and the theme switch's knob reach 3:1 (WCAG 1.4.11). On every page: About shows the still image until
+// the live scene comes in PR 3d, and afterwards whenever the live scene doesn't run. axe can't judge text over an
+// image, which is why this test exists (AC-10).
+import { readFileSync } from 'node:fs';
+import { expect, test, type Page } from '@playwright/test';
+import { FIXTURE, STILL_SIZES, THEMES, sizeKey, stillFingerprint } from '../scripts/scene-colours.mjs';
+import { PAGES } from './helpers';
+
+type Rgb = [number, number, number];
+type Rgba = [number, number, number, number];
+
+interface Fixture {
+  still: { fingerprint: unknown; colours: Record<string, Record<string, string[]>> };
+}
+const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Fixture;
+
+/** One thing to check: a text or a non-text part (a focus ring, the switch's knob), its colour, the layers of
+ *  see-through or solid colour behind it from the outermost in, and whether those reach glass or a solid surface. */
+interface Item {
+  what: string;
+  kind: 'text' | 'large text' | 'non-text';
+  colour: Rgba;
+  layers: Rgba[];
+  surface: 'glass' | 'solid' | 'none';
+  /** For a focus ring: whether the ring lies within the surface behind it. */
+  ringOnSurface?: boolean;
+}
+
+const channel = (value: number) => {
+  const c = value / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+const luminance = ([r, g, b]: Rgb) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+/** Blends see-through colours over a background, as the browser does (in sRGB, 0–255). */
+const over = (layers: Rgba[], base: Rgb): Rgb => layers.reduce<Rgb>((under, [r, g, b, a]) => [r * a + under[0] * (1 - a), g * a + under[1] * (1 - a), b * a + under[2] * (1 - a)], base);
+const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+const hex = (value: string): Rgb => [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16)) as Rgb;
+
+/** The lowest contrast of the item against its layers over any of the colours. Each colour is a cell 8 levels wide
+ *  per channel; the background's brightness is lowest at the cell's darker corner and highest at its lighter one, so
+ *  the worst case in the cell is at one of the two, or 1:1 when the item's own brightness lies between them. */
+function worstContrast(item: Item, colours: string[]): { ratio: number; colour: string } {
+  let worst = { ratio: Infinity, colour: '' };
+  for (const colour of colours) {
+    const dark = hex(colour);
+    const light = dark.map((value) => value + 7) as Rgb;
+    const low = luminance(over(item.layers, dark));
+    const high = luminance(over(item.layers, light));
+    const own = (base: Rgb) => luminance(over([item.colour], over(item.layers, base)));
+    const lowest = Math.min(ratio(own(dark), low), ratio(own(light), high));
+    const between = own(dark) > low && own(light) < high;
+    const value = between ? 1 : lowest;
+    if (value < worst.ratio) worst = { ratio: value, colour };
+  }
+  return worst;
+}
+
+/** Everything on the page to check, read in the browser. */
+async function collect(page: Page): Promise<Item[]> {
+  const texts = await page.evaluate(() => {
+    const parse = (css: string): [number, number, number, number] => {
+      const srgb = css.match(/^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)$/);
+      if (srgb) return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255, srgb[4] === undefined ? 1 : Number(srgb[4])];
+      const rgb = css.match(/^rgba?\(([\d.]+),? ([\d.]+),? ([\d.]+)(?:[,/] ?([\d.]+))?\)$/);
+      if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), rgb[4] === undefined ? 1 : Number(rgb[4])];
+      throw new Error(`can't read the colour ${css}`);
+    };
+    /** The backgrounds behind an element, from the outermost in, up to the first solid one. The page's own background
+     *  is under the still image, so the walk stops at <body>. */
+    const behind = (start: Element | null) => {
+      const layers: [number, number, number, number][] = [];
+      let surface: 'glass' | 'solid' | 'none' = 'none';
+      for (let element = start; element && element !== document.body; element = element.parentElement) {
+        const style = getComputedStyle(element);
+        const background = parse(style.backgroundColor);
+        if (background[3] > 0) layers.unshift(background);
+        if (background[3] >= 1) {
+          surface = 'solid';
+          break;
+        }
+        const filter = style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter');
+        if (filter && filter !== 'none') surface = 'glass';
+      }
+      return { layers, surface };
+    };
+    const shown = (element: Element) => {
+      const rect = element.getBoundingClientRect();
+      return element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && rect.width > 1 && rect.height > 1;
+    };
+    const describe = (element: Element, what: string, style: CSSStyleDeclaration) => {
+      const size = parseFloat(style.fontSize);
+      const large = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700);
+      const { layers, surface } = behind(element);
+      return { what, kind: large ? 'large text' : 'text', colour: parse(style.color), layers, surface };
+    };
+
+    const items = [];
+    const done = new Set<Element>();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const element = node.parentElement;
+      const text = node.textContent?.trim();
+      if (!element || !text || done.has(element) || !shown(element)) continue;
+      done.add(element);
+      items.push(describe(element, `"${text.slice(0, 40)}"`, getComputedStyle(element)));
+    }
+    // Text drawn by CSS, such as the principles' numbers.
+    for (const element of document.body.querySelectorAll('*')) {
+      for (const pseudo of ['::before', '::after']) {
+        const style = getComputedStyle(element, pseudo);
+        if (!/^(counter|"[^"]*\S)/.test(style.content) || style.display === 'none' || !shown(element)) continue;
+        items.push(describe(element, `${pseudo} ${style.content} of "${element.textContent?.trim().slice(0, 30)}"`, style));
+      }
+    }
+    // The theme switch's knob: the part that shows the control and its state.
+    for (const knob of document.querySelectorAll('.theme-toggle__knob')) {
+      if (!shown(knob)) continue;
+      const { layers, surface } = behind(knob.parentElement);
+      items.push({ what: 'the theme switch knob', kind: 'non-text', colour: parse(getComputedStyle(knob).backgroundColor), layers, surface });
+    }
+    return items;
+  });
+
+  // Focus rings, as a keyboard user sees them: Tab through the page and read each ring.
+  const rings: Item[] = [];
+  await page.locator('body').focus();
+  for (let stop = 0; stop < 60; stop++) {
+    await page.keyboard.press('Tab');
+    const ring = await page.evaluate(() => {
+      const element = document.activeElement;
+      if (!element || element === document.body) return null;
+      const parse = (css: string): [number, number, number, number] => {
+        const rgb = css.match(/^rgba?\(([\d.]+),? ([\d.]+),? ([\d.]+)(?:[,/] ?([\d.]+))?\)$/);
+        if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), rgb[4] === undefined ? 1 : Number(rgb[4])];
+        const srgb = css.match(/^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)$/);
+        if (srgb) return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255, srgb[4] === undefined ? 1 : Number(srgb[4])];
+        throw new Error(`can't read the colour ${css}`);
+      };
+      const style = getComputedStyle(element);
+      const width = parseFloat(style.outlineWidth);
+      const offset = parseFloat(style.outlineOffset);
+      const rect = element.getBoundingClientRect();
+      const reach = offset + width;
+      const box = { left: rect.left - reach, top: rect.top - reach, right: rect.right + reach, bottom: rect.bottom + reach };
+      // A ring drawn outside the element sits on what is behind the element; one drawn inside it, on the element.
+      const layers: [number, number, number, number][] = [];
+      let surface: 'glass' | 'solid' | 'none' = 'none';
+      let surfaceElement: Element | null = null;
+      for (let at: Element | null = offset >= 0 ? element.parentElement : element; at && at !== document.body; at = at.parentElement) {
+        const s = getComputedStyle(at);
+        const background = parse(s.backgroundColor);
+        if (background[3] > 0) layers.unshift(background);
+        if (background[3] >= 1) {
+          surface = 'solid';
+          surfaceElement ??= at;
+          break;
+        }
+        const filter = s.backdropFilter || s.getPropertyValue('-webkit-backdrop-filter');
+        if (!surfaceElement && filter && filter !== 'none') {
+          surface = 'glass';
+          surfaceElement = at;
+        }
+      }
+      const on = surfaceElement?.getBoundingClientRect();
+      const inside = !!on && box.left >= on.left - 0.5 && box.top >= on.top - 0.5 && box.right <= on.right + 0.5 && box.bottom <= on.bottom + 0.5;
+      const name = (element.textContent?.trim() || element.getAttribute('aria-label') || element.tagName).slice(0, 40);
+      return {
+        what: `focus ring of "${name}"`,
+        kind: 'non-text' as const,
+        visible: style.outlineStyle !== 'none' && width > 0,
+        colour: parse(style.outlineColor),
+        layers,
+        surface,
+        ringOnSurface: inside,
+        key: element.outerHTML.slice(0, 120),
+      };
+    });
+    if (!ring) break;
+    if (rings.some((item) => (item as Item & { key: string }).key === ring.key)) break;
+    expect(ring.visible, `${ring.what} is visible`).toBe(true);
+    rings.push(ring);
+  }
+  return [...(texts as Item[]), ...rings];
+}
+
+test('scene colours are up to date', () => {
+  // If this fails, the still image, its settings or the glass blur changed: run `npm run build`, then
+  // `npm run scene:colours`, and commit tests/fixtures/scene-colours.json.
+  expect(fixture.still.fingerprint, 'the measured colours match the still image and the glass blur').toEqual(stillFingerprint());
+});
+
+for (const theme of THEMES) {
+  for (const size of STILL_SIZES) {
+    test(`text over the scene passes AA (${theme} theme, ${size.width})`, async ({ page }) => {
+      const colours = fixture.still.colours[theme]?.[sizeKey(size)];
+      expect(colours?.length, `measured colours for ${theme} at ${sizeKey(size)}`).toBeGreaterThan(20);
+      await page.setViewportSize(size);
+      await page.emulateMedia({ colorScheme: theme });
+      const failures: string[] = [];
+      let checked = 0;
+      for (const { name, path } of PAGES) {
+        await page.goto(path);
+        for (const item of await collect(page)) {
+          checked++;
+          if (item.surface === 'none') {
+            failures.push(`${name}: ${item.what} sits straight on the scene, not on glass or a solid surface`);
+            continue;
+          }
+          if (item.ringOnSurface === false) failures.push(`${name}: ${item.what} reaches past its ${item.surface} surface`);
+          const needed = item.kind === 'text' ? 4.5 : 3;
+          const worst = worstContrast(item, item.surface === 'solid' ? ['#000000'] : colours!);
+          if (worst.ratio < needed) failures.push(`${name}: ${item.what} (${item.kind}) ${worst.ratio.toFixed(2)}:1 over ${worst.colour}, needs ${needed}:1`);
+        }
+      }
+      expect(checked, 'texts and rings checked').toBeGreaterThan(50);
+      expect(failures, `${failures.length} failures`).toEqual([]);
+    });
+  }
+}

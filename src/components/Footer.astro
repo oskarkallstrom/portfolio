@@ -1,4 +1,6 @@
 ---
+import MapCredit from './MapCredit.astro';
+
 interface Props {
   ownerName: string;
 }
@@ -15,6 +17,7 @@ const year = new Date().getFullYear();
           <li><a href="#top">Back to top</a></li>
         </ul>
       </nav>
+      <MapCredit />
     </div>
   </div>
 </footer>

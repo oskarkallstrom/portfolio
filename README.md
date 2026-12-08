@@ -41,10 +41,12 @@ The portrait stays hidden until you add one. Photos and other images of you go o
 | `npm run dev` | Local preview while editing |
 | `npm run build` | Builds the site into `dist/`, including `dist/cv.pdf` |
 | `npm run check` | Type check |
-| `npm test` | Builds, then runs the browser tests (pages, links, accessibility, layout, themes, privacy, PDF) |
+| `npm test` | Builds, then runs the browser tests (pages, links, accessibility, layout, themes, privacy, PDF, the still image, the map credit and contrast over the still image) |
 | `npm run test:analytics` | Builds with a test analytics token into `build/analytics/` and checks the beacon |
 | `npm run test:perf` | Builds, then runs Lighthouse on every page (each score must be at least 90) |
 | `npm run check:content` | Release check: fails while any `[PLACEHOLDER]` text is left |
+| `npm run scene:still` | Renders the scene's still images (day and night, three shapes) into `src/assets/scene/` from the engine's first full frame. Run by hand after a change to the scene, then the next command |
+| `npm run scene:colours` | After `npm run build`: measures the still image's colours for the contrast test and writes `tests/fixtures/scene-colours.json`. Run it when the test "scene colours are up to date" fails |
 | `node scripts/personal-images.mjs <file>` | Prints a personal image's fingerprint, size and any metadata; `--check` checks the whole folder |
 | `python3 -I tools/vasastan-map/process.py <raw folder> <out.json>` | Rebuilds the map file `public/map/vasastan.json` from a new OpenStreetMap download. Run by hand only, never in the build or CI; see [tools/vasastan-map/README.md](tools/vasastan-map/README.md) |
 | `node scripts/design-text.mjs <canvas.html> <classification.json>` | Remakes `tests/fixtures/design-text.json`, the fingerprints of the design's stand-in text. Both inputs stay outside the repo |

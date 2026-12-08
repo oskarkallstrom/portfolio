@@ -1,12 +1,14 @@
-// AC-6 (name, section headings, every skill, each language with its level), plus the edge case "PDF generation fails during the build" (the step itself, and a real build).
+// AC-6 (name, section headings, every skill, each language with its level), AC-37's PDF part (no image), plus the edge
+// case "PDF generation fails during the build" (the step itself, and a real build).
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { OPS, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { buildCvPdf } from '../scripts/cv-pdf.mjs';
 import { loadCv, loadProfile } from './helpers';
+import { neutralPng } from './png';
 
 async function pdfText(file: string): Promise<string> {
   const pdf = await getDocument({ data: new Uint8Array(readFileSync(file)) }).promise;
@@ -16,6 +18,29 @@ async function pdfText(file: string): Promise<string> {
     text += content.items.map((item) => ('str' in item ? item.str : '')).join(' ');
   }
   return text;
+}
+
+/** The PDF operations that draw a picture. */
+const IMAGE_OPS = new Set<number>([
+  OPS.paintImageXObject,
+  OPS.paintImageXObjectRepeat,
+  OPS.paintInlineImageXObject,
+  OPS.paintInlineImageXObjectGroup,
+  OPS.paintImageMaskXObject,
+  OPS.paintImageMaskXObjectGroup,
+  OPS.paintImageMaskXObjectRepeat,
+  OPS.paintSolidColorImageMask,
+]);
+
+/** How many pictures the PDF draws, on all its pages. */
+async function pdfImages(data: Uint8Array): Promise<number> {
+  const pdf = await getDocument({ data }).promise;
+  let images = 0;
+  for (let number = 1; number <= pdf.numPages; number++) {
+    const { fnArray } = await (await pdf.getPage(number)).getOperatorList();
+    images += fnArray.filter((op) => IMAGE_OPS.has(op)).length;
+  }
+  return images;
 }
 
 /** Ignore spacing and case: PDF text extraction splits words and keeps CSS capitals. */
@@ -50,6 +75,15 @@ test('PDF matches the CV page', async ({ page }) => {
     // The level follows its language, with nothing but spacing between them.
     expect(text, `PDF contains "${language}" with its level "${level}"`).toContain(squash(language) + squash(level));
   }
+});
+
+test('PDF has no scene image', async ({ page }) => {
+  // The check finds a picture where there is one: a PDF of a page with a made-up image.
+  await page.setContent(`<img src="data:image/png;base64,${neutralPng(40, 30).toString('base64')}" width="40" height="30" alt="">`);
+  expect(await pdfImages(new Uint8Array(await page.pdf())), 'the check sees an image').toBeGreaterThan(0);
+
+  const images = await pdfImages(new Uint8Array(readFileSync(join(process.cwd(), 'dist', 'cv.pdf'))));
+  expect(images, 'the CV PDF draws no image (no still image, no scene)').toBe(0);
 });
 
 test.describe('PDF step fails loudly', () => {

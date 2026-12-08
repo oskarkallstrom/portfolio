@@ -1,0 +1,47 @@
+---
+// The style for the scene's still image (AC-31): the file each window gets, by theme (day for light, night for dark)
+// and by window shape (see src/lib/scene-still.ts). It is a CSS background rather than an <img>, so it follows the
+// device setting and the theme switch with no script of its own, and the browser downloads only the file on screen.
+// AVIF where the browser can show it, else a smaller WebP; the build makes both from the committed source files.
+import { getImage } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import { STILL_ENCODINGS, STILL_FRAMINGS, STILL_MODES, stillFile, type StillFraming, type StillMode } from '../lib/scene-still';
+
+const sources = import.meta.glob<{ default: ImageMetadata }>('../assets/scene/*.webp', { eager: true });
+
+async function background(mode: StillMode, framing: StillFraming): Promise<string> {
+  const file = stillFile(mode, framing.name);
+  const src = sources[`../assets/scene/${file}`]?.default;
+  if (!src) throw new Error(`src/assets/scene/${file} is missing; run npm run scene:still`);
+  const [avif, webp] = await Promise.all(
+    STILL_ENCODINGS.map(({ format, quality, scale }) => getImage({ src, format, quality, width: Math.round(framing.width * scale) })),
+  );
+  // Browsers that don't know image-set() with types skip the second line and keep the WebP.
+  return `background-image:url("${webp!.src}");background-image:image-set(url("${avif!.src}") type("image/avif"),url("${webp!.src}") type("image/webp"))`;
+}
+
+// Day applies unless the theme is dark, as in global.css: dark from the device setting (when the visitor hasn't chosen
+// light) or chosen with the switch.
+const themes: Record<StillMode, { media: string[]; selector: string }[]> = {
+  day: [{ media: [], selector: '' }],
+  night: [
+    { media: ['screen', '(prefers-color-scheme: dark)'], selector: ":root:not([data-theme='light']) " },
+    { media: ['screen'], selector: ":root[data-theme='dark'] " },
+  ],
+};
+
+const rules: string[] = [];
+for (const mode of STILL_MODES) {
+  const backgrounds = await Promise.all(STILL_FRAMINGS.map((framing) => background(mode.name, framing)));
+  for (const { media, selector } of themes[mode.name]) {
+    // From the tallest shape to the widest, so the widest shape that fits the window wins.
+    for (const [index, framing] of STILL_FRAMINGS.entries()) {
+      const conditions = framing.minAspect ? [...media, `(min-aspect-ratio: ${framing.minAspect})`] : media;
+      const rule = `${selector}.scene-still{${backgrounds[index]}}`;
+      rules.push(conditions.length ? `@media ${conditions.join(' and ')}{${rule}}` : rule);
+    }
+  }
+}
+const css = rules.join('\n');
+---
+<Fragment set:html={`<style>${css}</style>`} />

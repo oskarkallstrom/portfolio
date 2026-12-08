@@ -1,4 +1,4 @@
-// AC-1 and AC-3: what `npm run build` writes to dist/.
+// AC-1, AC-3 and AC-43: what `npm run build` writes to dist/.
 import { expect, test } from '@playwright/test';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -29,5 +29,22 @@ test('no JavaScript is bundled', () => {
     expect(scripts, `scripts in ${relative(dist, file)}`).toHaveLength(1);
     expect(scripts[0]).toContain('data-theme-script');
     expect(scripts[0]).not.toContain('src=');
+  }
+});
+
+test('scene stays within its size budget', () => {
+  // The still images: each version (day, night) at most 150 KB at its largest size, in each shape and format. The
+  // scene's own files (three.js and the scene code, the worker, the map file: 350 KB compressed) come with PR 3d.
+  const stills = filesIn(join(dist, '_astro'))
+    .map((file) => ({ file: relative(dist, file), match: relative(join(dist, '_astro'), file).match(/^(day|night)-(tall|mid|wide)\.[\w-]+\.(avif|webp)$/), bytes: statSync(file).size }))
+    .filter((still) => still.match);
+  const found = new Set(stills.map(({ match }) => `${match![1]}-${match![2]}.${match![3]}`));
+  for (const version of ['day', 'night']) {
+    for (const shape of ['tall', 'mid', 'wide']) {
+      for (const format of ['avif', 'webp']) expect(found, `dist/_astro has ${version}-${shape} as ${format}`).toContain(`${version}-${shape}.${format}`);
+    }
+  }
+  for (const { file, bytes } of stills) {
+    expect(bytes, `${file}: ${(bytes / 1000).toFixed(1)} KB, at most 150 KB`).toBeLessThanOrEqual(150_000);
   }
 });
