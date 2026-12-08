@@ -1,7 +1,7 @@
 // Runs the scene on a canvas: the renderer, the background thread that builds the city, the frame
 // cap, and the scroll, mouse and canvas size. Ported from the design's engine. About starts it from
 // main.ts once the inline loader has decided that the scene runs at all.
-import { Group, Mesh, PerspectiveCamera, PMREMGenerator, Scene, Texture, WebGLRenderer, type Material, type Object3D } from 'three';
+import { Group, Mesh, PerspectiveCamera, PMREMGenerator, Scene, Texture, WebGLRenderer, type BufferGeometry, type Material, type Object3D } from 'three';
 import { createArt, type Art, type Pointer } from './art';
 import { pixelRatioFor, type Detail } from './detail';
 import { createFrameTimer } from './frame-timer';
@@ -62,6 +62,8 @@ const MATERIALS_PER_COMPILE = 3;
 const STEP_BUDGET_MS = 8;
 /** Frames a shader's settings wait for the graphics driver to finish it before they are read anyway. */
 const MAX_SHADER_WAIT = 60;
+/** Most vertices whose bounding sphere is worked out in one setup step. */
+const SPHERE_VERTICES_PER_STEP = 50_000;
 
 /** Whether the graphics driver has finished a shader. three.js asks without waiting when the browser can compile
  *  shaders in the background (`KHR_parallel_shader_compile`), and says yes otherwise; its type list leaves this out. */
@@ -99,7 +101,7 @@ function materialsOf(ob: Object3D): Material[] {
   return Array.isArray(material) ? material : material ? [material] : [];
 }
 
-/** Every texture these materials use, so they can be handed to the graphics card one per frame. */
+/** Every texture these materials use, so they can be handed to the graphics card one per step. */
 function texturesOf(materials: Iterable<Material>): Texture[] {
   const found = new Set<Texture>();
   for (const m of materials) for (const value of Object.values(m)) if (value instanceof Texture) found.add(value);
@@ -167,37 +169,49 @@ export function startScene(o: SceneOptions): SceneHandle {
   };
 
   // Before anything new is first drawn, the page's own part of the scene and then each batch of the city's pieces that
-  // brings new materials: their shaders are compiled a few materials per frame, three.js reads each new shader's
-  // settings in a frame of its own, and their textures go to the graphics card one per frame, so the frame that draws
-  // them doesn't do all of that at once (AC-39).
+  // brings new materials: their shaders are compiled a few materials per step, three.js reads each new shader's
+  // settings in a step of its own, their textures go to the graphics card one per step, and new solid shapes get
+  // their bounding spheres, so the frame that draws them doesn't do all of that at once (AC-39).
   /** A step returns false when it has put itself back in the queue to wait. */
   const warm: (() => boolean | void)[] = [];
   const compiled = new WeakSet<Material>();
   const uploaded = new WeakSet<Texture>();
   const read = new WeakSet<object>();
+  const sphered = new WeakSet<object>();
+  /** Counts the frames that do setup work, so a shader's wait is counted in frames. */
+  let frame = 0;
   /** Shaders three.js has made and not used yet: reading their settings now spares the frame that first uses them.
-   *  One shader per frame, once the graphics driver has finished it (asking before then would make the page wait for
+   *  One shader per step, once the graphics driver has finished it (asking before then would make the page wait for
    *  it); until then the other steps go first. */
   const readSettings = () => {
     for (const program of renderer.info.programs ?? []) {
       if (read.has(program)) continue;
       read.add(program);
-      let tries = 0;
+      let since = -1;
       const step = () => {
         // A shader three.js has let go of in the meantime is skipped.
         if (!renderer.info.programs?.includes(program)) return;
-        if (finished(program) || ++tries >= MAX_SHADER_WAIT) return void program.getUniforms();
+        if (since < 0) since = frame;
+        if (finished(program) || frame - since >= MAX_SHADER_WAIT) return void program.getUniforms();
         warm.push(step);
         return false;
       };
       warm.push(step);
     }
   };
-  /** Queues the steps for every object in the scene whose material hasn't been compiled yet. */
+  /** Queues the steps for every object in the scene whose material hasn't been compiled yet, and for every solid
+   *  shape without a bounding sphere. */
   const prepare = () => {
     const fresh: Object3D[] = [];
     const materials = new Set<Material>();
+    const shapes: BufferGeometry[] = [];
     scene.traverse((ob) => {
+      // three.js works out each shape's bounding sphere on the first frame that draws it. Solid shapes (unlike the
+      // points of rain, snow and lights) never change their vertices, so the sphere is the same if worked out now.
+      if (ob instanceof Mesh && ob.geometry.boundingSphere === null && !sphered.has(ob.geometry)) {
+        sphered.add(ob.geometry);
+        shapes.push(ob.geometry);
+      }
       const own = materialsOf(ob).filter((m) => !compiled.has(m));
       if (!own.length) return;
       fresh.push(ob);
@@ -206,6 +220,16 @@ export function startScene(o: SceneOptions): SceneHandle {
         materials.add(m);
       }
     });
+    for (let i = 0; i < shapes.length; ) {
+      const step: BufferGeometry[] = [];
+      for (let n = 0; i < shapes.length && (!step.length || n + shapes[i]!.attributes.position!.count <= SPHERE_VERTICES_PER_STEP); i++) {
+        n += shapes[i]!.attributes.position!.count;
+        step.push(shapes[i]!);
+      }
+      warm.push(() => {
+        for (const geometry of step) if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
+      });
+    }
     if (!fresh.length) return;
     // compile() goes through the children of what it is given: a stand-in group lists the new objects without taking
     // them out of the scene, and the scene still supplies the lights. A group per few new materials.
@@ -220,11 +244,6 @@ export function startScene(o: SceneOptions): SceneHandle {
           renderer.compile(objects, camera, scene);
           readSettings();
         });
-        // three.js works out each shape's bounding sphere on the first frame that draws it. Solid shapes (unlike the
-        // points of rain, snow and lights) never change their vertices, so the sphere is the same if worked out now.
-        warm.push(() => {
-          for (const ob of objects.children) if (ob instanceof Mesh && ob.geometry.boundingSphere === null) ob.geometry.computeBoundingSphere();
-        });
         seen.clear();
         group = new Group();
       }
@@ -236,9 +255,10 @@ export function startScene(o: SceneOptions): SceneHandle {
     }
   };
 
-  /** One step of work per frame: first the page's own part of the scene, then the city's pieces. Returns the scene
-   *  when the frame should be drawn. */
+  /** A frame's setup work, step after step until the time budget is spent: first the page's own part of the scene,
+   *  then the city's pieces. Returns the scene when the frame should be drawn. */
   const work = (a: Art | null): Art | null => {
+    frame++;
     const start = performance.now();
     const quick = () => performance.now() - start < STEP_BUDGET_MS;
     if (!a) {

@@ -740,6 +740,9 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
         }
         headPts = ptsOf(new Float32Array(Math.max(1, NCAR + NBUS) * 6), new PointsMaterial({ size: 1.3, map: tx.dot, color: C('#FFF1D6'), transparent: true, depthWrite: false, blending: AdditiveBlending }));
         tailPts = ptsOf(new Float32Array(Math.max(1, NCAR + NBUS) * 6), new PointsMaterial({ size: 0.9, map: tx.dot, color: C('#FF2A1A'), transparent: true, depthWrite: false, blending: AdditiveBlending }));
+        // Hidden until the whole city is there and the cars have their places: three.js works out the lights' bounding
+        // sphere, which orders them among the see-through things, on the first frame that draws them, and never again.
+        headPts.visible = tailPts.visible = false;
         const pd = part.peds, NPED = pd.length / PED_STRIDE;
         W.peds = [];
         for (let i = 0; i < pd.length; i += PED_STRIDE) W.peds.push({ lane: part.lanes[pd[i]!]!, p: pd[i + 1]!, dir: pd[i + 2]!, v: pd[i + 3]!, off: pd[i + 4]! });
@@ -755,6 +758,7 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
         // The background thread drew the city's random numbers; carry on from where it stopped.
         rng.state = part.seed;
         W.ready = true;
+        if (headPts && tailPts) headPts.visible = tailPts.visible = true;
         applySeason();
         apply(nN);
         break;
