@@ -21,8 +21,12 @@
     "@axe-core/playwright": "^4.14.1",
     "@lhci/cli": "^0.16.1",
     "@playwright/test": "^1.65.2",
+    "@types/three": "^0.187.0",
     "astro": "^7.4.13",
     "pdfjs-dist": "^6.5.438",
     "typescript": "^6.0.3"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
   }
 }
