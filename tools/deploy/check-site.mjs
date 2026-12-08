@@ -7,7 +7,13 @@
 // A new upload, and above all a brand-new preview address, takes a while to reach every Cloudflare server, so
 // right after an upload some requests still get an older copy or Cloudflare's own 404. The script therefore runs
 // every check in rounds, up to ROUNDS times with PAUSE_MS between them, and passes only when one whole round passes.
+//
+// Pages are requested the way a browser opens them (Sec-Fetch-Mode: navigate). That matters for the 404 check on a
+// preview: `wrangler preview` always adds an empty placeholder script, and Cloudflare sends a request that matches no
+// file to that script unless it is a page being opened, which gets the site's 404 page. The real site has no script.
+// Node's fetch() replaces Sec-Fetch-Mode with its own value, so the script uses node:https instead.
 import { readFile } from 'node:fs/promises';
+import { request } from 'node:https';
 import { join } from 'node:path';
 
 const ROUNDS = 12;
@@ -34,19 +40,35 @@ const origin = base.origin;
 /** @param {number} ms */
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+const pageHeaders = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', accept: 'text/html' };
+
 /**
- * Fetches without following redirects and reads the body. A network error counts as status 0, so it fails the
- * round like any other wrong answer.
+ * Fetches without following redirects and reads the body. With `page`, asks the way a browser opens a page. A
+ * network error counts as status 0, so it fails the round like any other wrong answer.
  * @param {string} path
+ * @param {{ page?: boolean }} [options]
  * @returns {Promise<{ status: number, headers: Headers, body: Buffer, error?: string }>}
  */
-async function get(path) {
+async function get(path, { page = false } = {}) {
+  const headers = { 'user-agent': 'portfolio-deploy-check', 'cache-control': 'no-cache', ...(page ? pageHeaders : {}) };
   try {
-    const response = await fetch(origin + path, {
-      redirect: 'manual',
-      headers: { 'user-agent': 'portfolio-deploy-check', 'cache-control': 'no-cache' },
+    return await new Promise((resolve, reject) => {
+      // node:https follows no redirects and asks for no compression, so the body arrives as stored.
+      const outgoing = request(origin + path, { headers }, (incoming) => {
+        const chunks = [];
+        incoming.on('data', (chunk) => chunks.push(chunk));
+        incoming.on('error', reject);
+        incoming.on('end', () => {
+          const pairs = Object.entries(incoming.headers).flatMap(([name, value]) =>
+            Array.isArray(value) ? value.map((item) => [name, item]) : [[name, String(value)]],
+          );
+          resolve({ status: incoming.statusCode ?? 0, headers: new Headers(pairs), body: Buffer.concat(chunks) });
+        });
+      });
+      outgoing.on('error', reject);
+      outgoing.setTimeout(30_000, () => outgoing.destroy(new Error('no answer within 30 s')));
+      outgoing.end();
     });
-    return { status: response.status, headers: response.headers, body: Buffer.from(await response.arrayBuffer()) };
   } catch (error) {
     return { status: 0, headers: new Headers(), body: Buffer.alloc(0), error: String(error) };
   }
@@ -83,7 +105,7 @@ async function runChecks() {
     ['/privacy/', 'privacy/index.html'],
   ];
   for (const [path, file] of pages) {
-    const answer = await get(path);
+    const answer = await get(path, { page: true });
     const type = answer.headers.get('content-type') ?? '';
     const ok = answer.status === 200 && type.startsWith('text/html');
     check(ok, `${path} answers 200 text/html (got ${answer.status} ${type}${ok ? '' : `: "${snippet(answer)}"`})`);
@@ -110,15 +132,15 @@ async function runChecks() {
   }
 
   // 3. /cv without the slash redirects to /cv/.
-  const bare = await get('/cv');
+  const bare = await get('/cv', { page: true });
   const location = bare.headers.get('location') ?? '';
   check(
     [301, 307, 308].includes(bare.status) && new URL(location, origin).pathname === '/cv/',
     `/cv redirects to /cv/ (got ${bare.status} ${location})`,
   );
 
-  // 4. An unknown address gets this upload's 404 page with status 404.
-  const missing = await get('/no-such-page/');
+  // 4. Opening an unknown address gets this upload's 404 page with status 404.
+  const missing = await get('/no-such-page/', { page: true });
   check(missing.status === 404, `/no-such-page/ answers 404 (got ${missing.status})`);
   const isOwn404 = missing.body.equals(await local('404.html'));
   check(isOwn404, `/no-such-page/ shows the site’s 404 page (matches dist/404.html${isOwn404 ? '' : `; got "${snippet(missing)}"`})`);
