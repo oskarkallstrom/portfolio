@@ -21,7 +21,7 @@ test('build writes every required file', () => {
 
 /** The scripts written into a built page: their attributes, and whether each has a body. */
 function scriptsIn(html: string) {
-  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].map((match) => ({ attributes: match[1] ?? '', body: (match[2] ?? '').trim() }));
+  return [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script[^>]*>/gi)].map((match) => ({ attributes: match[1] ?? '', body: (match[2] ?? '').trim() }));
 }
 
 /** The scene's files, found from About's loader: its entry file and every file the entry and those files name. */
