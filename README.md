@@ -60,7 +60,7 @@ The site is hosted on Cloudflare Workers as static files: the Worker runs no cod
 
 - Each pull request to `main` from a branch in this repo gets its own preview at `https://pr-<number>-portfolio.oskarkallstrom.workers.dev`. It shows as "View deployment" on the pull request and follows every push. Anyone with the link can open it; search engines are told not to list it. Closing the pull request deletes it.
 - Each merge to `main` deploys the real site at https://portfolio.oskarkallstrom.workers.dev.
-- After each upload, `tools/deploy/check-site.mjs` checks the address from the outside: that it serves this run's files (pages and PDF byte for byte), the map file, `/cv` to `/cv/`, the 404 page and the search-engine header.
+- After each upload, `tools/deploy/check-site.mjs` checks the address from the outside: that it serves this run's files (pages and PDF byte for byte), the map file, `/cv` to `/cv/`, the 404 page and the search-engine header. A new upload takes a moment to reach every Cloudflare server, so it repeats the whole check every 10 seconds, for up to 12 rounds, until one round passes completely.
 - Pull requests from forks and by Dependabot get no preview: the deploy jobs skip them, so the token never meets their code.
 - While `npm run check:content` still finds placeholders, every deploy of `main` shows a warning. Don't share the address until it passes.
 

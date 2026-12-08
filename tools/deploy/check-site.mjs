@@ -3,8 +3,15 @@
 //        node tools/deploy/check-site.mjs <address> --production --dist dist   (the real site)
 // <address> is a bare https address; dist is the folder that was just uploaded, so the check can tell this upload
 // from an older one at the same address. Exits 1 if any check fails. Plain Node: no packages.
+//
+// A new upload, and above all a brand-new preview address, takes a while to reach every Cloudflare server, so
+// right after an upload some requests still get an older copy or Cloudflare's own 404. The script therefore runs
+// every check in rounds, up to ROUNDS times with PAUSE_MS between them, and passes only when one whole round passes.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+
+const ROUNDS = 12;
+const PAUSE_MS = 10_000;
 
 const usage = 'Usage: node tools/deploy/check-site.mjs <address> --preview|--production --dist <folder>';
 const args = process.argv.slice(2);
@@ -28,98 +35,112 @@ const origin = base.origin;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /**
- * Fetches without following redirects and reads the body. Retries network errors, and with `until`, also answers
- * that don't pass it (a fresh upload can take a few seconds to reach every Cloudflare location).
+ * Fetches without following redirects and reads the body. A network error counts as status 0, so it fails the
+ * round like any other wrong answer.
  * @param {string} path
- * @param {{ tries?: number, until?: (response: Response, body: Buffer) => boolean }} [options]
- * @returns {Promise<{ response: Response, body: Buffer }>}
+ * @returns {Promise<{ status: number, headers: Headers, body: Buffer, error?: string }>}
  */
-async function get(path, { tries = 3, until } = {}) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const response = await fetch(origin + path, {
-        redirect: 'manual',
-        headers: { 'user-agent': 'portfolio-deploy-check', 'cache-control': 'no-cache' },
-      });
-      const body = Buffer.from(await response.arrayBuffer());
-      if (!until || until(response, body) || attempt >= tries) return { response, body };
-    } catch (error) {
-      if (attempt >= tries) throw error;
-    }
-    await sleep(5000);
+async function get(path) {
+  try {
+    const response = await fetch(origin + path, {
+      redirect: 'manual',
+      headers: { 'user-agent': 'portfolio-deploy-check', 'cache-control': 'no-cache' },
+    });
+    return { status: response.status, headers: response.headers, body: Buffer.from(await response.arrayBuffer()) };
+  } catch (error) {
+    return { status: 0, headers: new Headers(), body: Buffer.alloc(0), error: String(error) };
   }
 }
 
-const failures = [];
-/** @param {boolean} ok @param {string} message */
-function check(ok, message) {
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${message}`);
-  if (!ok) failures.push(message);
-}
-
-/** Previews must tell search engines not to list them; the real site must not. @param {string} path @param {Response} response */
-function checkRobots(path, response) {
-  const header = response.headers.get('x-robots-tag') ?? '';
-  if (isPreview) check(/noindex/i.test(header), `${path} tells search engines not to list it (X-Robots-Tag: "${header}")`);
-  else check(!/noindex/i.test(header), `${path} may be listed by search engines (X-Robots-Tag: "${header}")`);
+/** The start of a body, for failure messages. @param {{ body: Buffer, error?: string }} answer */
+function snippet({ body, error }) {
+  if (error) return error;
+  const text = body.toString('utf8').replace(/\s+/g, ' ').trim();
+  return text.length > 120 ? `${text.slice(0, 120)}…` : text;
 }
 
 /** @param {string} file */
 const local = (file) => readFile(join(dist, file));
 
-// 1. Wait until the address serves this upload's home page.
-const homeFile = await local('index.html');
-const home = await get('/', { tries: 24, until: (response, body) => response.status === 200 && body.equals(homeFile) });
-check(home.response.status === 200, `/ answers 200 (got ${home.response.status})`);
-check(home.body.equals(homeFile), '/ is this run’s build (matches dist/index.html)');
+/** Runs every check once. @returns {Promise<{ ok: boolean, message: string }[]>} */
+async function runChecks() {
+  /** @type {{ ok: boolean, message: string }[]} */
+  const results = [];
+  /** @param {boolean} ok @param {string} message */
+  const check = (ok, message) => results.push({ ok, message });
 
-// 2. Every page answers, as HTML, from this upload, with a canonical link to its own address on this host.
-const pages = [
-  ['/', 'index.html'],
-  ['/cv/', 'cv/index.html'],
-  ['/privacy/', 'privacy/index.html'],
-];
-for (const [path, file] of pages) {
-  const { response, body } = await get(path);
-  const type = response.headers.get('content-type') ?? '';
-  check(response.status === 200 && type.startsWith('text/html'), `${path} answers 200 text/html (got ${response.status} ${type})`);
-  check(body.equals(await local(file)), `${path} matches dist/${file}`);
-  const canonical = `<link rel="canonical" href="${origin}${path}">`;
-  check(body.toString('utf8').includes(canonical), `${path} has ${canonical}`);
-  checkRobots(path, response);
+  /** Previews must tell search engines not to list them; the real site must not. @param {string} path @param {Headers} headers */
+  const checkRobots = (path, headers) => {
+    const header = headers.get('x-robots-tag') ?? '';
+    if (isPreview) check(/noindex/i.test(header), `${path} tells search engines not to list it (X-Robots-Tag: "${header}")`);
+    else check(!/noindex/i.test(header), `${path} may be listed by search engines (X-Robots-Tag: "${header}")`);
+  };
+
+  // 1. Every page answers, as HTML, from this upload, with a canonical link to its own address on this host.
+  const pages = [
+    ['/', 'index.html'],
+    ['/cv/', 'cv/index.html'],
+    ['/privacy/', 'privacy/index.html'],
+  ];
+  for (const [path, file] of pages) {
+    const answer = await get(path);
+    const type = answer.headers.get('content-type') ?? '';
+    const ok = answer.status === 200 && type.startsWith('text/html');
+    check(ok, `${path} answers 200 text/html (got ${answer.status} ${type}${ok ? '' : `: "${snippet(answer)}"`})`);
+    check(answer.body.equals(await local(file)), `${path} is this run’s build (matches dist/${file})`);
+    const canonical = `<link rel="canonical" href="${origin}${path}">`;
+    check(answer.body.toString('utf8').includes(canonical), `${path} has ${canonical}`);
+    checkRobots(path, answer.headers);
+  }
+
+  // 2. The files the pages link to. The PDF is compared too, since every build makes a new one.
+  const files = [
+    ['/cv.pdf', 'application/pdf', 'cv.pdf'],
+    ['/map/vasastan.json', 'application/json'],
+    ['/robots.txt', 'text/plain'],
+    ['/favicon.svg', 'image/svg+xml'],
+  ];
+  for (const [path, expected, file] of files) {
+    const answer = await get(path);
+    const type = answer.headers.get('content-type') ?? '';
+    const ok = answer.status === 200 && type.startsWith(expected);
+    check(ok, `${path} answers 200 ${expected} (got ${answer.status} ${type}${ok ? '' : `: "${snippet(answer)}"`})`);
+    if (file) check(answer.body.equals(await local(file)), `${path} matches dist/${file}`);
+    checkRobots(path, answer.headers);
+  }
+
+  // 3. /cv without the slash redirects to /cv/.
+  const bare = await get('/cv');
+  const location = bare.headers.get('location') ?? '';
+  check(
+    [301, 307, 308].includes(bare.status) && new URL(location, origin).pathname === '/cv/',
+    `/cv redirects to /cv/ (got ${bare.status} ${location})`,
+  );
+
+  // 4. An unknown address gets this upload's 404 page with status 404.
+  const missing = await get('/no-such-page/');
+  check(missing.status === 404, `/no-such-page/ answers 404 (got ${missing.status})`);
+  const isOwn404 = missing.body.equals(await local('404.html'));
+  check(isOwn404, `/no-such-page/ shows the site’s 404 page (matches dist/404.html${isOwn404 ? '' : `; got "${snippet(missing)}"`})`);
+  checkRobots('/no-such-page/', missing.headers);
+
+  return results;
 }
 
-// 3. The files the pages link to. The PDF is compared too, since every build makes a new one.
-const files = [
-  ['/cv.pdf', 'application/pdf', 'cv.pdf'],
-  ['/map/vasastan.json', 'application/json'],
-  ['/robots.txt', 'text/plain'],
-  ['/favicon.svg', 'image/svg+xml'],
-];
-for (const [path, expected, file] of files) {
-  const { response, body } = await get(path);
-  const type = response.headers.get('content-type') ?? '';
-  check(response.status === 200 && type.startsWith(expected), `${path} answers 200 ${expected} (got ${response.status} ${type})`);
-  if (file) check(body.equals(await local(file)), `${path} matches dist/${file}`);
-  checkRobots(path, response);
+let results = [];
+for (let round = 1; round <= ROUNDS; round++) {
+  results = await runChecks();
+  const failing = results.filter((result) => !result.ok);
+  if (failing.length === 0 || round === ROUNDS) break;
+  console.log(`Round ${round}: ${failing.length} check(s) not passing yet. Trying again in ${PAUSE_MS / 1000} s:`);
+  for (const { message } of failing) console.log(`  - ${message}`);
+  await sleep(PAUSE_MS);
 }
 
-// 4. /cv without the slash redirects to /cv/.
-const bare = await get('/cv');
-const location = bare.response.headers.get('location') ?? '';
-check(
-  [301, 307, 308].includes(bare.response.status) && new URL(location, origin).pathname === '/cv/',
-  `/cv redirects to /cv/ (got ${bare.response.status} ${location})`,
-);
-
-// 5. An unknown address gets this upload's 404 page with status 404.
-const missing = await get('/no-such-page/');
-check(missing.response.status === 404, `/no-such-page/ answers 404 (got ${missing.response.status})`);
-check(missing.body.equals(await local('404.html')), '/no-such-page/ shows the site’s 404 page (matches dist/404.html)');
-checkRobots('/no-such-page/', missing.response);
-
+for (const { ok, message } of results) console.log(`${ok ? 'ok  ' : 'FAIL'} ${message}`);
+const failures = results.filter((result) => !result.ok);
 if (failures.length) {
-  console.error(`\n${failures.length} check(s) failed on ${origin}`);
+  console.error(`\n${failures.length} check(s) still failed on ${origin} after ${ROUNDS} rounds`);
   process.exit(1);
 }
 console.log(`\nAll checks passed on ${origin}`);
