@@ -365,6 +365,8 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
   ros.rotateX(Math.PI / 2);
   rL.push([ros, tm(WX + 0.3, FLOOR + RH - 0.03, RZ - 2.4)], [new CircleGeometry(0.24, 24).rotateX(Math.PI / 2), tm(WX + 0.3, FLOOR + RH - 0.01, RZ - 2.4)]);
   mesh(merge(rL), whiteM, room).receiveShadow = true;
+  // The room is several steps of its own on a slow phone (AC-39): its shell, then the furniture, then the desk.
+  yield;
   const curtainG = new PlaneGeometry(0.55, 2.5, 16, 1), cp = curtainG.attributes.position!;
   for (let i = 0; i < cp.count; i++) cp.setZ(i, 0.04 * Math.sin(cp.getX(i) * 26));
   curtainG.computeVertexNormals();
@@ -435,6 +437,7 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     advent.add(new Points(g, new PointsMaterial({ size: 0.05, map: tx.dot, color: C('#FFD08A'), transparent: true, depthWrite: false, blending: AdditiveBlending })));
   }
 
+  yield;
   // The desk, screens, lamp and the stand-in figure.
   const D = new Group();
   D.position.set(WX - 0.35, FLOOR, HZ - 1.9);
@@ -495,6 +498,8 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
   }
   const skin = std({ color: C('#E2B99A'), roughness: 0.6 }), hood = std({ color: C('#2F4E5E'), roughness: 0.85 }), pants = std({ color: C('#2B2F3A'), roughness: 0.9 }), hairM = std({ color: C('#7A5A3E'), roughness: 0.8 });
   const UP = V3(0, 1, 0);
+  // The figure is a step of its own.
+  yield;
   const limb = (a: Vector3, b: Vector3, r0: number, r1: number, m: Material) => {
     const v = new Vector3().subVectors(b, a), len = v.length(), ob = mesh(new CylinderGeometry(r1, r0, len, 14), m, D);
     ob.position.copy(a).addScaledVector(v, 0.5);
@@ -664,6 +669,9 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
         }
         trunkIM.count = crownIM.count = branchIM.count = n;
         for (const ob of [trunkIM, crownIM, branchIM]) {
+          // The trees never move, so the bounding sphere three.js would work out on the first frame that draws them is
+          // the same now, in a frame that draws nothing (AC-39).
+          ob.computeBoundingSphere();
           ob.castShadow = ob.receiveShadow = true;
           ob.frustumCulled = false;
           scene.add(ob);
@@ -672,6 +680,9 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
       }
       case 'points': {
         glows[part.kind] = ptsOf(part.positions, lightsMat[part.kind]());
+        // These lights never move: their bounding sphere is worked out now, in a frame that draws nothing, rather than
+        // by three.js on the first frame that draws them (AC-39).
+        glows[part.kind]!.geometry.computeBoundingSphere();
         break;
       }
       case 'landmarks': {
@@ -844,7 +855,11 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
   };
   apply(nN);
   yield;
-  // Baking the sky into the reflected light renders it several times, so it has a step of its own.
+  // Baking the sky into the reflected light renders it several times, so it has a step of its own. A bake of an empty
+  // scene first, in a step before it, prepares the baker's own shaders and targets, so the real bake has less to do
+  // (AC-39). The real bake clears every face, so the result is the same.
+  o.environment.fromScene(new Scene(), 0.03, 0.1, 100).dispose();
+  yield;
   bakeEnv(nN);
   yield;
 

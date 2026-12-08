@@ -1,7 +1,7 @@
 // Runs the scene on a canvas: the renderer, the background thread that builds the city, the frame
 // cap, and the scroll, mouse and canvas size. Ported from the design's engine. About starts it from
 // main.ts once the inline loader has decided that the scene runs at all.
-import { Group, PerspectiveCamera, PMREMGenerator, Scene, Texture, WebGLRenderer, type Material, type Object3D } from 'three';
+import { Group, Mesh, PerspectiveCamera, PMREMGenerator, Scene, Texture, WebGLRenderer, type Material, type Object3D } from 'three';
 import { createArt, type Art, type Pointer } from './art';
 import { pixelRatioFor, type Detail } from './detail';
 import { createFrameTimer } from './frame-timer';
@@ -54,6 +54,18 @@ export interface SceneHandle {
 /** Most vertices handed to the graphics card in one frame while the city arrives, so no single
  *  frame has to upload all of it (SPEC: "Performance plan", step 1). */
 export const VERTICES_PER_FRAME = 150_000;
+
+/** Most new materials whose shaders are compiled in one step (AC-39). */
+const MATERIALS_PER_COMPILE = 3;
+/** Setup steps carry on within a frame until this much time has gone: a fast device does many in one frame, a slow
+ *  one does a single step a frame, so no frame gets long (AC-39) and fast devices don't wait for no reason. */
+const STEP_BUDGET_MS = 8;
+/** Frames a shader's settings wait for the graphics driver to finish it before they are read anyway. */
+const MAX_SHADER_WAIT = 60;
+
+/** Whether the graphics driver has finished a shader. three.js asks without waiting when the browser can compile
+ *  shaders in the background (`KHR_parallel_shader_compile`), and says yes otherwise; its type list leaves this out. */
+const finished = (program: object): boolean => (program as { isReady?: () => boolean }).isReady?.() ?? true;
 /** The first frame with the whole city is marked under this name for Lighthouse and the tests. */
 export const FIRST_FRAME_MARK = 'scene-first-frame';
 /** How much of the way to the scroll position the camera moves each frame on the page, as in the design. */
@@ -124,7 +136,7 @@ export function startScene(o: SceneOptions): SceneHandle {
   const send = (message: ToWorker) => worker.postMessage(message);
   send({ type: 'fetch', url: o.mapUrl });
   const queue: FromWorker[] = [];
-  let built = false, firstFrame = false, stopped = false, running = true;
+  let built = false, added = false, firstFrame = false, stopped = false, running = true;
 
   const ptr: Pointer = { has: false, nx: 0, ny: 0 };
   const timer = createFrameTimer();
@@ -155,11 +167,32 @@ export function startScene(o: SceneOptions): SceneHandle {
   };
 
   // Before anything new is first drawn, the page's own part of the scene and then each batch of the city's pieces that
-  // brings new materials: their shaders are compiled in a frame of their own and their textures go to the graphics card
-  // one per frame, so the frame that draws them doesn't do all of that at once (AC-39).
-  const warm: (() => void)[] = [];
+  // brings new materials: their shaders are compiled a few materials per frame, three.js reads each new shader's
+  // settings in a frame of its own, and their textures go to the graphics card one per frame, so the frame that draws
+  // them doesn't do all of that at once (AC-39).
+  /** A step returns false when it has put itself back in the queue to wait. */
+  const warm: (() => boolean | void)[] = [];
   const compiled = new WeakSet<Material>();
   const uploaded = new WeakSet<Texture>();
+  const read = new WeakSet<object>();
+  /** Shaders three.js has made and not used yet: reading their settings now spares the frame that first uses them.
+   *  One shader per frame, once the graphics driver has finished it (asking before then would make the page wait for
+   *  it); until then the other steps go first. */
+  const readSettings = () => {
+    for (const program of renderer.info.programs ?? []) {
+      if (read.has(program)) continue;
+      read.add(program);
+      let tries = 0;
+      const step = () => {
+        // A shader three.js has let go of in the meantime is skipped.
+        if (!renderer.info.programs?.includes(program)) return;
+        if (finished(program) || ++tries >= MAX_SHADER_WAIT) return void program.getUniforms();
+        warm.push(step);
+        return false;
+      };
+      warm.push(step);
+    }
+  };
   /** Queues the steps for every object in the scene whose material hasn't been compiled yet. */
   const prepare = () => {
     const fresh: Object3D[] = [];
@@ -175,10 +208,27 @@ export function startScene(o: SceneOptions): SceneHandle {
     });
     if (!fresh.length) return;
     // compile() goes through the children of what it is given: a stand-in group lists the new objects without taking
-    // them out of the scene, and the scene still supplies the lights.
-    const group = new Group();
-    group.children = fresh;
-    warm.push(() => renderer.compile(group, camera, scene));
+    // them out of the scene, and the scene still supplies the lights. A group per few new materials.
+    const seen = new Set<Material>();
+    let group = new Group();
+    for (const ob of fresh) {
+      group.children.push(ob);
+      for (const m of materialsOf(ob)) if (materials.has(m)) seen.add(m);
+      if (seen.size >= MATERIALS_PER_COMPILE || ob === fresh.at(-1)) {
+        const objects = group;
+        warm.push(() => {
+          renderer.compile(objects, camera, scene);
+          readSettings();
+        });
+        // three.js works out each shape's bounding sphere on the first frame that draws it. Solid shapes (unlike the
+        // points of rain, snow and lights) never change their vertices, so the sphere is the same if worked out now.
+        warm.push(() => {
+          for (const ob of objects.children) if (ob instanceof Mesh && ob.geometry.boundingSphere === null) ob.geometry.computeBoundingSphere();
+        });
+        seen.clear();
+        group = new Group();
+      }
+    }
     for (const texture of texturesOf(materials)) {
       if (uploaded.has(texture)) continue;
       uploaded.add(texture);
@@ -189,8 +239,11 @@ export function startScene(o: SceneOptions): SceneHandle {
   /** One step of work per frame: first the page's own part of the scene, then the city's pieces. Returns the scene
    *  when the frame should be drawn. */
   const work = (a: Art | null): Art | null => {
+    const start = performance.now();
+    const quick = () => performance.now() - start < STEP_BUDGET_MS;
     if (!a) {
-      const step = setup.next();
+      let step = setup.next();
+      while (!step.done && quick()) step = setup.next();
       if (!step.done) return null;
       art = step.value;
       // The theme may have changed while the scene was setting up.
@@ -203,8 +256,13 @@ export function startScene(o: SceneOptions): SceneHandle {
       return null;
     }
     if (warm.length) {
-      warm.shift()!();
+      while (warm.shift()!() !== false && warm.length && quick());
       return null;
+    }
+    // What the last batch added, when adding it took long, is drawn in a frame of its own (AC-39).
+    if (added) {
+      added = false;
+      return a;
     }
     const batch = takeBatch(queue);
     for (const part of batch) {
@@ -212,9 +270,12 @@ export function startScene(o: SceneOptions): SceneHandle {
       if (part.type === 'done') built = true;
     }
     if (batch.length) {
+      // New materials first get their shaders and textures on the graphics card.
       prepare();
-      // New materials: draw once their shaders and textures are on the graphics card.
-      if (warm.length) return null;
+      if (warm.length || !quick()) {
+        added = true;
+        return null;
+      }
     }
     return a;
   };
