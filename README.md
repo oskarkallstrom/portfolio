@@ -49,7 +49,7 @@ The portrait stays hidden until you add one. Photos and other images of you go o
 | `npm run scene:colours` | After `npm run build`: measures the still image's colours for the contrast test and writes `tests/fixtures/scene-colours.json`. Run it when the test "scene colours are up to date" fails |
 | `node scripts/personal-images.mjs <file>` | Prints a personal image's fingerprint, size and any metadata; `--check` checks the whole folder |
 | `python3 -I tools/vasastan-map/process.py <raw folder> <out.json>` | Rebuilds the map file `public/map/vasastan.json` from a new OpenStreetMap download. Run by hand only, never in the build or CI; see [tools/vasastan-map/README.md](tools/vasastan-map/README.md) |
-| `node tools/deploy/check-site.mjs <address> --preview\|--production` | Checks a deployed copy of the site from the outside (AC-51). The deploy workflow runs it after each upload |
+| `node tools/deploy/check-site.mjs <address> --preview\|--production --dist dist` | Checks a deployed copy of the site from the outside (AC-51). The deploy workflow runs it after each upload |
 | `node scripts/design-text.mjs <canvas.html> <classification.json>` | Remakes `tests/fixtures/design-text.json`, the fingerprints of the design's stand-in text. Both inputs stay outside the repo |
 
 GitHub Actions runs the type check, build, browser tests and Lighthouse on every pull request (`.github/workflows/ci.yml`).
@@ -58,10 +58,10 @@ GitHub Actions runs the type check, build, browser tests and Lighthouse on every
 
 The site is hosted on Cloudflare Workers as static files: the Worker runs no code of its own. GitHub Actions builds the site and uploads it (`.github/workflows/deploy.yml`, with the Worker's settings in `wrangler.jsonc`). SPEC's decision log says why it isn't built on Cloudflare.
 
-- Each pull request from a branch in this repo gets its own preview at `https://pr-<number>-portfolio.oskarkallstrom.workers.dev`. It shows as "View deployment" on the pull request and follows every push. Anyone with the link can open it; search engines are told not to list it. Closing the pull request deletes it.
+- Each pull request to `main` from a branch in this repo gets its own preview at `https://pr-<number>-portfolio.oskarkallstrom.workers.dev`. It shows as "View deployment" on the pull request and follows every push. Anyone with the link can open it; search engines are told not to list it. Closing the pull request deletes it.
 - Each merge to `main` deploys the real site at https://portfolio.oskarkallstrom.workers.dev.
-- After each upload, `tools/deploy/check-site.mjs` checks the address from the outside: the pages, the PDF, the map file, `/cv` to `/cv/`, the 404 page and the search-engine header.
-- Pull requests from forks and from Dependabot get no preview: GitHub gives them no secrets, so the deploy jobs skip them.
+- After each upload, `tools/deploy/check-site.mjs` checks the address from the outside: that it serves this run's files (pages and PDF byte for byte), the map file, `/cv` to `/cv/`, the 404 page and the search-engine header.
+- Pull requests from forks and by Dependabot get no preview: the deploy jobs skip them, so the token never meets their code.
 - While `npm run check:content` still finds placeholders, every deploy of `main` shows a warning. Don't share the address until it passes.
 
 `wrangler`, Cloudflare's upload tool, lives in `tools/deploy/` with its own lockfile, so the site's `npm ci` doesn't install it. Nobody runs it by hand.

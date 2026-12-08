@@ -1,14 +1,15 @@
 name: Deploy
 
 # Builds the site in GitHub Actions and uploads the finished files to Cloudflare Workers (SPEC: decision log, AC-51).
-# - A pull request from a branch in this repo gets its own preview: https://pr-<number>-portfolio.oskarkallstrom.workers.dev
+# - A pull request to main from a branch in this repo gets its own preview: https://pr-<number>-portfolio.oskarkallstrom.workers.dev
 # - A push to main (a merged pull request) deploys the real site: https://portfolio.oskarkallstrom.workers.dev
 # - Closing a pull request deletes its preview.
 #
 # How the Cloudflare token is kept away from code nobody reviewed:
 # - Only the pull_request and push triggers. Never pull_request_target: this repo is public, and that trigger would run
 #   a fork's code with this repo's secrets. With pull_request, GitHub gives a fork's code no secrets at all.
-# - Every job also skips pull requests from forks and Dependabot, so they don't fail for want of the token.
+# - Every job also skips pull requests from forks and from Dependabot (by author, so pushing to one doesn't count),
+#   so they don't fail for want of the token and their lockfiles never meet it.
 # - The site is built in its own job, which never sees the token. The deploy jobs install only wrangler, with install
 #   scripts switched off, and hand the token to the single step that runs wrangler.
 on:
@@ -22,7 +23,8 @@ permissions:
   contents: read
 
 concurrency:
-  # One run at a time per pull request (a newer push cancels the older run) and for main (queued, never cancelled).
+  # One run at a time per pull request (a newer push cancels the older run). On main a running deploy is never
+  # cancelled; if several pushes wait, only the newest one runs.
   group: deploy-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -40,6 +42,7 @@ jobs:
       github.event_name == 'push' ||
       (github.event.action != 'closed' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login != 'dependabot[bot]' &&
        github.actor != 'dependabot[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -138,7 +141,7 @@ jobs:
       - name: Check the preview
         env:
           SITE_URL: ${{ steps.address.outputs.url }}
-        run: node tools/deploy/check-site.mjs "$SITE_URL" --preview
+        run: node tools/deploy/check-site.mjs "$SITE_URL" --preview --dist dist
       - name: Summary
         env:
           SITE_URL: ${{ steps.address.outputs.url }}
@@ -176,7 +179,7 @@ jobs:
       - name: Check the real site
         env:
           SITE_URL: ${{ needs.build.outputs.site-url }}
-        run: node tools/deploy/check-site.mjs "$SITE_URL" --production
+        run: node tools/deploy/check-site.mjs "$SITE_URL" --production --dist dist
       - name: Summary
         env:
           SITE_URL: ${{ needs.build.outputs.site-url }}
@@ -189,6 +192,7 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.action == 'closed' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
       github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
