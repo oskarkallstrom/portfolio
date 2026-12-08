@@ -109,8 +109,8 @@ const render = (scene: Scene, camera: PerspectiveCamera) => {
 };
 
 /** Counts the shapes and their vertices, and the objects with a NaN anywhere: in a shape's points
- *  (meshes, lights and particles), in the place of any copy (trees, cars, buses, pedestrians), or
- *  in the object's own place in the world. */
+ *  (meshes, lights and particles) or their colours, in the place or the colour of any copy (trees,
+ *  cars, buses, pedestrians), or in the object's own place in the world. */
 const counts = (scene: Scene) => {
   let meshes = 0, vertices = 0, bad = 0;
   scene.updateMatrixWorld(true);
@@ -118,7 +118,13 @@ const counts = (scene: Scene) => {
     const geometry = (ob as { geometry?: BufferGeometry }).geometry;
     const position = geometry?.attributes.position;
     if (ob instanceof Mesh && position) { meshes++; vertices += position.count; }
-    const ok = (!position || finite(position.array)) && (!(ob instanceof InstancedMesh) || finite(ob.instanceMatrix.array)) && finite(ob.matrixWorld.elements);
+    const colour = geometry?.attributes.color;
+    const copies = ob instanceof InstancedMesh ? ob : null;
+    const ok =
+      (!position || finite(position.array)) &&
+      (!colour || finite(colour.array)) &&
+      (!copies || (finite(copies.instanceMatrix.array) && (!copies.instanceColor || finite(copies.instanceColor.array)))) &&
+      finite(ob.matrixWorld.elements);
     if (!ok) bad++;
   });
   return { meshes, vertices, bad };
@@ -225,6 +231,24 @@ test.describe('scene smoke test', () => {
           }
           art.dispose();
         }
+  });
+
+  test('the NaN check sees a bad colour', () => {
+    // The check in `counts` must catch a NaN in a copy's colour (a tree or a car) and in a shape's vertex colours.
+    const { art, scene } = build({ season: 'autumn', advent: false, light: true }, 'low');
+    expect(counts(scene).bad, 'a fresh city').toBe(0);
+    let copy: InstancedMesh | undefined, shape: Mesh | undefined;
+    scene.traverse((ob) => {
+      if (ob instanceof InstancedMesh && ob.instanceColor) copy ??= ob;
+      else if (ob instanceof Mesh && !(ob instanceof InstancedMesh) && ob.geometry.attributes.color) shape ??= ob;
+    });
+    expect(copy && shape, 'the city has coloured copies and coloured shapes').toBeTruthy();
+    copy!.instanceColor!.array[0] = NaN;
+    expect(counts(scene).bad, 'a NaN in a copy colour').toBe(1);
+    copy!.instanceColor!.array[0] = 0;
+    (shape!.geometry.attributes.color!.array as Float32Array)[0] = NaN;
+    expect(counts(scene).bad, 'a NaN in a vertex colour').toBe(1);
+    art.dispose();
   });
 
   test('camera path never enters a building', () => {

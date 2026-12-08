@@ -197,6 +197,27 @@ main:focus,
   background-repeat: no-repeat;
 }
 
+/* The live scene on About (src/scene/main.ts): a canvas over the still image, which fades in once its first frame is
+   drawn. It is as tall as the window with a phone's toolbars hidden (lvh), so they can come and go while scrolling
+   without the scene starting over at a new size. */
+.scene-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  display: block;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  opacity: 0;
+  transition: opacity 0.8s ease-out;
+  pointer-events: none;
+}
+
+.scene-canvas[data-shown] {
+  opacity: 1;
+}
+
 /* Frosted-glass surfaces */
 .glass {
   background: var(--glass);
@@ -361,6 +382,75 @@ main:focus,
   .theme-toggle__knob {
     transition: none;
   }
+}
+
+/* The live scene's pause button: a round button with a ring and a pause icon, which turns into a play icon while the
+   scene is paused. Both the ring (--muted) and the icon (--text) reach 3:1 on the glass (AC-38). */
+.scene-pause {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.scene-pause[hidden] {
+  display: none;
+}
+
+.scene-pause__icon {
+  position: relative;
+  display: block;
+  width: 1.875rem;
+  height: 1.875rem;
+  border: 1px solid var(--muted);
+  border-radius: 50%;
+  background: var(--glass-raised);
+}
+
+/* Pause: two bars. */
+.scene-pause__icon::before,
+.scene-pause__icon::after {
+  content: '';
+  position: absolute;
+  top: 0.5625rem;
+  width: 0.25rem;
+  height: 0.6875rem;
+  border-radius: 1px;
+  background: var(--text);
+}
+
+.scene-pause__icon::before {
+  left: 0.5625rem;
+}
+
+.scene-pause__icon::after {
+  right: 0.5625rem;
+}
+
+/* Play: a triangle. */
+.scene-pause[aria-pressed='true'] .scene-pause__icon::before {
+  left: 0.6875rem;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0.34375rem 0 0.34375rem 0.59375rem;
+  border-color: transparent transparent transparent var(--text);
+  border-radius: 0;
+  background: none;
+}
+
+.scene-pause[aria-pressed='true'] .scene-pause__icon::after {
+  display: none;
+}
+
+.scene-pause:hover .scene-pause__icon {
+  border-color: var(--accent);
 }
 
 /* Main */
@@ -799,6 +889,8 @@ main {
 
 @media print {
   .scene-still,
+  .scene-canvas,
+  .scene-pause,
   .skip-link,
   .site-header,
   .site-footer,

@@ -16,7 +16,7 @@
     "scene:colours": "node scripts/scene-colours.mjs",
     "test": "npm run build && playwright test",
     "test:analytics": "playwright test --config playwright.analytics.config.ts",
-    "test:perf": "npm run build && lhci autorun"
+    "test:perf": "npm run build && lhci autorun && node scripts/lighthouse-scene-ran.mjs"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

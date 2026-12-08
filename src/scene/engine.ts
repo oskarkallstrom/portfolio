@@ -1,7 +1,7 @@
 // Runs the scene on a canvas: the renderer, the background thread that builds the city, the frame
-// cap, and the scroll, mouse and window size. Ported from the design's engine. No page uses it yet;
-// the loader on About comes in PR 3d and decides whether the scene runs at all.
-import { PerspectiveCamera, PMREMGenerator, Scene, WebGLRenderer } from 'three';
+// cap, and the scroll, mouse and canvas size. Ported from the design's engine. About starts it from
+// main.ts once the inline loader has decided that the scene runs at all.
+import { PerspectiveCamera, PMREMGenerator, Scene, Texture, WebGLRenderer, type Material, type Object3D } from 'three';
 import { createArt, type Art, type Pointer } from './art';
 import { pixelRatioFor, type Detail } from './detail';
 import { createFrameTimer } from './frame-timer';
@@ -10,6 +10,8 @@ import { seasonFor } from './season';
 
 export interface SceneOptions {
   canvas: HTMLCanvasElement;
+  /** A WebGL 2 context already made on the canvas, with the settings below; else the scene makes its own. */
+  context?: WebGL2RenderingContext;
   /** The map file, on the site itself. */
   mapUrl: string;
   detail: Detail;
@@ -17,16 +19,32 @@ export interface SceneOptions {
   light: boolean;
   /** The visitor's date, which picks the season. Defaults to now. */
   date?: Date;
+  /** How much of the way to the scroll position the camera moves each frame, from 0 to 1. The page eases (the
+   *  default); the colour measurement (AC-38) passes 1, so each frame is at the scroll position. */
+  scrollEase?: number;
   /** Called once, when the first frame with the whole city has been drawn. */
   onFirstFrame?: () => void;
+  /** Called after every frame drawn from the first frame with the whole city on. */
+  onFrame?: (frame: FrameInfo) => void;
   /** Called once if the scene can't go on; it has stopped by then. */
   onError?: (error: unknown) => void;
 }
 
+/** What a frame showed. */
+export interface FrameInfo {
+  /** 0 is day, 1 is night; in between while it changes. */
+  night: number;
+  /** Where the camera is on its path: 0 is the opening view (top of the page), 1 the window (bottom). */
+  progress: number;
+}
+
 export interface SceneHandle {
-  /** Turns to day (light theme) or night (dark theme), easing over about 2 seconds. */
+  /** Turns to day (light theme) or night (dark theme), over about a second. */
   setLight(light: boolean): void;
-  /** Stops drawing and frees the renderer and the background thread. */
+  /** Stops drawing (false) or starts again (true). While stopped no frame is drawn and the scene's clock stands
+   *  still, so nothing jumps when it starts again. */
+  setRunning(running: boolean): void;
+  /** Stops drawing for good and frees the renderer and the background thread. */
   stop(): void;
 }
 
@@ -35,6 +53,8 @@ export interface SceneHandle {
 export const VERTICES_PER_FRAME = 150_000;
 /** The first frame with the whole city is marked under this name for Lighthouse and the tests. */
 export const FIRST_FRAME_MARK = 'scene-first-frame';
+/** How much of the way to the scroll position the camera moves each frame on the page, as in the design. */
+export const SCROLL_EASE = 0.08;
 
 /** What a piece of the city costs to add, in vertices. Trees and traffic are drawn as copies of a
  *  few small shapes, but each copy has its own place to upload, so each counts as half a frame. */
@@ -58,15 +78,30 @@ export function takeBatch(queue: FromWorker[]): FromWorker[] {
   return batch;
 }
 
+/** Every texture the scene's materials use, so they can be handed to the graphics card one per frame. */
+function texturesOf(scene: Scene): Texture[] {
+  const found = new Set<Texture>();
+  scene.traverse((ob: Object3D) => {
+    const material = (ob as Object3D & { material?: Material | Material[] }).material;
+    for (const m of Array.isArray(material) ? material : material ? [material] : [])
+      for (const value of Object.values(m)) if (value instanceof Texture) found.add(value);
+  });
+  return [...found];
+}
+
 /** Starts the scene on the canvas. Throws at once if the browser can't draw WebGL; any later
  *  failure goes to `onError`. */
 export function startScene(o: SceneOptions): SceneHandle {
   const { canvas } = o;
   const { season, advent } = seasonFor(o.date ?? new Date());
+  const ease = Math.min(1, Math.max(0, o.scrollEase ?? SCROLL_EASE));
   let light = o.light;
 
-  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+  const renderer = new WebGLRenderer({ canvas, context: o.context, antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.setClearColor(0x000000, 0);
+  // Checking each shader for errors makes the page wait for the graphics card to finish compiling it, which can block
+  // the page for a long time (AC-39). three.js advises turning the check off in production; it stays on while developing.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1, 0.1, 6000);
   let pmrem: PMREMGenerator, worker: Worker;
@@ -84,16 +119,24 @@ export function startScene(o: SceneOptions): SceneHandle {
   const send = (message: ToWorker) => worker.postMessage(message);
   send({ type: 'fetch', url: o.mapUrl });
   const queue: FromWorker[] = [];
-  let built = false, firstFrame = false, stopped = false;
+  let built = false, firstFrame = false, stopped = false, running = true;
 
   const ptr: Pointer = { has: false, nx: 0, ny: 0 };
   const timer = createFrameTimer();
-  let t0 = 0, lt = 0, prog = 0, eased = 0, raf = 0, last = 0, quality = 1, sum = 0, count = 0;
+  let t0 = 0, lt = 0, prog = 0, eased = 0, raf = 0, last = 0, quality = 1, sum = 0, count = 0, pausedAt = -1;
+  let width = 0, height = 0, ratio = 0;
 
+  /** Fits the drawing to the canvas's size on the page. The canvas is as tall as the window with its toolbars
+   *  hidden (global.css), so a phone's toolbars coming and going don't make it start over at a new size. */
   const size = () => {
-    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
     if (!art) return;
-    renderer.setPixelRatio(pixelRatioFor(window.devicePixelRatio || 1, quality, art.dpr, w, h, art.budget));
+    const w = Math.max(1, canvas.clientWidth || window.innerWidth), h = Math.max(1, canvas.clientHeight || window.innerHeight);
+    const r = pixelRatioFor(window.devicePixelRatio || 1, quality, art.dpr, w, h, art.budget);
+    if (w === width && h === height && r === ratio) return;
+    width = w;
+    height = h;
+    ratio = r;
+    renderer.setPixelRatio(r);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -106,7 +149,12 @@ export function startScene(o: SceneOptions): SceneHandle {
     o.onError?.(error);
   };
 
-  /** One step of work per frame: first the page's own part of the scene, then the city's pieces. */
+  // Before the page's own part of the scene is first drawn: its shaders go to the graphics card in one frame and its
+  // textures one per frame after it, so no single frame does all of that at once (AC-39).
+  let warm: (() => void)[] | null = null;
+
+  /** One step of work per frame: first the page's own part of the scene, then the city's pieces. Returns the scene
+   *  when the frame should be drawn. */
   const work = (a: Art | null): Art | null => {
     if (!a) {
       const step = setup.next();
@@ -118,7 +166,13 @@ export function startScene(o: SceneOptions): SceneHandle {
       // The background thread draws the city's random numbers from where the page's part stopped,
       // so the city is the same as in the design.
       send({ type: 'build', detail: o.detail, seed: art.rng.state });
-      return art;
+      warm = [() => renderer.compile(scene, camera), ...texturesOf(scene).map((texture) => () => renderer.initTexture(texture))];
+      return null;
+    }
+    if (warm) {
+      warm.shift()?.();
+      if (!warm.length) warm = null;
+      return null;
     }
     for (const part of takeBatch(queue)) {
       a.add(part);
@@ -134,7 +188,7 @@ export function startScene(o: SceneOptions): SceneHandle {
     const t = (now - t0) / 1000;
     const dt = firstFrame ? Math.min(0.1, Math.max(0, t - lt)) : 0;
     lt = t;
-    eased += (prog - eased) * (firstFrame ? 0.08 : 1);
+    eased += (prog - eased) * (firstFrame ? ease : 1);
     a.update(t, eased, dt, ptr);
     renderer.render(scene, camera);
     if (built && !firstFrame) {
@@ -142,6 +196,7 @@ export function startScene(o: SceneOptions): SceneHandle {
       performance.mark(FIRST_FRAME_MARK);
       o.onFirstFrame?.();
     }
+    if (firstFrame) o.onFrame?.({ night: a.night, progress: eased });
   };
 
   const loop = (now: number) => {
@@ -199,6 +254,23 @@ export function startScene(o: SceneOptions): SceneHandle {
   onScroll();
   raf = requestAnimationFrame(loop);
 
+  function setRunning(next: boolean) {
+    if (stopped || next === running) return;
+    running = next;
+    if (!next) {
+      cancelAnimationFrame(raf);
+      pausedAt = performance.now();
+      return;
+    }
+    // The clock stood still while stopped: move its start on by the time it stood, and the frame timing with it.
+    const gap = pausedAt >= 0 ? performance.now() - pausedAt : 0;
+    if (firstFrame) t0 += gap;
+    last += gap;
+    pausedAt = -1;
+    size();
+    raf = requestAnimationFrame(loop);
+  }
+
   function stop() {
     if (stopped) return;
     stopped = true;
@@ -219,6 +291,7 @@ export function startScene(o: SceneOptions): SceneHandle {
       light = next;
       art?.recolor({ season, advent, light });
     },
+    setRunning,
     stop,
   };
 }

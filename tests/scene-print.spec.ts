@@ -1,9 +1,11 @@
-// AC-37, the still image's part: in print the still image and the map credit are hidden on every page, and printing
-// downloads no still image. About with the live scene forced on (its canvas and the pause button) comes in PR 3d.
+// AC-37: in print the canvas, the still image, the map credit and the pause button are hidden on every page, also on
+// About with the live scene forced on, and printing downloads no still image.
 import { expect, test } from '@playwright/test';
 import { PAGES } from './helpers';
+import { SCENE_PAGE, waitForFirstFrame } from './scene-helpers';
 
 test('print view shows no scene', async ({ page }) => {
+  test.setTimeout(120_000);
   const stills: string[] = [];
   page.on('request', (request) => {
     if (/\/_astro\/(day|night)-/.test(request.url())) stills.push(request.url());
@@ -17,7 +19,14 @@ test('print view shows no scene', async ({ page }) => {
       await expect(page.locator('.scene-still'), `no still image in print on ${name}`).toBeHidden();
       await expect(page.locator('.map-credit'), `no map credit in print on ${name}`).toBeHidden();
       await expect(page.locator('canvas'), `no canvas in print on ${name}`).toHaveCount(0);
+      await expect(page.locator('[data-scene-pause]'), `no pause button in print on ${name}`).toBeHidden();
     }
+    // About with the scene forced on, opened in print: the scene may start, but nothing of it is shown.
+    await page.goto(SCENE_PAGE, { waitUntil: 'networkidle' });
+    await expect(page.locator('.scene-still'), 'no still image in print on About with the scene').toBeHidden();
+    await expect(page.locator('.map-credit'), 'no map credit in print on About with the scene').toBeHidden();
+    await expect(page.locator('canvas'), 'no canvas shown in print on About with the scene').toBeHidden();
+    await expect(page.locator('[data-scene-pause]'), 'no pause button in print on About with the scene').toBeHidden();
   }
   expect(stills, 'printing downloads no still image').toEqual([]);
 
@@ -28,4 +37,16 @@ test('print view shows no scene', async ({ page }) => {
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('.scene-still'), 'no still image after switching to print').toBeHidden();
   await expect(page.locator('.map-credit'), 'no credit after switching to print').toBeHidden();
+
+  // About with the live scene running on screen, then printed: the canvas and the pause button go too.
+  await page.emulateMedia({ media: 'screen' });
+  await page.goto(SCENE_PAGE);
+  await waitForFirstFrame(page);
+  await expect(page.locator('canvas.scene-canvas')).toBeVisible();
+  await expect(page.locator('[data-scene-pause]')).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('canvas.scene-canvas'), 'no canvas after switching to print').toBeHidden();
+  await expect(page.locator('[data-scene-pause]'), 'no pause button after switching to print').toBeHidden();
+  await expect(page.locator('.scene-still'), 'no still image after switching to print, on About').toBeHidden();
+  await expect(page.locator('.map-credit'), 'no credit after switching to print, on About').toBeHidden();
 });

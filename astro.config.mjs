@@ -2,6 +2,7 @@
 import { defineConfig } from 'astro/config';
 import { loadEnv } from 'vite';
 import { cvPdf } from './scripts/cv-pdf.mjs';
+import { sceneEntry } from './scripts/scene-entry.mjs';
 
 // Read PUBLIC_ settings from the shell or from .env files (.env.local on your own computer).
 const { PUBLIC_SITE_URL } = loadEnv(process.env.NODE_ENV ?? 'production', process.cwd(), 'PUBLIC_');
@@ -14,5 +15,11 @@ export default defineConfig({
     inlineStylesheets: 'always',
   },
   devToolbar: { enabled: false },
-  integrations: [cvPdf()],
+  vite: {
+    // Keep licence comments, such as three.js's MIT notice, in the minified scene files (Vite drops them by default).
+    build: { rolldownOptions: { output: { comments: { legal: true } } } },
+    // The scene's background thread is an ES module, like the scene itself.
+    worker: { format: 'es' },
+  },
+  integrations: [sceneEntry(), cvPdf()],
 });

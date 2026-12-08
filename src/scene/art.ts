@@ -86,6 +86,8 @@ export interface Art {
   dpr: number;
   budget: number;
   world: World;
+  /** How far the scene is between day (0) and night (1) after the last update. */
+  night: number;
   /** The random generator, which carries on in the background thread and comes back with `done`. */
   rng: Random;
   /** How far the camera had to rise above a roof in the last update (for the tests). */
@@ -115,6 +117,10 @@ const SEA: Record<Season, SeasonLook> = {
 };
 
 const GROUND_LAYERS: readonly string[] = ['water', 'grass', 'sand', 'pave', 'road', 'path'];
+
+/** Seconds the change between day and night takes on the scene's clock (AC-33: the other mode within 2 seconds). It
+ *  is timed, not stepped per frame, so slow frames can't stretch it; the design eased by frame, which took about 2.6 s. */
+export const FADE_S = 1.2;
 
 const SKY_FRAGMENT = [
   'uniform vec3 uSun, uMoon, uDZen, uDHor, uNZen, uNHor; uniform float uNight, uTime, uCloud, uStars;',
@@ -784,7 +790,9 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
   };
   applySeason();
   const DAYHS = C('#BFD4EA'), NIGHTHS = C('#22304F'), NIGHTHG = C('#2A211A');
-  let nT = o.light ? 0 : 1, nN = nT, sNow = 0;
+  // nT: where day and night are heading (0 day, 1 night); nN: where they are. A change runs from fadeFrom, starting at
+  // the first update after it was asked for (fadeAt < 0 until then).
+  let nT = o.light ? 0 : 1, nN = nT, sNow = 0, fadeFrom = nN, fadeTo = nT, fadeAt = -1;
   const bakeEnv = (n: number) => {
     skyU.uNight.value = n;
     const r = o.environment.fromScene(envScene, 0.03, 0.1, 100);
@@ -830,6 +838,8 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     globe.material.emissiveIntensity = 0.2 + 2.8 * n;
   };
   apply(nN);
+  yield;
+  // Baking the sky into the reflected light renders it several times, so it has a step of its own.
   bakeEnv(nN);
   yield;
 
@@ -857,6 +867,7 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     dpr: detail.maxPixelRatio,
     budget: 5e6,
     world: W,
+    night: nN,
     rng,
     lastNeed: 0,
     add,
@@ -892,8 +903,17 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     },
     update: (t, s, dt, ptr) => {
       sNow = s;
-      nN = dt > 0 ? nN + (nT - nN) * (1 - Math.exp(-dt * 2.2)) : nT;
-      if (Math.abs(nN - nT) < 0.003) nN = nT;
+      if (dt <= 0) {
+        // Before the first frame with the whole city: straight to the mode asked for, so that frame is always in it.
+        nN = nT;
+        fadeAt = -1;
+      } else if (nN !== nT) {
+        if (fadeAt < 0 || fadeTo !== nT) { fadeFrom = nN; fadeTo = nT; fadeAt = t; }
+        const k = Math.min(1, Math.max(0, (t - fadeAt) / FADE_S));
+        nN = k >= 1 ? nT : fadeFrom + (nT - fadeFrom) * sm(0, 1, k);
+        if (k >= 1) fadeAt = -1;
+      }
+      api.night = nN;
       apply(nN);
       if (Math.abs(nN - envN) > 0.12 || (nN === nT && envN !== nN) || envSeason !== season) bakeEnv(nN);
       skyU.uNight.value = nN;

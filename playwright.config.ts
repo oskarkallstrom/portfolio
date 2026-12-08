@@ -21,7 +21,9 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'], launchOptions: { executablePath } },
+      // --enable-unsafe-swiftshader: the test browser has no graphics card, and some Chrome versions refuse WebGL on
+      // the software renderer (SwiftShader) without it. The scene's tests force the scene on with `?scene=force`.
+      use: { ...devices['Desktop Chrome'], launchOptions: { executablePath, args: ['--enable-unsafe-swiftshader'] } },
     },
   ],
   // Serves the finished build in dist/. `npm test` builds first.

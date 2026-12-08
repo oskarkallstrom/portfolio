@@ -33,6 +33,16 @@ const monogram = initials(siteName);
             }
           </ul>
         </nav>
+        {
+          /* The live scene's pause button (AC-32), on About only. It stays hidden until the scene draws its first frame
+             (src/scene/main.ts), and goes again if the scene stops for good, so it shows only while the scene runs. */
+          current === 'about' && (
+            <button type="button" class="scene-pause" data-scene-pause aria-pressed="false" title="Pause background" hidden>
+              <span class="scene-pause__icon" aria-hidden="true"></span>
+              <span class="visually-hidden">Pause background</span>
+            </button>
+          )
+        }
         <button type="button" class="theme-toggle" data-theme-toggle aria-pressed="false" title="Dark theme" hidden>
           <span class="theme-toggle__track" aria-hidden="true"><span class="theme-toggle__knob"></span></span>
           <span class="visually-hidden">Dark theme</span>

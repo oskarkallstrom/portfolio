@@ -1,0 +1,70 @@
+---
+// The scene loader on About (SPEC.md, "The 3D background"): a small inline script, so About ships no script file of its
+// own (AC-3). After the page's `load` event, and only on a capable device, it imports the scene (src/scene/main.ts)
+// with a dynamic import, which adds no <script src> element. Everyone else keeps the still image.
+//
+// Capable: WebGL 2 starts with no "major performance caveat", on a renderer that isn't a software one by name, and the
+// visitor hasn't asked for reduced motion or to save data. `?scene=force` in the address skips only the software
+// renderer part (the caveat and the name), so Lighthouse and the browser tests, which have no graphics card, can run it.
+import { sceneEntryUrl } from '../../scripts/scene-entry.mjs';
+
+// The built scene file's address, from the build (scripts/scene-entry.mjs); the source file while developing.
+const src = import.meta.env.DEV ? '/src/scene/main.ts' : sceneEntryUrl();
+---
+<script is:inline data-scene-loader data-src={src}>
+  (function () {
+    var loader = document.currentScript;
+    var src = loader && loader.getAttribute('data-src');
+
+    // The WebGL 2 context the scene will use, if the device is capable. It is made here, with the scene's settings, and
+    // handed over, so the browser sets up only one.
+    function probe(force) {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+      if (navigator.connection && navigator.connection.saveData) return null;
+      var canvas = document.createElement('canvas');
+      var gl = null;
+      try {
+        gl = canvas.getContext('webgl2', {
+          alpha: true,
+          antialias: true,
+          depth: true,
+          stencil: false,
+          powerPreference: 'low-power',
+          failIfMajorPerformanceCaveat: !force,
+        });
+      } catch (error) {}
+      if (!gl) return null;
+      if (!force) {
+        // Most browsers hide the renderer's name behind "WebKit WebGL" unless asked through this extension.
+        var name = String(gl.getParameter(gl.RENDERER) || '');
+        var info = /^WebKit WebGL$/i.test(name) ? gl.getExtension('WEBGL_debug_renderer_info') : null;
+        if (info) name = String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) || '');
+        if (/swiftshader|llvmpipe|basic render driver/i.test(name)) return drop(gl);
+      }
+      return { canvas: canvas, context: gl };
+    }
+
+    function drop(gl) {
+      var lose = gl.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+      return null;
+    }
+
+    window.addEventListener('load', function () {
+      // A task of its own, after everything else the load event does.
+      setTimeout(function () {
+        var force = /(?:^|&)scene=force(?:&|$)/.test(window.location.search.slice(1));
+        var webgl = src ? probe(force) : null;
+        if (!webgl) return;
+        // If a scene file can't be downloaded, the still image simply stays.
+        import(src)
+          .then(function (scene) {
+            scene.start(webgl);
+          })
+          .catch(function () {
+            drop(webgl.context);
+          });
+      }, 0);
+    });
+  })();
+</script>

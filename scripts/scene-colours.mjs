@@ -1,8 +1,12 @@
-// Measures the colours text can sit on over the scene's still image (AC-38), for tests/scene-contrast.spec.ts:
-// `npm run scene:colours` after `npm run build`. In each theme's mode (day for light, night for dark) and at each
-// window size, it shows the built page with only the still image and a full-window layer blurred like the glass,
-// takes a screenshot, and keeps every distinct colour, rounded to 32 levels per channel. Since the image is fixed
-// while the page scrolls, any part of it can end up behind any glass. The live scene's colours come in PR 3d.
+// Measures the colours text can sit on over the scene (AC-38), for tests/scene-contrast.spec.ts: `npm run
+// scene:colours` after `npm run build`. Everything is measured in each theme's mode (day for light, night for dark),
+// under a full-window layer blurred like the glass, and every distinct colour is kept, rounded to 32 levels per channel.
+// - The still image: the built page with only the still image, at each window size. Since the image is fixed while the
+//   page scrolls, any part of it can end up behind any glass.
+// - The live scene: the scene's own code, served with Vite (which Astro brings) and run in headless Chromium on the
+//   software renderer, at 360 px with the low setting and 1280 px with the full setting (forced, whatever machine runs
+//   it), in each look (the four seasons and Christmas), at 10 scroll positions from the opening view to the window.
+//   The camera goes straight to each position (no easing), so each frame is at its position.
 //
 // Each colour is stored as the darker corner of its cell, 8 levels wide per channel ("#08f010" covers 8–15, 240–247,
 // 16–23). The test checks each text against both corners and keeps the worse, so every colour is rounded toward the
@@ -11,7 +15,8 @@
 import { chromium } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { access, readFile } from 'node:fs/promises';
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -28,7 +33,24 @@ export const STILL_SIZES = [
 export const THEMES = /** @type {const} */ (['light', 'dark']);
 export const sizeKey = (/** @type {{ width: number, height: number }} */ size) => `${size.width}x${size.height}`;
 
+/** The live scene's window sizes, each with the detail setting the script forces: a phone and a laptop. */
+export const LIVE_SIZES = /** @type {const} */ ([
+  { width: 360, height: 800, detail: 'low' },
+  { width: 1280, height: 800, detail: 'full' },
+]);
+/** The live scene's looks: the four seasons and Christmas, each on a date in the middle of it, at noon. */
+export const LIVE_LOOKS = /** @type {const} */ ([
+  { name: 'winter', date: '2027-02-10T12:00:00' },
+  { name: 'spring', date: '2026-04-15T12:00:00' },
+  { name: 'summer', date: '2026-07-15T12:00:00' },
+  { name: 'autumn', date: '2026-10-15T12:00:00' },
+  { name: 'Christmas', date: '2026-12-20T12:00:00' },
+]);
+/** Scroll positions, evenly spaced from the top of the page (the opening view) to the bottom (the window). */
+export const SCROLL_POSITIONS = 10;
+
 const sha256 = (/** @type {Buffer | string} */ bytes) => createHash('sha256').update(bytes).digest('hex');
+const version = (/** @type {string} */ name) => JSON.parse(readFileSync(join(repo, 'node_modules', name, 'package.json'), 'utf8')).version;
 
 /** The glass blur, from global.css (`--blur`). */
 export function glassBlur() {
@@ -49,13 +71,48 @@ export function stillFingerprint() {
     'src/components/SceneStill.astro',
     ...readdirSync(join(repo, 'src/assets/scene')).sort().map((name) => `src/assets/scene/${name}`),
   ];
-  const version = (/** @type {string} */ name) => JSON.parse(readFileSync(join(repo, 'node_modules', name, 'package.json'), 'utf8')).version;
   return {
     files: Object.fromEntries(files.map((file) => [file, sha256(readFileSync(join(repo, file)))])),
     stillRule: sha256(rule),
     encoder: { astro: version('astro'), sharp: version('sharp') },
     blur: glassBlur(),
   };
+}
+
+/** What the live scene's colours depend on: the scene's code, the map file, the three.js version, the CSS that places
+ *  the canvas, the glass blur, the 3D head file (from PR 4; none yet) and what is measured. */
+export function liveFingerprint() {
+  const css = readFileSync(join(repo, 'src/styles/global.css'), 'utf8');
+  const rule = css.match(/\n\.scene-canvas \{[^}]*\}/)?.[0];
+  if (!rule) throw new Error('no .scene-canvas rule in src/styles/global.css');
+  const files = [...readdirSync(join(repo, 'src/scene')).sort().map((name) => `src/scene/${name}`), 'public/map/vasastan.json'];
+  return {
+    files: Object.fromEntries(files.map((file) => [file, sha256(readFileSync(join(repo, file)))])),
+    canvasRule: sha256(rule),
+    three: version('three'),
+    blur: glassBlur(),
+    head: null,
+    measured: { sizes: LIVE_SIZES, looks: LIVE_LOOKS, positions: SCROLL_POSITIONS },
+  };
+}
+
+/** Every distinct colour in a screenshot, as cells 8 levels wide per channel, each named by its darker corner. */
+async function coloursIn(/** @type {import('@playwright/test').Page} */ page, /** @type {Buffer} */ shot) {
+  const cells = await page.evaluate(async (dataUrl) => {
+    const picture = new Image();
+    picture.src = dataUrl;
+    await picture.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = picture.width;
+    canvas.height = picture.height;
+    const context2d = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+    context2d.drawImage(picture, 0, 0);
+    const { data } = context2d.getImageData(0, 0, canvas.width, canvas.height);
+    const found = new Set();
+    for (let i = 0; i < data.length; i += 4) found.add(((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3));
+    return [...found];
+  }, `data:image/png;base64,${shot.toString('base64')}`);
+  return cells.map((cell) => '#' + [cell >> 10, (cell >> 5) & 31, cell & 31].map((level) => (level * 8).toString(16).padStart(2, '0')).join(''));
 }
 
 // Requests to this made-up origin are answered from the build folder; everything else is blocked.
@@ -107,29 +164,120 @@ export async function measureStill(distDir, { executablePath = process.env.CHROM
         if (layer.visibility !== 'visible' || layer.filter !== layer.blur) throw new Error(`the blur layer isn't working: ${JSON.stringify(layer)}`);
         await page.waitForTimeout(500);
         const shot = await page.screenshot({ type: 'png' });
-        const cells = await page.evaluate(async (dataUrl) => {
-          const picture = new Image();
-          picture.src = dataUrl;
-          await picture.decode();
-          const canvas = document.createElement('canvas');
-          canvas.width = picture.width;
-          canvas.height = picture.height;
-          const context2d = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-          context2d.drawImage(picture, 0, 0);
-          const { data } = context2d.getImageData(0, 0, canvas.width, canvas.height);
-          const found = new Set();
-          for (let i = 0; i < data.length; i += 4) found.add(((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3));
-          return [...found].sort((a, b) => a - b);
-        }, `data:image/png;base64,${shot.toString('base64')}`);
+        const cells = await coloursIn(page, shot);
         await context.close();
         // A page background with no image would give a handful of colours; the image gives hundreds.
         if (cells.length < 20) throw new Error(`${theme} ${sizeKey(size)}: only ${cells.length} colours; did the still image (${file}) load?`);
-        colours[theme][sizeKey(size)] = cells.map((cell) => '#' + [cell >> 10, (cell >> 5) & 31, cell & 31].map((level) => (level * 8).toString(16).padStart(2, '0')).join(''));
+        colours[theme][sizeKey(size)] = cells.sort();
         console.log(`  ${theme} ${sizeKey(size)}: ${cells.length} colours from ${file}`);
       }
     }
   } finally {
     await browser.close();
+  }
+  return colours;
+}
+
+// The live scene's page: the canvas fixed in the window as on About, a page tall enough to scroll, and the blur layer.
+const LIVE_PAGE = (/** @type {string} */ blur) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>colours</title>
+<style>html, body { margin: 0; } body { height: 1000vh; }
+canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; }
+#measure { position: fixed; inset: 0; backdrop-filter: ${blur}; -webkit-backdrop-filter: ${blur}; }</style>
+</head><body><canvas></canvas><div id="measure"></div><script type="module" src="/main.js"></script></body></html>`;
+
+// Starts the scene with the settings in the address, with the camera going straight to the scroll position.
+const LIVE_MAIN = `import { startScene } from '@scene/engine.ts';
+const q = new URLSearchParams(location.search);
+const state = { ready: false, frames: 0, progress: -1, error: null };
+window.__scene = state;
+startScene({
+  canvas: document.querySelector('canvas'),
+  mapUrl: '/map/vasastan.json',
+  detail: q.get('detail'),
+  light: q.get('light') === '1',
+  date: new Date(q.get('date')),
+  scrollEase: 1,
+  onFirstFrame() { state.ready = true; },
+  onFrame(frame) { state.frames++; state.progress = frame.progress; },
+  onError(error) { state.error = String(error); },
+});`;
+
+/**
+ * Measures the live scene's colours from its source code.
+ * @returns {Promise<Record<string, Record<string, string[]>>>} theme → window width → colours
+ */
+export async function measureLive({ executablePath = process.env.CHROME_PATH || undefined } = {}) {
+  const { createServer } = await import('vite');
+  const glassBlurValue = glassBlur();
+  const work = mkdtempSync(join(tmpdir(), 'scene-colours-'));
+  writeFileSync(join(work, 'index.html'), LIVE_PAGE(glassBlurValue));
+  writeFileSync(join(work, 'main.js'), LIVE_MAIN);
+  const server = await createServer({
+    root: work,
+    publicDir: join(repo, 'public'),
+    logLevel: 'error',
+    resolve: { alias: { '@scene': join(repo, 'src', 'scene') } },
+    server: { host: '127.0.0.1', port: 0, fs: { allow: [work, repo] } },
+  });
+  /** @type {import('@playwright/test').Browser | undefined} */
+  let browser;
+  /** @type {Record<string, Record<string, string[]>>} */
+  const colours = {};
+  try {
+    await server.listen();
+    const address = server.httpServer?.address();
+    if (!address || typeof address === 'string') throw new Error('no address for the page server');
+    // The browser tests' flag: some Chrome versions refuse software WebGL without it (SPEC: "The 3D background").
+    browser = await chromium.launch({ executablePath, args: ['--enable-unsafe-swiftshader'] });
+    for (const theme of THEMES) {
+      colours[theme] = {};
+      for (const size of LIVE_SIZES) {
+        const found = new Set();
+        for (const look of LIVE_LOOKS) {
+          const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1 });
+          const page = await context.newPage();
+          const errors = /** @type {string[]} */ ([]);
+          page.on('pageerror', (error) => errors.push(error.message));
+          const query = new URLSearchParams({ detail: size.detail, light: theme === 'light' ? '1' : '0', date: look.date });
+          await page.goto(`http://127.0.0.1:${address.port}/?${query}`);
+          await page.waitForFunction(() => /** @type {any} */ (window).__scene.ready || /** @type {any} */ (window).__scene.error, null, { timeout: 300_000 });
+          const where = `${theme} ${look.name} ${size.width} px`;
+          const layer = await page.evaluate(() => getComputedStyle(/** @type {Element} */ (document.querySelector('#measure'))).backdropFilter);
+          if (layer !== glassBlurValue) throw new Error(`${where}: the blur layer isn't working (${layer})`);
+          let cells = 0;
+          for (let step = 0; step < SCROLL_POSITIONS; step++) {
+            const target = step / (SCROLL_POSITIONS - 1);
+            await page.evaluate((target) => window.scrollTo(0, target * (document.documentElement.scrollHeight - window.innerHeight)), target);
+            // Two frames drawn at the position: one to move the camera there, one more so the screenshot shows it.
+            const frames = await page.evaluate(() => /** @type {any} */ (window).__scene.frames);
+            await page.waitForFunction(
+              ({ target, frames }) => {
+                const state = /** @type {any} */ (window).__scene;
+                return state.error || (Math.abs(state.progress - target) < 1e-6 && state.frames >= frames + 2);
+              },
+              { target, frames },
+              { timeout: 120_000 },
+            );
+            const shot = await page.screenshot({ type: 'png' });
+            const list = await coloursIn(page, shot);
+            cells += list.length;
+            for (const colour of list) found.add(colour);
+          }
+          const state = await page.evaluate(() => /** @type {any} */ (window).__scene);
+          await context.close();
+          if (state.error || errors.length) throw new Error(`${where}: ${state.error ?? errors.join('; ')}`);
+          // A blank canvas would give one colour per frame; the scene gives hundreds.
+          if (cells < 20 * SCROLL_POSITIONS) throw new Error(`${where}: only ${cells} colours over ${SCROLL_POSITIONS} frames; did the scene draw?`);
+          console.log(`  ${where}: ${found.size} colours so far`);
+        }
+        colours[theme][String(size.width)] = [...found].sort();
+      }
+    }
+  } finally {
+    await browser?.close();
+    await server.close();
+    rmSync(work, { recursive: true, force: true });
   }
   return colours;
 }
@@ -141,11 +289,14 @@ function contentType(/** @type {string} */ file) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   console.log('Measuring the still image\'s colours from dist/ (run `npm run build` first)');
-  const colours = await measureStill(join(repo, 'dist'));
+  const still = await measureStill(join(repo, 'dist'));
+  console.log('Measuring the live scene\'s colours from src/scene/ (several minutes on the software renderer)');
+  const live = await measureLive();
   const fixture = {
     about:
-      'AC-38: every distinct colour of the still image, blurred like the glass, by theme and window size. Each is the darker corner of its cell, 8 levels wide per channel; the test takes the worse of both corners. Made by `npm run scene:colours`; the fingerprint names what the colours depend on.',
-    still: { fingerprint: stillFingerprint(), colours },
+      'AC-38: every distinct colour behind the glass, blurred like the glass, in each theme\'s mode: of the still image by window size, and of the live scene by window width (its four seasons and Christmas at 10 scroll positions). Each is the darker corner of its cell, 8 levels wide per channel; the test takes the worse of both corners. Made by `npm run scene:colours`; the fingerprints name what the colours depend on.',
+    still: { fingerprint: stillFingerprint(), colours: still },
+    live: { fingerprint: liveFingerprint(), colours: live },
   };
   // One line per list of colours, so a new measurement shows as a short diff.
   const text = JSON.stringify(fixture, (_key, value) => (Array.isArray(value) ? `@@${JSON.stringify(value)}` : value), 2).replace(/"@@(\[.*?\])"/g, (_, list) => list.replace(/\\"/g, '"'));
