@@ -97,10 +97,18 @@ test('setup never blocks the page for long', async ({ page }) => {
   const measured = tasks.map((task) => {
     const inside = waits.filter((w) => w.ts >= task.ts && w.ts + w.dur <= task.ts + task.dur);
     const waiting = outermost(inside).reduce((sum, w) => sum + w.dur, 0);
-    return { at: (task.ts - navigation) / 1000, total: task.dur / 1000, own: (task.dur - waiting) / 1000 };
+    return { task, at: (task.ts - navigation) / 1000, total: task.dur / 1000, own: (task.dur - waiting) / 1000 };
   });
   const long = measured.filter((task) => task.total > 50);
-  const worst = long.reduce((a, b) => (b.own > a.own ? b : a), { at: 0, total: 0, own: 0 });
+  const worst = long.reduce((a, b) => (b.own > a.own ? b : a), { task: undefined as Slice | undefined, at: 0, total: 0, own: 0 });
+  // For a failure: what the worst task's time went to, by the named steps directly inside it (for reading only).
+  const steps = new Map<string, number>();
+  const { task: worstTask } = worst;
+  if (worstTask) {
+    const inside = main.filter((s) => s !== worstTask && s.ts >= worstTask.ts && s.ts + s.dur <= worstTask.ts + worstTask.dur);
+    for (const s of outermost(inside)) steps.set(s.name, (steps.get(s.name) ?? 0) + s.dur / 1000);
+  }
+  const where = [...steps].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, ms]) => `${name} ${Math.round(ms)} ms`).join(', ');
   const longestTotal = Math.max(0, ...long.map((task) => task.total));
   const list = long.map((task) => `${Math.round(task.own)} ms own of ${Math.round(task.total)} ms at ${Math.round(task.at)} ms`).join(', ');
   test.info().annotations.push(
@@ -109,6 +117,7 @@ test('setup never blocks the page for long', async ({ page }) => {
   );
   expect(
     worst.own,
-    `longest own work ${Math.round(worst.own)} ms; first frame at ${Math.round(firstFrame)} ms; tasks over 50 ms: ${list || 'none'}`,
+    `longest own work ${Math.round(worst.own)} ms; first frame at ${Math.round(firstFrame)} ms; tasks over 50 ms: ${list || 'none'}; ` +
+      `inside the worst: ${where || 'no named steps'}`,
   ).toBeLessThanOrEqual(LIMIT_MS);
 });

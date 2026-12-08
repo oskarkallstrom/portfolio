@@ -6,11 +6,12 @@
 // The browser parts of these criteria come with the scene on About in PR 3d.
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { InstancedMesh, Mesh, PerspectiveCamera, PointLight, Scene, Texture, type BufferGeometry, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, InstancedMesh, Mesh, PerspectiveCamera, PointLight, Scene, Texture, type Object3D } from 'three';
 import { createArt, type Art, type ArtRenderer, type EnvironmentBaker, type Pointer } from '../src/scene/art';
 import { DETAIL, detailFor, pixelRatioFor, type Detail } from '../src/scene/detail';
 import { takeBatch, VERTICES_PER_FRAME, weight } from '../src/scene/engine';
 import { createFrameTimer, MIN_FRAME_MS } from '../src/scene/frame-timer';
+import { boundingSphereOf } from '../src/scene/geometry';
 import type { FromWorker, MapData } from '../src/scene/protocol';
 import { SEASONS, seasonFor, type Season } from '../src/scene/season';
 import { approvedText } from '../src/scene/text';
@@ -403,6 +404,23 @@ test.describe('scene smoke test', () => {
       expect(taken.length === parts.length && taken.every((part, i) => part === parts[i]), `${detail}: every piece once, in order`).toBe(true);
       expect(frames, detail).toBeGreaterThan(3);
     }
+  });
+
+  test('the background thread works out bounding spheres exactly as three.js does', () => {
+    // The page uses them to sort what it draws; the same numbers keep the same order, so the same image.
+    let compared = 0;
+    for (const detail of ['full', 'low'] as const) {
+      buildWorld(map(), { detail, seed: 1 }, (part) => {
+        if (part.type !== 'mesh') return;
+        const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(part.data.position, 3));
+        geometry.computeBoundingSphere();
+        const { center, radius } = geometry.boundingSphere!;
+        expect(boundingSphereOf(part.data.position), `${detail} ${part.kind}`).toEqual([center.x, center.y, center.z, radius]);
+        compared++;
+      });
+    }
+    expect(boundingSphereOf(new Float32Array(0)), 'no vertices').toEqual([0, 0, 0, 0]);
+    expect(compared, 'pieces compared').toBeGreaterThan(0);
   });
 
   test('frame timer caps at 30 at 60 and 120 Hz', () => {

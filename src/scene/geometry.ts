@@ -5,6 +5,27 @@ import { BufferAttribute, BufferGeometry, Color, Euler, Matrix4, Quaternion, Vec
 // The house on the made-up street is built in its own frame: the facade's left edge at HX0, the
 // street side towards +z, six storeys. The camera ends at the window in bay TB on floor TF (the
 // 4th storey), whose room floor is at FLOOR.
+/** The bounding sphere of these positions [x, y, z, radius], computed exactly as three.js's
+ *  `BufferGeometry.computeBoundingSphere()` does: the centre of the bounding box, then the largest distance from it.
+ *  Kept free of three.js so the background thread can run it. */
+export function boundingSphereOf(position: Float32Array): [number, number, number, number] {
+  let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (let i = 0; i < position.length; i += 3) {
+    const x = position[i]!, y = position[i + 1]!, z = position[i + 2]!;
+    minX = Math.min(minX, x); minY = Math.min(minY, y); minZ = Math.min(minZ, z);
+    maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); maxZ = Math.max(maxZ, z);
+  }
+  // An empty box has its centre at the origin, as in three.js.
+  const empty = maxX < minX || maxY < minY || maxZ < minZ;
+  const cx = empty ? 0 : (minX + maxX) * 0.5, cy = empty ? 0 : (minY + maxY) * 0.5, cz = empty ? 0 : (minZ + maxZ) * 0.5;
+  let maxRadiusSq = 0;
+  for (let i = 0; i < position.length; i += 3) {
+    const dx = cx - position[i]!, dy = cy - position[i + 1]!, dz = cz - position[i + 2]!;
+    maxRadiusSq = Math.max(maxRadiusSq, dx * dx + dy * dy + dz * dz);
+  }
+  return [cx, cy, cz, Math.sqrt(maxRadiusSq)];
+}
+
 export const HX0 = -12;
 export const HW = 24;
 export const HZ = 0;

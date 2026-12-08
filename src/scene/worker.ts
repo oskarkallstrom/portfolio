@@ -2,6 +2,7 @@
 // never freezes while that happens (SPEC: "Performance plan", step 1). The page sends `fetch` as
 // soon as the scene starts and `build` once it has drawn its own part; the city comes back piece
 // by piece (see protocol.ts).
+import { boundingSphereOf } from './geometry';
 import type { FromWorker, MapData, ToWorker } from './protocol';
 import { buildWorld } from './world';
 
@@ -30,7 +31,12 @@ scope.onmessage = (event) => {
     map.catch(() => {});
   } else if (message.type === 'build') {
     (map ?? Promise.reject(new Error('map file: not requested')))
-      .then((data) => buildWorld(data, { detail: message.detail, seed: message.seed }, (part, transfer) => scope.postMessage(part, transfer)))
+      .then((data) =>
+        buildWorld(data, { detail: message.detail, seed: message.seed }, (part, transfer) => {
+          if (part.type === 'mesh') part.data.sphere = boundingSphereOf(part.data.position);
+          scope.postMessage(part, transfer);
+        }),
+      )
       .catch((error: unknown) => scope.postMessage({ type: 'error', message: error instanceof Error ? error.message : String(error) }, []));
   }
 };

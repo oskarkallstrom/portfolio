@@ -7,7 +7,7 @@ import {
   CylinderGeometry, DirectionalLight, DoubleSide, Euler, ExtrudeGeometry, Float32BufferAttribute, FogExp2, Group, HemisphereLight,
   IcosahedronGeometry, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Path,
   PCFShadowMap, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Quaternion, Scene, ShaderMaterial, Shape,
-  ShapeGeometry, SphereGeometry, TorusGeometry, Vector3, type Material, type MeshStandardMaterialParameters, type Object3D, type Texture,
+  ShapeGeometry, Sphere, SphereGeometry, TorusGeometry, Vector3, type Material, type MeshStandardMaterialParameters, type Object3D, type Texture,
   type WebGLRenderer,
 } from 'three';
 import { buildingIndex, type BuildingIndex } from './buildings';
@@ -599,6 +599,7 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     g.setAttribute('normal', new BufferAttribute(d.normal, 3));
     if (d.uv) g.setAttribute('uv', new BufferAttribute(d.uv, 2));
     if (d.color) g.setAttribute('color', new BufferAttribute(d.color, 3));
+    if (d.sphere) g.boundingSphere = new Sphere(new Vector3(d.sphere[0], d.sphere[1], d.sphere[2]), d.sphere[3]);
     return g;
   };
   const lightsMat: Record<Lights, () => PointsMaterial> = {
