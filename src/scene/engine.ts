@@ -1,7 +1,7 @@
 // Runs the scene on a canvas: the renderer, the background thread that builds the city, the frame
 // cap, and the scroll, mouse and canvas size. Ported from the design's engine. About starts it from
 // main.ts once the inline loader has decided that the scene runs at all.
-import { PerspectiveCamera, PMREMGenerator, Scene, Texture, WebGLRenderer, type Material, type Object3D } from 'three';
+import { Group, PerspectiveCamera, PMREMGenerator, Scene, Texture, WebGLRenderer, type Material, type Object3D } from 'three';
 import { createArt, type Art, type Pointer } from './art';
 import { pixelRatioFor, type Detail } from './detail';
 import { createFrameTimer } from './frame-timer';
@@ -81,14 +81,16 @@ export function takeBatch(queue: FromWorker[]): FromWorker[] {
   return batch;
 }
 
-/** Every texture the scene's materials use, so they can be handed to the graphics card one per frame. */
-function texturesOf(scene: Scene): Texture[] {
+/** An object's materials, as a list (none for objects that draw nothing). */
+function materialsOf(ob: Object3D): Material[] {
+  const material = (ob as Object3D & { material?: Material | Material[] }).material;
+  return Array.isArray(material) ? material : material ? [material] : [];
+}
+
+/** Every texture these materials use, so they can be handed to the graphics card one per frame. */
+function texturesOf(materials: Iterable<Material>): Texture[] {
   const found = new Set<Texture>();
-  scene.traverse((ob: Object3D) => {
-    const material = (ob as Object3D & { material?: Material | Material[] }).material;
-    for (const m of Array.isArray(material) ? material : material ? [material] : [])
-      for (const value of Object.values(m)) if (value instanceof Texture) found.add(value);
-  });
+  for (const m of materials) for (const value of Object.values(m)) if (value instanceof Texture) found.add(value);
   return [...found];
 }
 
@@ -152,9 +154,37 @@ export function startScene(o: SceneOptions): SceneHandle {
     o.onError?.(error);
   };
 
-  // Before the page's own part of the scene is first drawn: its shaders go to the graphics card in one frame and its
-  // textures one per frame after it, so no single frame does all of that at once (AC-39).
-  let warm: (() => void)[] | null = null;
+  // Before anything new is first drawn, the page's own part of the scene and then each batch of the city's pieces that
+  // brings new materials: their shaders are compiled in a frame of their own and their textures go to the graphics card
+  // one per frame, so the frame that draws them doesn't do all of that at once (AC-39).
+  const warm: (() => void)[] = [];
+  const compiled = new WeakSet<Material>();
+  const uploaded = new WeakSet<Texture>();
+  /** Queues the steps for every object in the scene whose material hasn't been compiled yet. */
+  const prepare = () => {
+    const fresh: Object3D[] = [];
+    const materials = new Set<Material>();
+    scene.traverse((ob) => {
+      const own = materialsOf(ob).filter((m) => !compiled.has(m));
+      if (!own.length) return;
+      fresh.push(ob);
+      for (const m of own) {
+        compiled.add(m);
+        materials.add(m);
+      }
+    });
+    if (!fresh.length) return;
+    // compile() goes through the children of what it is given: a stand-in group lists the new objects without taking
+    // them out of the scene, and the scene still supplies the lights.
+    const group = new Group();
+    group.children = fresh;
+    warm.push(() => renderer.compile(group, camera, scene));
+    for (const texture of texturesOf(materials)) {
+      if (uploaded.has(texture)) continue;
+      uploaded.add(texture);
+      warm.push(() => renderer.initTexture(texture));
+    }
+  };
 
   /** One step of work per frame: first the page's own part of the scene, then the city's pieces. Returns the scene
    *  when the frame should be drawn. */
@@ -169,17 +199,22 @@ export function startScene(o: SceneOptions): SceneHandle {
       // The background thread draws the city's random numbers from where the page's part stopped,
       // so the city is the same as in the design.
       send({ type: 'build', detail: o.detail, seed: art.rng.state });
-      warm = [() => renderer.compile(scene, camera), ...texturesOf(scene).map((texture) => () => renderer.initTexture(texture))];
+      prepare();
       return null;
     }
-    if (warm) {
-      warm.shift()?.();
-      if (!warm.length) warm = null;
+    if (warm.length) {
+      warm.shift()!();
       return null;
     }
-    for (const part of takeBatch(queue)) {
+    const batch = takeBatch(queue);
+    for (const part of batch) {
       a.add(part);
       if (part.type === 'done') built = true;
+    }
+    if (batch.length) {
+      prepare();
+      // New materials: draw once their shaders and textures are on the graphics card.
+      if (warm.length) return null;
     }
     return a;
   };

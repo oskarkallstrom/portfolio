@@ -265,6 +265,8 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
   const plaster = std({ color: C('#D6AE76'), map: tx.stucco, roughness: 0.92 });
   const facade = mesh(new ExtrudeGeometry(shape, { depth: 0.6, bevelEnabled: false, curveSegments: 12 }), plaster, hero, 0, 0, -0.6);
   facade.castShadow = facade.receiveShadow = true;
+  // Cutting the 47 openings out of the facade is a long step of its own on a slow phone (AC-39).
+  yield;
   for (const ob of [mesh(box(0.6, HH, 13.4), plaster, hero, 0.3, HH / 2, -7.3), mesh(box(0.6, HH, 13.4), plaster, hero, HW - 0.3, HH / 2, -7.3), mesh(box(HW, HH, 0.6), plaster, hero, HW / 2, HH / 2, -13.7)])
     ob.castShadow = ob.receiveShadow = true;
   const trimL: MergeItem[] = [], joinL: MergeItem[] = [], darkL: MergeItem[] = [], stoneL: MergeItem[] = [], gDark: MergeItem[] = [], gLit: MergeItem[] = [], gShop: MergeItem[] = [];
@@ -305,6 +307,8 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     bx(darkL, 0.08, 2.7, 0.1, x - 1.1, 2.05, -0.18); bx(darkL, 0.08, 2.7, 0.1, x + 1.1, 2.05, -0.18); bx(darkL, 2.3, 0.08, 0.1, x, 3.36, -0.18); bx(darkL, 2.3, 0.1, 0.1, x, 0.74, -0.18); bx(darkL, 0.06, 2.7, 0.1, x, 2.05, -0.18);
     gShop.push([new PlaneGeometry(2.2, 2.6), tm(x, 2.05, -0.22)]);
   }
+  // Merging the trim, joinery and glass into one shape each gets a step of its own too.
+  yield;
   const glassDark = std({ color: C('#28323C'), roughness: 0.06, metalness: 0.1 });
   const glassLit = std({ color: C('#28323C'), roughness: 0.06, metalness: 0.1, emissive: C('#FFB869'), emissiveIntensity: 0 });
   const shopGlass = std({ color: C('#28323C'), roughness: 0.06, metalness: 0.1, emissive: C('#FFE2B8'), emissiveIntensity: 0 });
