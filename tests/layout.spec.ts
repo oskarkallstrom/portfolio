@@ -14,6 +14,12 @@ async function hasHorizontalScroll(page: Page) {
 
 /** The canvas fills the new window, and its drawing has been resized to the window's shape. */
 async function expectCanvasFits(page: Page, label: string) {
+  // The scene resizes its drawing on the window's resize event, which can come a moment after the new layout.
+  await expect
+    .poll(() => page.locator('canvas.scene-canvas').evaluate((canvas: HTMLCanvasElement) => Math.abs(canvas.width / canvas.height - canvas.clientWidth / canvas.clientHeight)), {
+      message: `the drawing has the canvas's shape: ${label}`,
+    })
+    .toBeLessThan(0.02);
   const fit = await page.locator('canvas.scene-canvas').evaluate((canvas: HTMLCanvasElement) => ({
     width: canvas.clientWidth,
     height: canvas.clientHeight,

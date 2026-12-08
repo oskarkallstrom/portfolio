@@ -104,7 +104,7 @@ Today's design (measured 2026-12-04 with three.js 0.158.0): about 325 KB compres
 5. The still image when WebGL fails, the browser drops it, or a file fails to download (AC-30).
 6. Lighthouse mobile at least 90 on every page with the scene in place, measured with `?scene=force` (for the live scene, on the owner's laptop with a graphics card), plus a check on the owner's own phone (AC-13, AC-44).
 
-If mobile can't reach 90, cut in this order, measuring after each step. Each cut is the owner's call in PR 3. Some cuts change what criteria can check. Cut 1 changes AC-26 and AC-38. Cuts 4 and 5 change AC-12 and AC-38 at phone size, AC-13, AC-39, AC-40 and AC-44. If the owner picks one of these cuts, the affected criteria are rewritten in the same pull request and logged. With cut 4 or 5, a desktop Lighthouse run with `?scene=force` still measures the scene for AC-13 and AC-39, and `?scene=force` doesn't override cut 5 on phones.
+If mobile can't reach 90, cut in this order, measuring after each step. Each cut is the owner's call in PR 3. Some cuts change what criteria can check. Cut 1 changes AC-26 and AC-38. Cuts 4 and 5 change AC-12 and AC-38 at phone size, AC-13, AC-39, AC-40 and AC-44. If the owner picks one of these cuts, the affected criteria are rewritten in the same pull request and logged. With cut 4 or 5, a desktop Lighthouse run with `?scene=force` on the owner's laptop still measures the scene for AC-13 and AC-39, and `?scene=force` doesn't override cut 5 on phones.
 1. No frosted-glass blur on phones (blurring a moving background on every frame is costly); keep the see-through tint.
 2. Fewer trees, vehicles and pedestrians in the low setting.
 3. Pixel ratio 1.0 on phones.
