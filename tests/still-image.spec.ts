@@ -1,6 +1,6 @@
 // AC-31: the scene's still image on every page (About shows it until the live scene comes in PR 3d): the day version
 // in the light theme and the night version in the dark theme, also without JavaScript; it changes with the theme
-// switch; and the browser downloads only the file on screen, in the shape that fits the window.
+// switch and follows a saved choice; and the browser downloads only the file on screen, in the shape that fits the window.
 import { expect, test, type Page } from '@playwright/test';
 import { PAGES } from './helpers';
 
@@ -75,5 +75,21 @@ test('still image follows the theme and downloads once', async ({ browser, baseU
         await context.close();
       }
     }
+  }
+
+  // A returning visitor whose saved choice differs from the device setting gets only the chosen version.
+  for (const [scheme, saved, mode] of [['light', 'dark', 'night'], ['dark', 'light', 'day']] as const) {
+    const context = await browser.newContext({ baseURL, colorScheme: scheme, viewport: { width: 1280, height: 800 } });
+    await context.addInitScript((theme) => window.localStorage.setItem('theme', theme), saved);
+    const page = await context.newPage();
+    const files = recordStills(page);
+    for (const { name, path } of PAGES) {
+      const where = `${name}, ${scheme} device, ${saved} theme saved`;
+      files.length = 0;
+      await page.goto(path, { waitUntil: 'networkidle' });
+      expect(files, `only the ${mode} version is downloaded on ${where}`).toEqual([`${mode}-wide.avif`]);
+      expect((await shown(page)).file, `${where} shows the ${mode} version`).toBe(`${mode}-wide`);
+    }
+    await context.close();
   }
 });

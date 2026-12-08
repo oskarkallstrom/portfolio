@@ -12,8 +12,8 @@
   --accent: #0a6e4c; /* Pine */
   --line: #c9d1ca; /* Line */
 
-  /* Frosted glass: a see-through panel colour with the background blurred behind it. As opaque as AC-38 needs: the
-     secondary text and the links reach 4.5:1 over every colour of the still image only at 93% (measured in PR 3c;
+  /* Frosted glass: a see-through panel colour with the background blurred behind it. At 95%, in both themes, every
+     text on it reaches 4.5:1 over any colour, even pure black or white, so no part of the scene can fail it (AC-38;
      tests/scene-contrast.spec.ts). */
   --glass-opacity: 95%;
   --glass: color-mix(in srgb, var(--panel) var(--glass-opacity), transparent);
@@ -40,8 +40,6 @@
     --muted: #7f8d9b; /* Slate */
     --accent: #5fe3b5; /* Phosphor */
     --line: #1e2833; /* Line */
-    /* The secondary text reaches 4.5:1 over every colour of the night image from 88% (AC-38). */
-    --glass-opacity: 90%;
   }
 }
 
@@ -56,7 +54,6 @@
     --muted: #7f8d9b;
     --accent: #5fe3b5;
     --line: #1e2833;
-    --glass-opacity: 90%;
   }
 }
 

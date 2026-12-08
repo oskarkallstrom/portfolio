@@ -39,7 +39,7 @@ export function glassBlur() {
 }
 
 /** What the still image's colours depend on: the source images, their settings and the code that shows them (which
- *  file, how it's cropped), and the glass blur. */
+ *  file, how it's cropped), the versions of Astro and sharp that encode the served files, and the glass blur. */
 export function stillFingerprint() {
   const css = readFileSync(join(repo, 'src/styles/global.css'), 'utf8');
   const rule = css.match(/\n\.scene-still \{[^}]*\}/)?.[0];
@@ -49,9 +49,11 @@ export function stillFingerprint() {
     'src/components/SceneStill.astro',
     ...readdirSync(join(repo, 'src/assets/scene')).sort().map((name) => `src/assets/scene/${name}`),
   ];
+  const version = (/** @type {string} */ name) => JSON.parse(readFileSync(join(repo, 'node_modules', name, 'package.json'), 'utf8')).version;
   return {
     files: Object.fromEntries(files.map((file) => [file, sha256(readFileSync(join(repo, file)))])),
     stillRule: sha256(rule),
+    encoder: { astro: version('astro'), sharp: version('sharp') },
     blur: glassBlur(),
   };
 }

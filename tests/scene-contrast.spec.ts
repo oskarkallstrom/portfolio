@@ -1,6 +1,7 @@
-// AC-38, over the still image: every text sits on glass or a solid surface and reaches 4.5:1 (3:1 for large text)
+// AC-38, over the still image: every text sits within glass or a solid surface and reaches 4.5:1 (3:1 for large text)
 // against its glass over every colour the still image has there (measured by `npm run scene:colours`), and the
-// focus rings and the theme switch's knob reach 3:1 (WCAG 1.4.11). On every page: About shows the still image until
+// focus rings and the theme switch's knob reach 3:1 (WCAG 1.4.11). The glass must also pass over pure black and pure
+// white, so window sizes, crops and blur amounts that weren't measured can't fail either. On every page: About shows the still image until
 // the live scene comes in PR 3d, and afterwards whenever the live scene doesn't run. axe can't judge text over an
 // image, which is why this test exists (AC-10).
 import { readFileSync } from 'node:fs';
@@ -24,9 +25,12 @@ interface Item {
   colour: Rgba;
   layers: Rgba[];
   surface: 'glass' | 'solid' | 'none';
-  /** For a focus ring: whether the ring lies within the surface behind it. */
-  ringOnSurface?: boolean;
+  /** Whether the text, or the focus ring, lies within that surface. */
+  onSurface: boolean;
 }
+
+/** Pure black and pure white, as cells: what any scene could put behind the glass at the extremes. */
+const ANY_COLOUR = ['#000000', '#f8f8f8'];
 
 const channel = (value: number) => {
   const c = value / 255;
@@ -67,33 +71,41 @@ async function collect(page: Page): Promise<Item[]> {
       if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), rgb[4] === undefined ? 1 : Number(rgb[4])];
       throw new Error(`can't read the colour ${css}`);
     };
-    /** The backgrounds behind an element, from the outermost in, up to the first solid one. The page's own background
-     *  is under the still image, so the walk stops at <body>. */
-    const behind = (start: Element | null) => {
+    /** The backgrounds behind an element, from the outermost in, up to the first solid one, and whether `box` lies
+     *  within the innermost glass or the solid surface. The page's own background is under the still image, so the
+     *  walk stops at <body>. */
+    const behind = (start: Element | null, box: DOMRect) => {
       const layers: [number, number, number, number][] = [];
       let surface: 'glass' | 'solid' | 'none' = 'none';
+      let surfaceElement: Element | null = null;
       for (let element = start; element && element !== document.body; element = element.parentElement) {
         const style = getComputedStyle(element);
         const background = parse(style.backgroundColor);
         if (background[3] > 0) layers.unshift(background);
         if (background[3] >= 1) {
           surface = 'solid';
+          surfaceElement ??= element;
           break;
         }
         const filter = style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter');
-        if (filter && filter !== 'none') surface = 'glass';
+        if (!surfaceElement && filter && filter !== 'none') {
+          surface = 'glass';
+          surfaceElement = element;
+        }
       }
-      return { layers, surface };
+      const on = surfaceElement?.getBoundingClientRect();
+      const onSurface = !!on && box.left >= on.left - 0.5 && box.top >= on.top - 0.5 && box.right <= on.right + 0.5 && box.bottom <= on.bottom + 0.5;
+      return { layers, surface, onSurface };
     };
     const shown = (element: Element) => {
       const rect = element.getBoundingClientRect();
       return element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && rect.width > 1 && rect.height > 1;
     };
-    const describe = (element: Element, what: string, style: CSSStyleDeclaration) => {
+    const describe = (element: Element, what: string, style: CSSStyleDeclaration, box: DOMRect) => {
       const size = parseFloat(style.fontSize);
       const large = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700);
-      const { layers, surface } = behind(element);
-      return { what, kind: large ? 'large text' : 'text', colour: parse(style.color), layers, surface };
+      const { layers, surface, onSurface } = behind(element, box);
+      return { what, kind: large ? 'large text' : 'text', colour: parse(style.color), layers, surface, onSurface };
     };
 
     const items = [];
@@ -104,21 +116,23 @@ async function collect(page: Page): Promise<Item[]> {
       const text = node.textContent?.trim();
       if (!element || !text || done.has(element) || !shown(element)) continue;
       done.add(element);
-      items.push(describe(element, `"${text.slice(0, 40)}"`, getComputedStyle(element)));
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      items.push(describe(element, `"${text.slice(0, 40)}"`, getComputedStyle(element), range.getBoundingClientRect()));
     }
     // Text drawn by CSS, such as the principles' numbers.
     for (const element of document.body.querySelectorAll('*')) {
       for (const pseudo of ['::before', '::after']) {
         const style = getComputedStyle(element, pseudo);
         if (!/^(counter|"[^"]*\S)/.test(style.content) || style.display === 'none' || !shown(element)) continue;
-        items.push(describe(element, `${pseudo} ${style.content} of "${element.textContent?.trim().slice(0, 30)}"`, style));
+        items.push(describe(element, `${pseudo} ${style.content} of "${element.textContent?.trim().slice(0, 30)}"`, style, element.getBoundingClientRect()));
       }
     }
     // The theme switch's knob: the part that shows the control and its state.
     for (const knob of document.querySelectorAll('.theme-toggle__knob')) {
       if (!shown(knob)) continue;
-      const { layers, surface } = behind(knob.parentElement);
-      items.push({ what: 'the theme switch knob', kind: 'non-text', colour: parse(getComputedStyle(knob).backgroundColor), layers, surface });
+      const { layers, surface, onSurface } = behind(knob.parentElement, knob.getBoundingClientRect());
+      items.push({ what: 'the theme switch knob', kind: 'non-text', colour: parse(getComputedStyle(knob).backgroundColor), layers, surface, onSurface });
     }
     return items;
   });
@@ -173,7 +187,7 @@ async function collect(page: Page): Promise<Item[]> {
         colour: parse(style.outlineColor),
         layers,
         surface,
-        ringOnSurface: inside,
+        onSurface: inside,
         key: element.outerHTML.slice(0, 120),
       };
     });
@@ -208,9 +222,9 @@ for (const theme of THEMES) {
             failures.push(`${name}: ${item.what} sits straight on the scene, not on glass or a solid surface`);
             continue;
           }
-          if (item.ringOnSurface === false) failures.push(`${name}: ${item.what} reaches past its ${item.surface} surface`);
+          if (!item.onSurface) failures.push(`${name}: ${item.what} reaches past its ${item.surface} surface`);
           const needed = item.kind === 'text' ? 4.5 : 3;
-          const worst = worstContrast(item, item.surface === 'solid' ? ['#000000'] : colours!);
+          const worst = worstContrast(item, item.surface === 'solid' ? ['#000000'] : [...colours!, ...ANY_COLOUR]);
           if (worst.ratio < needed) failures.push(`${name}: ${item.what} (${item.kind}) ${worst.ratio.toFixed(2)}:1 over ${worst.colour}, needs ${needed}:1`);
         }
       }

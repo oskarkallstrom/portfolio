@@ -4,7 +4,7 @@
     "fingerprint": {
       "files": {
         "src/lib/scene-still.ts": "544c307cbcd2425ff292477cd73135e0ae250174223908a1f33967d9dd3b0f7b",
-        "src/components/SceneStill.astro": "8f3c7661549d896c4131a6a5faa7262575d277bd94d5dc1b889e2dcb62becfda",
+        "src/components/SceneStill.astro": "d3d6a537e27f14410342e3467b5046448916b5b4100bbd881853b7f0e3013f56",
         "src/assets/scene/day-mid.webp": "c982272342cfce5044650f4d8cdf745acd1adbeac63ba8436faa395c7884acfb",
         "src/assets/scene/day-tall.webp": "f8fc9aff5e2d27197de3e30f0a28a22d43a487608532131999d56f34d2c6c96e",
         "src/assets/scene/day-wide.webp": "ad46097edd8cc118951d3fdb7e71d034920b75e56a4a6561e4810bf7aa8d342b",
@@ -13,6 +13,10 @@
         "src/assets/scene/night-wide.webp": "736615d6010aa5f397d65f3bc6df048910e12b51ec4848fe301ba2e7edfa0abe"
       },
       "stillRule": "e4edc7f266d634e4eb83821152c482abf527d53eb82fa1b574b8e9259f239fa4",
+      "encoder": {
+        "astro": "7.4.13",
+        "sharp": "0.35.6"
+      },
       "blur": "blur(10px)"
     },
     "colours": {

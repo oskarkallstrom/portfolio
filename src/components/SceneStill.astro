@@ -21,9 +21,9 @@ async function background(mode: StillMode, framing: StillFraming): Promise<strin
 }
 
 // Day applies unless the theme is dark, as in global.css: dark from the device setting (when the visitor hasn't chosen
-// light) or chosen with the switch.
+// light) or chosen with the switch. Screen only, so print and the CV PDF never fetch an image.
 const themes: Record<StillMode, { media: string[]; selector: string }[]> = {
-  day: [{ media: [], selector: '' }],
+  day: [{ media: ['screen'], selector: '' }],
   night: [
     { media: ['screen', '(prefers-color-scheme: dark)'], selector: ":root:not([data-theme='light']) " },
     { media: ['screen'], selector: ":root[data-theme='dark'] " },
