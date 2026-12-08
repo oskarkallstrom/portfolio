@@ -1,0 +1,24 @@
+// Cloudflare Workers settings for the site. The Worker serves only the built files in dist/; it has no code of its own.
+// GitHub Actions deploys it (.github/workflows/deploy.yml) with the wrangler in tools/deploy/.
+// The account ID is not kept here: the workflow reads it from the CLOUDFLARE_ACCOUNT_ID repository variable.
+{
+  "$schema": "./tools/deploy/node_modules/wrangler/config-schema.json",
+  // The real site is https://portfolio.oskarkallstrom.workers.dev; a pull request's preview is
+  // https://pr-<number>-portfolio.oskarkallstrom.workers.dev. Renaming the Worker changes both addresses.
+  "name": "portfolio",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // /cv answers with a redirect to /cv/, the address the canonical links use.
+    "html_handling": "auto-trailing-slash",
+    // An unknown address gets dist/404.html with status 404.
+    "not_found_handling": "404-page"
+  },
+  // Serve the real site on workers.dev, and give previews workers.dev addresses too.
+  "workers_dev": true,
+  "preview_urls": true,
+  // Previews use the same settings as the real site; there is nothing to change for them.
+  "previews": {},
+  // Workers Logs stay off: the site keeps no request logs of its own.
+  "observability": { "enabled": false }
+}

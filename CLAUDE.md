@@ -1,6 +1,6 @@
 # Project
 - What this is: A personal portfolio website. Version 1 is an About page and a CV page (with a PDF generated from the CV page); hobby projects come in a later version. See SPEC.md.
-- Stack: Astro (static output) with TypeScript, npm, Node 22 LTS. Hosting not decided yet (the build output is static files in dist/). No database, no server functions, no secrets. Optional cookie-free visitor stats via Cloudflare Web Analytics.
+- Stack: Astro (static output) with TypeScript, npm, Node 22 LTS. Hosted on Cloudflare Workers as static files (the build output in dist/), deployed by GitHub Actions (.github/workflows/deploy.yml, settings in wrangler.jsonc). No database, no server functions, no secrets in the site; the one secret is the deploy workflow's Cloudflare API token, in GitHub's secret store. Optional cookie-free visitor stats via Cloudflare Web Analytics.
 - Commands: build `npm run build`, test `npm test`, lint none yet (no linter chosen; `npm run check` covers type errors).
 - Status: the commands above exist since the scaffold pull request. Update this file if their names change.
 

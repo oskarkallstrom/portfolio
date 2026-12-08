@@ -35,5 +35,8 @@ test('privacy note is linked and complete', async ({ page }) => {
   expect(text, 'says no cookies are used').toMatch(/uses no cookies/);
   expect(text, 'says how long Cloudflare keeps the records').toMatch(/7 days/);
   await expect(page.locator('main a[href="https://www.cloudflare.com/privacypolicy/"]'), 'links to Cloudflare privacy policy').toBeVisible();
+  expect(text, 'says who hosts the site').toMatch(/Cloudflare also hosts this site/);
+  expect(text, 'says the host sees the IP address').toMatch(/request shows them your IP address/);
+  expect(text, 'says the site keeps no request logs').toMatch(/keeps no logs of\s+the requests/);
   expect(text, 'explains the theme entry').toMatch(/"theme"/);
 });
