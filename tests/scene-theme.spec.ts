@@ -1,8 +1,13 @@
 // AC-33: the live scene starts in day for the light theme and night for the dark theme (also with a saved choice, and
 // when the switch is used before the first frame), and reaches the other mode within 2 seconds when the theme switch
 // flips the theme or the device setting changes with no saved choice. Plus the edge case "the browser blocks storage".
+//
+// The 2-second timings run at a normal frame rate: the scene's WebGL draw calls are counted but not carried out. The
+// mode only changes on a drawn frame, and the test browser's software renderer can take over a second a frame (in CI),
+// which would time the renderer rather than the scene. That night frames are darker than day frames is checked with
+// real drawing.
 import { expect, test, type Page } from '@playwright/test';
-import { SCENE_PAGE, SMALL, recordPageErrors, sceneCanvas, waitForFirstFrame } from './scene-helpers';
+import { SCENE_PAGE, SMALL, logFrames, recordPageErrors, sceneCanvas, waitForFirstFrame } from './scene-helpers';
 
 test.use({ viewport: SMALL });
 test.describe.configure({ timeout: 180_000 });
@@ -106,7 +111,7 @@ test('scene follows the theme switch', async ({ browser, baseURL }) => {
     await context.close();
   }
 
-  // The switch flips the theme while the scene runs: the other mode within 2 seconds, fading through in-between frames.
+  // Night frames are darker than day frames, with real drawing.
   {
     const context = await browser.newContext({ baseURL, viewport: SMALL, colorScheme: 'light' });
     const page = await context.newPage();
@@ -116,6 +121,23 @@ test('scene follows the theme switch', async ({ browser, baseURL }) => {
     expect(await firstMode(page)).toBe('day');
     await expect(sceneCanvas(page)).toHaveAttribute('data-mode', 'day');
     const day = await sceneBrightness(page);
+    await toggle(page).click();
+    await expect(sceneCanvas(page), 'the scene reaches night').toHaveAttribute('data-mode', 'night', { timeout: 30_000 });
+    await page.waitForTimeout(500);
+    const dark = await sceneBrightness(page);
+    test.info().annotations.push({ type: 'brightness', description: `day ${day.toFixed(3)}, night ${dark.toFixed(3)}` });
+    expect(dark, `night frames (${dark.toFixed(3)}) are darker than day frames (${day.toFixed(3)})`).toBeLessThan(day * 0.8);
+    await context.close();
+  }
+
+  // The switch flips the theme while the scene runs: the other mode within 2 seconds, fading through in-between frames.
+  {
+    const context = await browser.newContext({ baseURL, viewport: SMALL, colorScheme: 'light' });
+    const page = await context.newPage();
+    await logFrames(page, { draw: false });
+    await page.goto(SCENE_PAGE);
+    await waitForFirstFrame(page);
+    await expect(sceneCanvas(page)).toHaveAttribute('data-mode', 'day');
     await watchMode(page);
 
     const toNight = await page.evaluate(() => {
@@ -126,10 +148,6 @@ test('scene follows the theme switch', async ({ browser, baseURL }) => {
     test.info().annotations.push({ type: 'day to night', description: `${Math.round(night.ms)} ms` });
     expect(night.ms, `day to night took ${Math.round(night.ms)} ms`).toBeLessThanOrEqual(LIMIT_MS);
     expect(night.modes, 'it fades through in-between frames').toContain('changing');
-    await page.waitForTimeout(500);
-    const dark = await sceneBrightness(page);
-    test.info().annotations.push({ type: 'brightness', description: `day ${day.toFixed(3)}, night ${dark.toFixed(3)}` });
-    expect(dark, `night frames (${dark.toFixed(3)}) are darker than day frames (${day.toFixed(3)})`).toBeLessThan(day * 0.8);
 
     const toDay = await page.evaluate(() => {
       document.querySelector<HTMLButtonElement>('[data-theme-toggle]')!.click();
@@ -144,6 +162,7 @@ test('scene follows the theme switch', async ({ browser, baseURL }) => {
   {
     const context = await browser.newContext({ baseURL, viewport: SMALL, colorScheme: 'light' });
     const page = await context.newPage();
+    await logFrames(page, { draw: false });
     await page.goto(SCENE_PAGE);
     await waitForFirstFrame(page);
     await watchMode(page);
