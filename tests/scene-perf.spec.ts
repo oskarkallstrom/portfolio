@@ -6,8 +6,8 @@
 // commands (Chrome's `ImplementationBase::WaitForCmd`). The test browser has no graphics card, so that process draws on
 // the processor (SwiftShader), and each frame then makes the page wait while it finishes the image: measured on
 // 2026-12-08, 2.2 s of the 2.3 s first frame was that wait. That wait also holds shader compiles, which a phone's
-// graphics driver does too; it is judged on a real device (AC-44, and the measurement on a computer with a graphics
-// card the owner chose: SPEC.md, "Open questions"). What is counted: the scene's JavaScript, three.js copying buffers
+// graphics driver does too; it is judged on real devices (AC-44 on the owner's phone, and AC-13's Lighthouse run on the
+// owner's laptop, which has a graphics card). What is counted: the scene's JavaScript, three.js copying buffers
 // and textures for the graphics process (including any stall while the copy waits for room), style, layout and garbage
 // collection. Read from a Chrome trace of the page; the trace itself slows the page a little, which only makes the
 // check stricter.

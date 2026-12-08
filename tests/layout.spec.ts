@@ -1,8 +1,12 @@
 // AC-12, plus the edge cases "a very long name, job title or company name" and "the visitor resizes the window or
 // turns the phone" (the canvas follows).
+//
+// The scene's WebGL draw calls are counted but not carried out here: what is checked is the page's layout and the
+// canvas's size, not what is drawn. The test browser's software renderer can take several seconds a frame (in CI), and
+// the page can't respond to a resize until the frame is done.
 import { expect, test, type Page } from '@playwright/test';
 import { PAGES } from './helpers';
-import { SCENE_PAGE, waitForFirstFrame } from './scene-helpers';
+import { SCENE_PAGE, logFrames, waitForFirstFrame } from './scene-helpers';
 
 async function hasHorizontalScroll(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
@@ -24,6 +28,7 @@ async function expectCanvasFits(page: Page, label: string) {
 
 test('no horizontal scroll at 360 and 1280 px, also after resizing with the scene running', async ({ page }) => {
   test.setTimeout(240_000);
+  await logFrames(page, { draw: false });
   for (const width of [360, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     for (const { name, path } of PAGES) {

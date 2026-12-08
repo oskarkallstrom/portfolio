@@ -42,6 +42,7 @@ The About page draws a live 3D scene of Vasastan behind the content; every other
 - `?scene=force`: add it to About's address (`/?scene=force`) to skip the graphics-card check, for example in a browser without one. It never overrides reduced motion, Save-Data or missing WebGL 2. The browser tests and Lighthouse use it, because their browser draws on the processor.
 - Detail: phones and small or low-memory devices get the low setting (fewer trees and people, no shadows, a lower pixel ratio); see "Detail settings" in SPEC.md.
 - Pause: the round button next to the theme switch stops and restarts the drawing. It shows only while the live scene runs.
+- Performance with a graphics card (AC-13, AC-39, by hand): open the preview address with `/?scene=force` in a Chrome incognito window on a computer with a graphics card, open the developer tools, choose Lighthouse, Mobile, Performance, and analyze the page load. Performance must be at least 90 and Total Blocking Time at most 200 ms, and "User Timing marks and measures" under Diagnostics must list `scene-first-frame` (proof the scene drew). Report the numbers in the pull request.
 - Budget: the scene's files (three.js with the scene code, the background thread and the map file) may add up to 350 KB compressed; `npm test` checks it ("scene stays within its size budget").
 - After a change to the scene: run `npm run scene:still` for new still images, then `npm run build` and `npm run scene:colours` to measure the colours again, and commit the results. `npm test` fails ("scene colours are up to date") until the colours match the scene.
 
@@ -54,7 +55,7 @@ The About page draws a live 3D scene of Vasastan behind the content; every other
 | `npm run check` | Type check |
 | `npm test` | Builds, then runs the browser tests (pages, links, accessibility, layout, themes, privacy, PDF, the still image, the map credit, the live scene and contrast over both) |
 | `npm run test:analytics` | Builds with a test analytics token into `build/analytics/` and checks the beacon |
-| `npm run test:perf` | Builds, then runs Lighthouse on every page and on About with the scene forced on (each score must be at least 90, and the forced runs at most 200 ms Total Blocking Time), then checks that each forced run really drew the scene (`scripts/lighthouse-scene-ran.mjs`) |
+| `npm run test:perf` | Builds, then runs Lighthouse on every page and on About with the scene forced on (each score must be at least 90; the forced runs' performance score and Total Blocking Time are only warnings, because this browser has no graphics card), then checks that each forced run really drew the scene (`scripts/lighthouse-scene-ran.mjs`) |
 | `npm run check:content` | Release check: fails while any `[PLACEHOLDER]` text is left |
 | `npm run scene:still` | Renders the scene's still images (day and night, three shapes) into `src/assets/scene/` from the engine's first full frame. Run by hand after a change to the scene, then the next command |
 | `npm run scene:colours` | After `npm run build`: measures the colours behind the glass, of the still image and of the live scene (four seasons and Christmas, 10 scroll positions, 360 and 1280 px), and writes `tests/fixtures/scene-colours.json` for the contrast test. Takes several minutes. Run it when the test "scene colours are up to date" fails |

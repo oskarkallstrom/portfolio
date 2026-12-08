@@ -64,7 +64,9 @@ test('pause button stops and restarts drawing', async ({ page }) => {
 });
 
 test('no drawing while hidden or off screen', async ({ page }) => {
-  await logFrames(page);
+  // Draws are counted but not carried out: a frame the software renderer is still drawing (several seconds in CI) would
+  // hold up the page's notice that the tab is hidden or the canvas moved, and the count would time the renderer.
+  await logFrames(page, { draw: false });
   await page.goto(SCENE_PAGE);
   await waitForFirstFrame(page);
   expect(await framesDuring(page, WATCH_MS), 'drawing at first').toBeGreaterThan(0);

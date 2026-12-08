@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { FIXTURE, LIVE_SIZES, STILL_SIZES, THEMES, liveFingerprint, sizeKey, stillFingerprint } from '../scripts/scene-colours.mjs';
 import { PAGES } from './helpers';
-import { SCENE_PAGE, waitForFirstFrame } from './scene-helpers';
+import { SCENE_PAGE, logFrames, waitForFirstFrame } from './scene-helpers';
 
 type Rgb = [number, number, number];
 type Rgba = [number, number, number, number];
@@ -278,6 +278,10 @@ for (const theme of THEMES) {
           Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => 8 });
           Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { configurable: true, get: () => 8 });
         });
+        // The colours come from the fixture, not from the canvas, so the scene's WebGL draw calls are counted but not
+        // carried out: the software renderer can take several seconds a frame at 1280 px (in CI), and the page can't
+        // respond to the checks until the frame is done.
+        await logFrames(page, { draw: false });
         await page.goto(SCENE_PAGE);
         await waitForFirstFrame(page);
         await expect(page.locator('canvas.scene-canvas'), `the ${live.detail} setting`).toHaveAttribute('data-detail', live.detail);
