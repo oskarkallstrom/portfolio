@@ -12,8 +12,10 @@
   --accent: #0a6e4c; /* Pine */
   --line: #c9d1ca; /* Line */
 
-  /* Frosted glass: a see-through panel colour with the background blurred behind it. */
-  --glass-opacity: 60%;
+  /* Frosted glass: a see-through panel colour with the background blurred behind it. At 95%, in both themes, every
+     text on it reaches 4.5:1 over any colour, even pure black or white, so no part of the scene can fail it (AC-38;
+     tests/scene-contrast.spec.ts). */
+  --glass-opacity: 95%;
   --glass: color-mix(in srgb, var(--panel) var(--glass-opacity), transparent);
   --glass-raised: color-mix(in srgb, var(--raised) var(--glass-opacity), transparent);
   --blur: blur(10px);
@@ -184,6 +186,17 @@ main:focus,
   border: 0;
 }
 
+/* The scene's still image, fixed behind the page and cropped to the window around its centre. SceneStill.astro sets
+   the file for each theme and window shape. Until it arrives, and if it can't load, the page background shows. */
+.scene-still {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
 /* Frosted-glass surfaces */
 .glass {
   background: var(--glass);
@@ -219,6 +232,11 @@ main:focus,
 
 .skip-link:focus {
   transform: none;
+}
+
+/* Its focus ring sits inside its own solid box, not on the scene around it (AC-38). */
+.skip-link:focus-visible {
+  outline-offset: -5px;
 }
 
 /* Header: a glass bar with the name, the navigation and the theme switch. */
@@ -738,7 +756,8 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: 0 1.5rem;
-  padding: 0.25rem 1.5rem;
+  /* Room for the focus ring (3px wide, 3px out) of the 2.75rem links, so it stays on the glass. */
+  padding: 0.375rem 1.5rem;
   border-radius: 1.75rem;
 }
 
@@ -760,6 +779,18 @@ main {
   min-height: 2.75rem;
 }
 
+/* The map credit: its own line at the bottom of the footer. */
+.site-footer .map-credit {
+  flex-basis: 100%;
+  font-size: 0.8125rem;
+}
+
+/* Inline links in a line of text, at least 24px tall (WCAG 2.5.8). */
+.site-footer .map-credit a {
+  display: inline-flex;
+  min-height: 1.5rem;
+}
+
 /* Print and PDF: the CV content only, light, compact, with no glass, cards or chips. */
 @page {
   size: A4;
@@ -767,6 +798,7 @@ main {
 }
 
 @media print {
+  .scene-still,
   .skip-link,
   .site-header,
   .site-footer,
