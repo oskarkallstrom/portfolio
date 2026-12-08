@@ -11,7 +11,8 @@
     "directory": "./dist",
     // /cv answers with a redirect to /cv/, the address the canonical links use.
     "html_handling": "auto-trailing-slash",
-    // An unknown address gets dist/404.html with status 404.
+    // Opening an unknown address gets dist/404.html with status 404. On the real site every unknown address does; on a
+    // preview, other requests that match no file get the plain "Not found" of wrangler's placeholder script.
     "not_found_handling": "404-page"
   },
   // Serve the real site on workers.dev, and give previews workers.dev addresses too.

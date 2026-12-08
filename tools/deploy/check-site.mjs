@@ -135,9 +135,10 @@ async function runChecks() {
   const bare = await get('/cv', { page: true });
   const location = bare.headers.get('location') ?? '';
   check(
-    [301, 307, 308].includes(bare.status) && new URL(location, origin).pathname === '/cv/',
+    [301, 307, 308].includes(bare.status) && new URL(location, origin).href === `${origin}/cv/`,
     `/cv redirects to /cv/ (got ${bare.status} ${location})`,
   );
+  checkRobots('/cv', bare.headers);
 
   // 4. Opening an unknown address gets this upload's 404 page with status 404.
   const missing = await get('/no-such-page/', { page: true });
@@ -145,6 +146,16 @@ async function runChecks() {
   const isOwn404 = missing.body.equals(await local('404.html'));
   check(isOwn404, `/no-such-page/ shows the site’s 404 page (matches dist/404.html${isOwn404 ? '' : `; got "${snippet(missing)}"`})`);
   checkRobots('/no-such-page/', missing.headers);
+
+  // 5. A missing file that isn't a page (a missing image, say) also answers 404. The real site shows its 404 page
+  // here too; a preview answers with wrangler's placeholder script instead (see the top of this file).
+  const missingFile = await get('/no-such-file.png');
+  check(missingFile.status === 404, `/no-such-file.png answers 404 (got ${missingFile.status})`);
+  if (!isPreview) {
+    const isOwn = missingFile.body.equals(await local('404.html'));
+    check(isOwn, `/no-such-file.png shows the site’s 404 page (matches dist/404.html${isOwn ? '' : `; got "${snippet(missingFile)}"`})`);
+  }
+  checkRobots('/no-such-file.png', missingFile.headers);
 
   return results;
 }
