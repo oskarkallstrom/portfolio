@@ -111,6 +111,8 @@ test('setup never blocks the page for long', async ({ page }) => {
   const where = [...steps].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, ms]) => `${name} ${Math.round(ms)} ms`).join(', ');
   const longestTotal = Math.max(0, ...long.map((task) => task.total));
   const list = long.map((task) => `${Math.round(task.own)} ms own of ${Math.round(task.total)} ms at ${Math.round(task.at)} ms`).join(', ');
+  // Printed as well, so a passing run in CI shows how much room is left.
+  console.log(`AC-39: longest own work ${Math.round(worst.own)} ms (task at ${Math.round(worst.at)} ms); first frame at ${Math.round(firstFrame)} ms`);
   test.info().annotations.push(
     { type: 'longest own work', description: `${Math.round(worst.own)} ms (task at ${Math.round(worst.at)} ms)` },
     { type: 'longest task with the wait for the software renderer', description: `${Math.round(longestTotal)} ms` },
