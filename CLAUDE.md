@@ -36,6 +36,9 @@
 
 # Git workflow
 - Never commit to main and never force-push. Work on a branch named claude/<short-topic> and open a pull request.
+- For a step in SPEC.md's delivery plan, use the branch name the plan lists. For any other work, propose a claude/<short-topic> name and ask me before creating it. Use that name even if the session suggests another branch; this is my standing permission to push to it.
+- When you continue work from another chat, keep its branch.
+- When a pull request is merged, or I say it's done, suggest that we continue in a new chat, and give me a ready-to-paste opening message that names the next step, its branch and anything left open.
 - One topic per pull request. Say what changed, why, and how you tested it.
 - Watch every pull request you open (subscribe to its activity) without asking, so comments and check results reach you. Stop watching once it is merged or closed.
 - Ask before you edit .github/workflows/, .claude/settings.json, .gitignore or .env.
