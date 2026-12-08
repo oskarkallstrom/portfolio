@@ -53,6 +53,23 @@ async function sceneBrightness(page: Page): Promise<number> {
 
 const toggle = (page: Page) => page.locator('[data-theme-toggle]');
 
+/** Records the mode the first frame showed: the scene marks the canvas `data-shown` and sets its mode in the same
+ *  task, so an observer sees both together, before any later frame could fade to another mode. */
+async function recordFirstMode(page: Page) {
+  await page.addInitScript(() => {
+    new MutationObserver((records, observer) => {
+      for (const record of records) {
+        const canvas = record.target as HTMLElement;
+        if (canvas.matches('canvas.scene-canvas') && canvas.hasAttribute('data-shown')) {
+          (window as unknown as { __firstMode: string }).__firstMode = canvas.dataset.mode ?? '';
+          observer.disconnect();
+        }
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-shown'] });
+  });
+}
+const firstMode = (page: Page) => page.evaluate(() => (window as unknown as { __firstMode?: string }).__firstMode);
+
 test('scene follows the theme switch', async ({ browser, baseURL }) => {
   // Starts in the theme's mode: from the device setting, or from a saved choice.
   for (const start of [
@@ -64,9 +81,10 @@ test('scene follows the theme switch', async ({ browser, baseURL }) => {
     const context = await browser.newContext({ baseURL, viewport: SMALL, colorScheme: start.scheme });
     const page = await context.newPage();
     if (start.saved) await page.addInitScript((value) => localStorage.setItem('theme', value), start.saved);
+    await recordFirstMode(page);
     await page.goto(SCENE_PAGE);
     await waitForFirstFrame(page);
-    await expect(sceneCanvas(page), `${start.scheme} device, saved ${start.saved ?? 'nothing'}`).toHaveAttribute('data-mode', start.mode);
+    expect(await firstMode(page), `first frame: ${start.scheme} device, saved ${start.saved ?? 'nothing'}`).toBe(start.mode);
     await context.close();
   }
 
@@ -74,12 +92,17 @@ test('scene follows the theme switch', async ({ browser, baseURL }) => {
   {
     const context = await browser.newContext({ baseURL, viewport: SMALL, colorScheme: 'light' });
     const page = await context.newPage();
+    await recordFirstMode(page);
     await page.goto(SCENE_PAGE);
     await expect(sceneCanvas(page)).toHaveCount(1, { timeout: 30_000 });
-    expect(await sceneCanvas(page).getAttribute('data-shown'), 'the switch is used before the first frame').toBeNull();
-    await toggle(page).click();
+    const clickedAt = await page.evaluate(() => {
+      document.querySelector<HTMLButtonElement>('[data-theme-toggle]')!.click();
+      return performance.now();
+    });
     await waitForFirstFrame(page);
-    await expect(sceneCanvas(page), 'switched to dark before the first frame').toHaveAttribute('data-mode', 'night');
+    const firstFrameAt = await page.evaluate(() => performance.getEntriesByName('scene-first-frame')[0]!.startTime);
+    expect(clickedAt, 'the switch was used before the first frame').toBeLessThan(firstFrameAt);
+    expect(await firstMode(page), 'switched to dark before the first frame: the first frame is night').toBe('night');
     await context.close();
   }
 
@@ -87,8 +110,10 @@ test('scene follows the theme switch', async ({ browser, baseURL }) => {
   {
     const context = await browser.newContext({ baseURL, viewport: SMALL, colorScheme: 'light' });
     const page = await context.newPage();
+    await recordFirstMode(page);
     await page.goto(SCENE_PAGE);
     await waitForFirstFrame(page);
+    expect(await firstMode(page)).toBe('day');
     await expect(sceneCanvas(page)).toHaveAttribute('data-mode', 'day');
     const day = await sceneBrightness(page);
     await watchMode(page);

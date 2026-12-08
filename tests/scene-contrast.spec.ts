@@ -273,6 +273,11 @@ for (const theme of THEMES) {
         const liveColours = fixture.live?.colours[theme]?.[String(live.width)];
         expect(liveColours?.length, `measured live colours for ${theme} at ${live.width}`).toBeGreaterThan(20);
         await page.setViewportSize({ width: live.width, height: live.height });
+        // The setting the colours were measured with: the window's width decides it, not the machine's memory or cores.
+        await page.addInitScript(() => {
+          Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => 8 });
+          Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { configurable: true, get: () => 8 });
+        });
         await page.goto(SCENE_PAGE);
         await waitForFirstFrame(page);
         await expect(page.locator('canvas.scene-canvas'), `the ${live.detail} setting`).toHaveAttribute('data-detail', live.detail);

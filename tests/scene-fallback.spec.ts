@@ -100,6 +100,40 @@ test.describe('still image without JavaScript, with reduced motion and on WebGL 
     expect(requests.length, 'no scene file requested again').toBe(requested);
   });
 
+  test('when the browser drops the WebGL context while the scene downloads', async ({ page }) => {
+    // The loader makes the context at `load` and hands it over once the scene's code has arrived.
+    await page.addInitScript(() => {
+      const proto = HTMLCanvasElement.prototype as unknown as { getContext: (...args: unknown[]) => unknown };
+      const getContext = proto.getContext;
+      proto.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+        const context = getContext.apply(this, args);
+        if (args[0] === 'webgl2' && context) (window as unknown as { __probe: unknown }).__probe = context;
+        return context;
+      };
+    });
+    const errors = recordPageErrors(page);
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    let held = () => {};
+    const holding = new Promise<void>((resolve) => (held = resolve));
+    await page.route(/\/_astro\/scene\.[\w-]+\.js$/, async (route) => {
+      held();
+      await released;
+      await route.continue();
+    });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(SCENE_PAGE);
+    await holding;
+    await page.evaluate(() => {
+      const context = (window as unknown as { __probe: WebGL2RenderingContext }).__probe;
+      context.getExtension('WEBGL_lose_context')!.loseContext();
+    });
+    release();
+    await page.waitForResponse(/\/_astro\/scene\.[\w-]+\.js$/);
+    await page.waitForTimeout(2000);
+    await expectStill(page, 'day', 'context dropped during the download', errors);
+  });
+
   for (const file of [
     { label: 'the scene code', pattern: /\/_astro\/scene\.[\w-]+\.js$/ },
     { label: 'the background thread', pattern: /\/_astro\/worker-[\w-]+\.js$/ },

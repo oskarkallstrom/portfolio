@@ -6,7 +6,7 @@ import { createArt, type Art, type Pointer } from './art';
 import { pixelRatioFor, type Detail } from './detail';
 import { createFrameTimer } from './frame-timer';
 import type { FromWorker, ToWorker } from './protocol';
-import { seasonFor } from './season';
+import { seasonFor, type Season } from './season';
 
 export interface SceneOptions {
   canvas: HTMLCanvasElement;
@@ -36,6 +36,9 @@ export interface FrameInfo {
   night: number;
   /** Where the camera is on its path: 0 is the opening view (top of the page), 1 the window (bottom). */
   progress: number;
+  /** The season the scene was built for, and whether it has its Christmas decorations. */
+  season: Season;
+  advent: boolean;
 }
 
 export interface SceneHandle {
@@ -196,7 +199,7 @@ export function startScene(o: SceneOptions): SceneHandle {
       performance.mark(FIRST_FRAME_MARK);
       o.onFirstFrame?.();
     }
-    if (firstFrame) o.onFrame?.({ night: a.night, progress: eased });
+    if (firstFrame) o.onFrame?.({ night: a.night, progress: eased, season, advent });
   };
 
   const loop = (now: number) => {

@@ -5,11 +5,10 @@
 // if anything fails: WebGL, a dropped context, a file that doesn't download, or reduced motion turned on.
 //
 // The canvas carries what the scene shows as data attributes, for the browser tests: data-detail (full or low),
-// data-season (and data-christmas), data-mode (day, night, or changing between them) and data-view (opening, path or
-// window). It is decorative, so it is hidden from assistive technology.
+// data-season (and data-christmas) from the first frame on, data-mode (day, night, or changing between them) and
+// data-view (opening, path or window). It is decorative, so it is hidden from assistive technology.
 import { detailFor } from './detail';
 import { startScene, type FrameInfo, type SceneHandle } from './engine';
-import { seasonFor } from './season';
 
 /** The map file, on the site itself (public/map/vasastan.json). */
 const MAP_URL = '/map/vasastan.json';
@@ -35,7 +34,8 @@ export function start(webgl: Webgl): void {
   const root = document.documentElement;
   const dark = window.matchMedia('(prefers-color-scheme: dark)');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-  if (reduced.matches) {
+  // Reduced motion turned on, or the browser took the graphics back, while the scene was downloading.
+  if (reduced.matches || webgl.context.isContextLost()) {
     webgl.context.getExtension('WEBGL_lose_context')?.loseContext();
     return;
   }
@@ -49,7 +49,6 @@ export function start(webgl: Webgl): void {
   };
 
   const date = new Date();
-  const { season, advent } = seasonFor(date);
   const detail = detailFor({
     width: window.innerWidth,
     coarsePointer: window.matchMedia('(pointer: coarse)').matches,
@@ -60,8 +59,7 @@ export function start(webgl: Webgl): void {
   const { canvas, context } = webgl;
   canvas.className = 'scene-canvas';
   canvas.setAttribute('aria-hidden', 'true');
-  Object.assign(canvas.dataset, { detail, season, mode: isLight() ? 'day' : 'night', view: 'opening' });
-  if (advent) canvas.dataset.christmas = '';
+  Object.assign(canvas.dataset, { detail, mode: isLight() ? 'day' : 'night', view: 'opening' });
   const still = document.querySelector('.scene-still');
   if (still) still.after(canvas);
   else document.body.prepend(canvas);
@@ -115,6 +113,9 @@ export function start(webgl: Webgl): void {
   let mode = canvas.dataset.mode;
   let view = canvas.dataset.view;
   const onFrame = (frame: FrameInfo) => {
+    // The season the scene was built for, from the scene itself.
+    if (canvas.dataset.season !== frame.season) canvas.dataset.season = frame.season;
+    if (frame.advent !== ('christmas' in canvas.dataset)) canvas.toggleAttribute('data-christmas', frame.advent);
     const nextMode = frame.night <= 0 ? 'day' : frame.night >= 1 ? 'night' : 'changing';
     if (nextMode !== mode) canvas.dataset.mode = mode = nextMode;
     const nextView = frame.progress < 0.0005 ? 'opening' : frame.progress > 0.9995 ? 'window' : 'path';

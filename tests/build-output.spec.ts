@@ -62,15 +62,18 @@ test('only the About page ships scene scripts', () => {
 
   // No source maps; three.js's MIT licence notice in every file that carries three.js; no bundled analytics beacon.
   expect(files.filter((file) => file.endsWith('.map')).map((file) => relative(dist, file)), 'no source maps').toEqual([]);
+  let withThree = 0;
   for (const file of scene) {
     const code = readFileSync(join(dist, file), 'utf8');
     expect(code, `${file} points to no source map`).not.toMatch(/sourceMappingURL/);
     expect(code, `${file} has no analytics beacon`).not.toMatch(/cloudflareinsights/i);
     if (/THREE\./.test(code)) {
+      withThree++;
       expect(code, `${file} keeps three.js's licence notice`).toContain('Copyright 2010-2026 Three.js Authors');
       expect(code, `${file} keeps three.js's licence notice`).toContain('SPDX-License-Identifier: MIT');
     }
   }
+  expect(withThree, 'three.js is in the scene files, with its licence notice').toBeGreaterThan(0);
 });
 
 test('scene stays within its size budget', () => {
