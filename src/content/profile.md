@@ -32,7 +32,7 @@ portrait:
 # Contact links. Leave a field empty ("") to hide that link.
 # Use the separate email alias, never your personal address.
 email: "[PLACEHOLDER]@example.com"
-linkedin: "https://www.linkedin.com/in/oskarkallstrom"
+linkedin: "https://www.linkedin.com/in/oskar-kallstrom/"
 github: "https://github.com/oskarkallstrom"
 ---
 
