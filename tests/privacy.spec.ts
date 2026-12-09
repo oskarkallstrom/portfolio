@@ -1,7 +1,7 @@
 // AC-15 and AC-17: no tracking without a token, and the privacy note.
 import { expect, test, type Page } from '@playwright/test';
 import { PAGES, storageEntries } from './helpers';
-import { SCENE_PAGE, waitForFirstFrame } from './scene-helpers';
+import { SCENE_PAGE, sceneCanvas, waitForFirstFrame } from './scene-helpers';
 
 /** Service workers and Cache Storage, which the site never uses. */
 async function workersAndCaches(page: Page) {
@@ -15,9 +15,11 @@ test('no tracking without token', async ({ page, context, baseURL }) => {
   test.setTimeout(120_000);
   const origin = new URL(baseURL ?? '').origin;
   const otherOrigins: string[] = [];
+  const headModels: string[] = [];
   page.on('request', (request) => {
     const url = request.url();
     if (!url.startsWith('data:') && new URL(url).origin !== origin) otherOrigins.push(url);
+    if (/\/_astro\/head\.[\w-]+\.glb$/.test(url)) headModels.push(url);
   });
 
   for (const { name, path } of PAGES) {
@@ -27,12 +29,14 @@ test('no tracking without token', async ({ page, context, baseURL }) => {
     expect(await workersAndCaches(page), `no service worker or Cache Storage on ${name}`).toEqual({ serviceWorkers: 0, caches: 0 });
   }
 
-  // About with the live scene forced on: after its first frame, and scrolled to the end (where the 3D head will load).
+  // About with the live scene forced on: after its first frame, and scrolled to the end, where the head model loads.
   await page.goto(SCENE_PAGE);
   await waitForFirstFrame(page);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(sceneCanvas(page), 'the head model is on the figure').toHaveAttribute('data-head', 'model', { timeout: 60_000 });
   await page.waitForTimeout(2000);
   await page.waitForLoadState('networkidle');
+  expect(headModels.map((url) => new URL(url).origin), 'the head model, once, from the site itself').toEqual([origin]);
   await expect(page.locator('script[src]'), 'no script files on About with the scene').toHaveCount(0);
   expect(await storageEntries(page), 'no browser storage with the scene').toEqual({ local: [], session: [], indexedDB: 0 });
   expect(await workersAndCaches(page), 'no service worker or Cache Storage with the scene').toEqual({ serviceWorkers: 0, caches: 0 });

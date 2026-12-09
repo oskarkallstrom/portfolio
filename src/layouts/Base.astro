@@ -14,9 +14,11 @@ interface Props {
   canonical?: boolean;
   /** Content width: wide for About, narrow for reading pages. */
   width?: 'wide' | 'narrow';
+  /** The head model's credit in the footer, for About, whose live scene shows the model (AC-36). */
+  headCredit?: boolean;
 }
 
-const { title, description, current, canonical = true, width = 'narrow' } = Astro.props;
+const { title, description, current, canonical = true, width = 'narrow', headCredit = false } = Astro.props;
 const { profile } = await loadContent();
 const canonicalUrl = canonical && Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined;
 const analyticsToken = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN?.trim();
@@ -46,7 +48,7 @@ const analyticsToken = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN?.trim();
         <slot />
       </div>
     </main>
-    <Footer ownerName={profile.data.name} />
+    <Footer ownerName={profile.data.name} headCredit={headCredit} />
     {
       analyticsToken && (
         <script

@@ -12,7 +12,9 @@ import {
 } from 'three';
 import { buildingIndex, type BuildingIndex } from './buildings';
 import { DETAIL, type Detail } from './detail';
+import { FIGURE_COLOURS, ROOM_AT } from './face';
 import { BAY, C, facadeGeometry, FL0, FLH, FLOOR, HH, HW, houseWindows, HX0, HZ, merge, sm, TB, TF, tm, V3, WX, type MergeItem } from './geometry';
+import { HEAD_PLACE, type HeadModel } from './head';
 import { MOVER_STRIDE, PED_STRIDE, TREE_STRIDE, type FromWorker, type Lane, type Lights, type VertexData } from './protocol';
 import { Random } from './random';
 import { SEASONS, type Season } from './season';
@@ -98,6 +100,9 @@ export interface Art {
   add(part: FromWorker): void;
   fit(width: number, height: number): void;
   recolor(look: Look): void;
+  /** Puts the owner's head model (head.ts) on the figure in place of the stand-in head: the round head, the hair cap
+   *  and the ears. */
+  setHead(model: HeadModel): void;
   /** The camera's distance, height angle and turn at time t (seconds) and scroll progress s (0 to 1). */
   camPose(t: number, s: number): { d: number; el: number; az: number };
   /** Moves everything to time t at scroll progress s; dt is the time since the last update. */
@@ -470,6 +475,7 @@ export function* createArt(o: ArtOptions): Generator<void | false, Art> {
   mesh(box(0.32, 0.21, 0.008), alu, lid, 0, 0.105, -0.004);
   mesh(new PlaneGeometry(0.3, 0.19), new MeshBasicMaterial({ map: tx.screen, toneMapped: false }), lid, 0, 0.105, 0.001);
   const cursor = mesh(new PlaneGeometry(0.004, 0.012), new MeshBasicMaterial({ color: C('#5FE3B5'), toneMapped: false }), lid, -0.06, 0.15, 0.002);
+  cursor.name = 'figure-cursor';
   mesh(new CylinderGeometry(0.04, 0.036, 0.1, 18), std({ color: C('#5FE3B5'), roughness: 0.4 }), D, 0.36, 0.81, 0.42);
   mesh(box(0.2, 0.012, 0.28), std({ color: C('#C44D3A'), roughness: 0.8 }), D, -0.25, 0.766, 0.78).rotation.y = 0.3;
   const lampG = new Group();
@@ -502,7 +508,7 @@ export function* createArt(o: ArtOptions): Generator<void | false, Art> {
     const a = k * 1.2566, l = mesh(box(0.34, 0.03, 0.04), blackM, chair, Math.cos(a) * 0.17, 0.06, Math.sin(a) * 0.17);
     l.rotation.y = -a;
   }
-  const skin = std({ color: C('#E2B99A'), roughness: 0.6 }), hood = std({ color: C('#2F4E5E'), roughness: 0.85 }), pants = std({ color: C('#2B2F3A'), roughness: 0.9 }), hairM = std({ color: C('#7A5A3E'), roughness: 0.8 });
+  const skin = std({ color: C(FIGURE_COLOURS.skin), roughness: 0.6 }), hood = std({ color: C('#2F4E5E'), roughness: 0.85 }), pants = std({ color: C('#2B2F3A'), roughness: 0.9 }), hairM = std({ color: C(FIGURE_COLOURS.hair), roughness: 0.8 });
   const UP = V3(0, 1, 0);
   // The figure is a step of its own.
   yield;
@@ -525,19 +531,29 @@ export function* createArt(o: ArtOptions): Generator<void | false, Art> {
   mesh(new SphereGeometry(0.12, 14, 10), hood, D, 0, 1.1, -0.09).scale.set(1.2, 0.8, 0.7);
   limb(V3(0, 1.06, 0.06), V3(0, 1.16, 0.07), 0.05, 0.048, skin);
   const head = new Group();
+  head.name = 'figure-head';
   head.position.set(0, 1.27, 0.08);
   head.rotation.x = 0.12;
   D.add(head);
-  mesh(new SphereGeometry(0.112, 40, 28), std({ map: tx.face, roughness: 0.55 }), head).scale.set(0.92, 1.1, 1);
+  // The stand-in head, until the owner's head model takes its place (setHead).
+  const standIn: Object3D[] = [];
+  const headM = mesh(new SphereGeometry(0.112, 40, 28), std({ map: tx.face, roughness: 0.55 }), head);
+  headM.scale.set(0.92, 1.1, 1);
   const capM = mesh(new SphereGeometry(0.118, 32, 16, 0, Math.PI * 2, 0, 1.3), hairM, head);
   capM.scale.set(0.95, 1.12, 1.04);
   capM.rotation.x = -0.35;
-  for (const s of [-1, 1]) mesh(new SphereGeometry(0.025, 10, 8), skin, head, s * 0.103, 0, -0.005).scale.set(0.45, 1, 0.75);
+  standIn.push(headM, capM);
+  for (const s of [-1, 1]) {
+    const ear = mesh(new SphereGeometry(0.025, 10, 8), skin, head, s * 0.103, 0, -0.005);
+    ear.scale.set(0.45, 1, 0.75);
+    standIn.push(ear);
+  }
   const arms = [-1, 1].map((s) => {
     const el = V3(s * 0.25, 0.8, 0.22);
     limb(V3(s * 0.21, 1.0, 0.04), el, 0.065, 0.055, hood);
     const fa = mesh(new CylinderGeometry(0.042, 0.05, 1, 12), hood, D), hand = mesh(new SphereGeometry(0.045, 12, 10), skin, D);
     hand.scale.set(1, 0.6, 1.3);
+    hand.name = 'figure-hand';
     return { s, el, fa, hand, hp: V3(s * 0.12, 0.8, 0.48) };
   });
   const steamPts = new Points(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(new Float32Array(72), 3)), new PointsMaterial({ size: 0.03, map: tx.dot, color: C('#FFFFFF'), transparent: true, opacity: 0.25, depthWrite: false }));
@@ -905,6 +921,19 @@ export function* createArt(o: ArtOptions): Generator<void | false, Art> {
         envN = -1;
       }
     },
+    setHead: (model) => {
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(model.positions, 3));
+      g.setAttribute('color', new BufferAttribute(model.colours, 4, true));
+      g.setIndex(new BufferAttribute(model.indices, 1));
+      // The file has no shading directions; they come from the shape.
+      g.computeVertexNormals();
+      const { scale, centre } = HEAD_PLACE;
+      const model3d = mesh(g, std({ vertexColors: true, roughness: 0.6 }), head, -centre.x * scale, -centre.y * scale, -centre.z * scale);
+      model3d.scale.setScalar(scale);
+      model3d.name = 'figure-head-model';
+      for (const part of standIn) part.visible = false;
+    },
     dispose: () => {
       o.environment.dispose();
       if (envRT) envRT.dispose();
@@ -1034,7 +1063,7 @@ export function* createArt(o: ArtOptions): Generator<void | false, Art> {
         }
         leaves.geometry.attributes.position!.needsUpdate = true;
       }
-      room.visible = s > 0.4;
+      room.visible = s > ROOM_AT;
       if (room.visible) {
         const ww = Vq;
         for (const a of arms) {

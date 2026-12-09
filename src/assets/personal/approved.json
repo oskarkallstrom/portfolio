@@ -1,4 +1,10 @@
 {
   "about": "Images and 3D models of the owner, each with the SHA-256 fingerprint the owner approved. Only processed files go in this folder: no originals, no metadata, within the size limits. See SPEC.md, \"Personal images and models\". Each entry: { \"file\": \"<name>\", \"sha256\": \"<fingerprint>\", \"approved\": \"<YYYY-MM-DD>\" }. Show a file's fingerprint with: node scripts/personal-images.mjs <file>",
-  "files": []
+  "files": [
+    {
+      "file": "head.glb",
+      "sha256": "d1994b3b673e4048c142d5a7b5f3e957bcf35f2211b9ca1e7398f1e948410415",
+      "approved": "2026-12-09"
+    }
+  ]
 }

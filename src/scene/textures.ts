@@ -1,7 +1,8 @@
 // The scene's painted textures: city facades, plaster, floorboards, the tiled stove, the desk
-// screen, the whiteboard, the poster and the stand-in face. Ported from the design. Each one is
+// screen, the whiteboard, the poster and the stand-in head's face. Ported from the design. Each one is
 // drawn in its own step (a `yield`), so the page can pause between them and stay responsive.
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
+import { FIGURE_COLOURS } from './face';
 import type { Random } from './random';
 import { SCENE_TEXT } from './text';
 
@@ -264,10 +265,11 @@ export function* paintTextures(make: MakeCanvas, rng: Random, anisotropy: number
     out.poster = tex(qC);
   }
   {
-    // The stand-in face (PR 4 puts the owner's 3D head on the figure instead).
+    // The stand-in head's face, in the head model's skin and hair colours. It stays until the owner's head model
+    // arrives, and if the model fails (face.ts).
     const { canvas: hC, g: hx } = make(512, 256);
-    hx.fillStyle = '#E2B99A'; hx.fillRect(0, 0, 512, 256);
-    hx.fillStyle = '#6E5038'; rr(hx, 286, -30, 196, 205, 70); hx.fill();
+    hx.fillStyle = FIGURE_COLOURS.skin; hx.fillRect(0, 0, 512, 256);
+    hx.fillStyle = FIGURE_COLOURS.hairBack; rr(hx, 286, -30, 196, 205, 70); hx.fill();
     for (const s of [-1, 1]) {
       const gr = hx.createRadialGradient(128 + s * 26, 150, 0, 128 + s * 26, 150, 14); gr.addColorStop(0, 'rgba(214,120,104,0.35)'); gr.addColorStop(1, 'rgba(214,120,104,0)');
       hx.fillStyle = gr; hx.fillRect(100 + s * 26, 120, 60, 60);

@@ -6,7 +6,8 @@
 // - The live scene: the scene's own code, served with Vite (which Astro brings) and run in headless Chromium on the
 //   software renderer, at 360 px with the low setting and 1280 px with the full setting (forced, whatever machine runs
 //   it), in each look (the four seasons and Christmas), at 10 scroll positions from the opening view to the window.
-//   The camera goes straight to each position (no easing), so each frame is at its position.
+//   The camera goes straight to each position (no easing), so each frame is at its position. From the room on (scroll
+//   progress 0.4) every frame shows the owner's head model, when there is one in src/assets/personal/.
 //
 // Each colour is stored as the darker corner of its cell, 8 levels wide per channel ("#08f010" covers 8–15, 240–247,
 // 16–23). The test checks each text against both corners and keeps the worse, so every colour is rounded toward the
@@ -15,7 +16,7 @@
 import { chromium } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { access, readFile } from 'node:fs/promises';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -79,8 +80,14 @@ export function stillFingerprint() {
   };
 }
 
+/** The head model (src/assets/personal/head.glb, as src/scene/head-url.ts finds it) and its fingerprint, or null. */
+export function headModel() {
+  const file = join(repo, 'src/assets/personal/head.glb');
+  return existsSync(file) ? { file: 'src/assets/personal/head.glb', sha256: sha256(readFileSync(file)) } : null;
+}
+
 /** What the live scene's colours depend on: the scene's code, the map file, the three.js version, the CSS that places
- *  the canvas, the glass blur, the 3D head file (from PR 4; none yet) and what is measured. */
+ *  the canvas, the glass blur, the head model and what is measured. */
 export function liveFingerprint() {
   const css = readFileSync(join(repo, 'src/styles/global.css'), 'utf8');
   const rule = css.match(/\n\.scene-canvas \{[^}]*\}/)?.[0];
@@ -91,7 +98,7 @@ export function liveFingerprint() {
     canvasRule: sha256(rule),
     three: version('three'),
     blur: glassBlur(),
-    head: null,
+    head: headModel(),
     measured: { sizes: LIVE_SIZES, looks: LIVE_LOOKS, positions: SCROLL_POSITIONS },
   };
 }
@@ -187,19 +194,23 @@ canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; }
 </head><body><canvas></canvas><div id="measure"></div><script type="module" src="/main.js"></script></body></html>`;
 
 // Starts the scene with the settings in the address, with the camera going straight to the scroll position.
+// With the head model, as on About: it arrives once the scroll reaches the room (ROOM_AT).
 const LIVE_MAIN = `import { startScene } from '@scene/engine.ts';
+import { ROOM_AT } from '@scene/face.ts';
+import { HEAD_URL } from '@scene/head-url.ts';
 const q = new URLSearchParams(location.search);
-const state = { ready: false, frames: 0, progress: -1, error: null };
+const state = { ready: false, frames: 0, progress: -1, head: false, hasHead: !!HEAD_URL, roomAt: ROOM_AT, error: null };
 window.__scene = state;
 startScene({
   canvas: document.querySelector('canvas'),
   mapUrl: '/map/vasastan.json',
+  headUrl: HEAD_URL,
   detail: q.get('detail'),
   light: q.get('light') === '1',
   date: new Date(q.get('date')),
   scrollEase: 1,
   onFirstFrame() { state.ready = true; },
-  onFrame(frame) { state.frames++; state.progress = frame.progress; },
+  onFrame(frame) { state.frames++; state.progress = frame.progress; state.head = frame.head; },
   onError(error) { state.error = String(error); },
 });`;
 
@@ -249,12 +260,14 @@ export async function measureLive({ executablePath = process.env.CHROME_PATH || 
           for (let step = 0; step < SCROLL_POSITIONS; step++) {
             const target = step / (SCROLL_POSITIONS - 1);
             await page.evaluate((target) => window.scrollTo(0, target * (document.documentElement.scrollHeight - window.innerHeight)), target);
-            // Two frames drawn at the position: one to move the camera there, one more so the screenshot shows it.
+            // Two frames drawn at the position: one to move the camera there, one more so the screenshot shows it. From
+            // the room on, the head model must be on the figure first.
             const frames = await page.evaluate(() => /** @type {any} */ (window).__scene.frames);
             await page.waitForFunction(
               ({ target, frames }) => {
                 const state = /** @type {any} */ (window).__scene;
-                return state.error || (Math.abs(state.progress - target) < 1e-6 && state.frames >= frames + 2);
+                const head = !state.hasHead || target < state.roomAt || state.head;
+                return state.error || (Math.abs(state.progress - target) < 1e-6 && head && state.frames >= frames + 2);
               },
               { target, frames },
               { timeout: 120_000 },

@@ -20,7 +20,7 @@ const photo = portrait?.image ? { image: portrait.image, alt: portrait.alt, capt
 const photoWidth = photo ? Math.min(960, photo.image.width) : 0;
 const photoWidths = [...new Set([320, 640, photoWidth].filter((width) => width <= photoWidth))];
 ---
-<Base title={`${name} – ${headline}`} description={summary} current="about" width="wide">
+<Base title={`${name} – ${headline}`} description={summary} current="about" width="wide" headCredit>
   <div class="stack">
     <div class="hero card glass">
       <hgroup>

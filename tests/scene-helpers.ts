@@ -5,8 +5,9 @@ import { expect, type Page } from '@playwright/test';
 
 /** About with the scene forced on. */
 export const SCENE_PAGE = '/?scene=force';
-/** The scene's files: its code with three.js, the background thread and the map file. */
-export const SCENE_FILE = /\/_astro\/scene\.[\w-]+\.js$|\/_astro\/worker-[\w-]+\.js$|\/map\/vasastan\.json$/;
+/** The scene's files: its code with three.js, the background thread, the map file and the head model (which only
+ *  comes once the page is scrolled to the room). */
+export const SCENE_FILE = /\/_astro\/scene\.[\w-]+\.js$|\/_astro\/worker-[\w-]+\.js$|\/map\/vasastan\.json$|\/_astro\/head\.[\w-]+\.glb$/;
 /** The software renderer draws slowly, and slower still while other tests run beside it. */
 export const FIRST_FRAME_TIMEOUT = 90_000;
 /** A phone-sized window: the low setting, the quickest for the software renderer to draw. */
