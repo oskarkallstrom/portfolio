@@ -228,10 +228,23 @@ function glb(texture, mimeType) {
  * A binary glTF (.glb) model in the head model's own layout: corner positions, colours and triangles. The pyramid's
  * 4 corners are repeated to make `corners`, and its 4 faces to make `triangles`. `unused` adds bytes to the binary chunk
  * that no buffer view covers, or, with `unusedView`, that a buffer view covers but no accessor reads; `chunks` adds
- * chunks after the binary chunk; `stray` adds bytes after the last chunk that the stated length includes; `attributes`
- * and `fields` add to the mesh's attributes and to the top level of its JSON.
+ * chunks after the binary chunk; `stray` adds bytes after the last chunk that the stated length includes; `attributes`,
+ * `primitive`, `accessors`, `buffers` and `fields` add to the mesh's attributes, to its primitive, to the accessors, to
+ * the buffers and to the top level of its JSON.
  */
-function modelGlb({ corners = 4, triangles = 4, unused = Buffer.alloc(0), unusedView = false, chunks = [], stray = Buffer.alloc(0), attributes = {}, fields = {} } = {}) {
+function modelGlb({
+  corners = 4,
+  triangles = 4,
+  unused = Buffer.alloc(0),
+  unusedView = false,
+  chunks = [],
+  stray = Buffer.alloc(0),
+  attributes = {},
+  primitive = {},
+  accessors = [],
+  buffers = [],
+  fields = {},
+} = {}) {
   const pad = (buffer, fill) => Buffer.concat([buffer, Buffer.alloc((4 - (buffer.length % 4)) % 4, fill)]);
   const pyramid = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
   const positions = Buffer.from(new Float32Array(Array.from({ length: corners * 3 }, (_, k) => pyramid[k % 12])).buffer);
@@ -244,7 +257,7 @@ function modelGlb({ corners = 4, triangles = 4, unused = Buffer.alloc(0), unused
     Buffer.from(
       JSON.stringify({
         asset: { version: '2.0' },
-        buffers: [{ byteLength: bin.length }],
+        buffers: [{ byteLength: bin.length }, ...buffers],
         bufferViews: [
           { buffer: 0, byteOffset: 0, byteLength: positions.length, byteStride: 12, target: 34962 },
           { buffer: 0, byteOffset: positions.length, byteLength: colours.length, byteStride: 4, target: 34962 },
@@ -255,8 +268,9 @@ function modelGlb({ corners = 4, triangles = 4, unused = Buffer.alloc(0), unused
           { bufferView: 0, componentType: 5126, count: corners, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] },
           { bufferView: 1, componentType: 5121, normalized: true, count: corners, type: 'VEC4' },
           { bufferView: 2, componentType: 5123, count: triangles * 3, type: 'SCALAR' },
+          ...accessors,
         ],
-        meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 1, ...attributes }, indices: 2, mode: 4 }] }],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 1, ...attributes }, indices: 2, mode: 4, ...primitive }] }],
         nodes: [{ mesh: 0 }],
         scenes: [{ nodes: [0] }],
         scene: 0,
@@ -346,11 +360,40 @@ const files = {
   'stray-bytes.glb': modelGlb({ stray: Buffer.from('Made', 'latin1') }),
   // A field and an attribute that glTF doesn't define; a viewer ignores them, so they can carry anything.
   'unknown-field.glb': modelGlb({ attributes: { _NOTE: 1 }, fields: { note: 'Made-up hidden note' } }),
+  // A field glTF defines, but on another object (copyright belongs in asset).
+  'field-in-wrong-place.glb': modelGlb({ fields: { copyright: 'Made-up copyright' } }),
+  // Values glTF doesn't allow: a version with a note, a note where a list of extensions goes, an attribute that is a note.
+  'odd-values.glb': modelGlb({
+    attributes: { TEXCOORD_0: { note: 'Made-up note' } },
+    fields: { asset: { version: '2.0 Made-up note' }, extensionsUsed: 'Made-up note' },
+  }),
+  // A key written twice: a reader keeps only the last, so the first asset's copyright goes unseen.
+  'repeated-key.gltf': Buffer.from('{"asset":{"version":"2.0","copyright":"Made-up copyright"},"asset":{"version":"2.0"}}\n'),
+  // An accessor that reads the extra bytes, but that no mesh uses.
+  'unread-accessor.glb': modelGlb({
+    unused: Buffer.from('Made-up hidden data behind an accessor', 'latin1'),
+    unusedView: true,
+    accessors: [{ bufferView: 3, componentType: 5121, count: 38, type: 'SCALAR' }],
+  }),
+  // A second buffer embedded as a data link, that nothing reads.
+  'second-buffer.glb': modelGlb({
+    buffers: [{ uri: `data:application/octet-stream;base64,${Buffer.from('Made-up hidden data in a second buffer').toString('base64')}`, byteLength: 38 }],
+  }),
+  // A buffer in a separate file, which the check can't see.
+  'buffer-file.gltf': gltfWith({ buffers: [{ uri: 'made-up.bin', byteLength: 4 }] }),
+  // Morph targets name standard attributes: nothing to report.
+  'morph-targets.glb': modelGlb({ primitive: { targets: [{ POSITION: 0 }] } }),
   // Over 100 KB (100,000 bytes) with few triangles: 6,300 corners of 16 bytes each.
   'over-100-kb.glb': modelGlb({ corners: 6300 }),
   // Over 8,000 triangles, within 100 KB.
   'over-8000-triangles.glb': modelGlb({ triangles: 8001 }),
 };
+
+// The binary chunk says it is 4 bytes longer than the file has room for.
+const chunkPastEnd = modelGlb();
+const binAt = 12 + 8 + chunkPastEnd.readUInt32LE(12);
+chunkPastEnd.writeUInt32LE(chunkPastEnd.readUInt32LE(binAt) + 4, binAt);
+files['chunk-past-end.glb'] = chunkPastEnd;
 
 for (const [name, bytes] of Object.entries(files)) writeFileSync(join(here, name), bytes);
 console.log(`Wrote ${Object.keys(files).length} files to ${here}`);

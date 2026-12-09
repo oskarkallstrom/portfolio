@@ -87,6 +87,18 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
       'unknown-field.glb: carries metadata: glTF attribute not in the glTF standard at meshes[0].primitives[0].attributes._NOTE',
       'unknown-field.glb: carries metadata: glTF field not in the glTF standard at note',
     ],
+    'field-in-wrong-place.glb': ['field-in-wrong-place.glb: carries metadata: glTF field not in the glTF standard at copyright'],
+    'odd-values.glb': [
+      'odd-values.glb: carries metadata: glTF value not in the glTF standard at asset.version',
+      'odd-values.glb: carries metadata: glTF value not in the glTF standard at meshes[0].primitives[0].attributes.TEXCOORD_0',
+      'odd-values.glb: carries metadata: glTF extensions listed in extensionsUsed: Made-up note',
+    ],
+    'repeated-key.gltf': ['repeated-key.gltf: carries metadata: glTF key written twice in one object: asset'],
+    'unread-accessor.glb': ['unread-accessor.glb: carries metadata: 40 unused bytes in the binary chunk'],
+    'second-buffer.glb': ['second-buffer.glb: carries metadata: 38 unused bytes in buffer 1'],
+    'buffer-file.gltf': ['buffer-file.gltf: buffer 0 is a separate file, not in the model (made-up.bin)'],
+    'morph-targets.glb': [],
+    'chunk-past-end.glb': ['chunk-past-end.glb: a chunk runs past the stated length'],
     'over-100-kb.glb': ['over-100-kb.glb: 101,556 bytes is more than 100 KB (100,000 bytes)'],
     'over-8000-triangles.glb': ['over-8000-triangles.glb: 8,001 triangles is more than 8,000'],
     'mpf-extra-picture.jpg': [

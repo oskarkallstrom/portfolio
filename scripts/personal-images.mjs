@@ -4,8 +4,10 @@
 // - no file carries metadata: EXIF (and GPS), XMP, IPTC, comments, PNG text chunks, thumbnails, any other segment,
 //   chunk or box that doesn't describe how to draw the image, data after the end of the image (such as a phone's extra
 //   pictures), also in the texture images packed inside a .glb file; in a glTF model, `extras`, names, extensions
-//   (such as XMP data, KHR_xmp_json_ld) and any field in `asset` besides its version; in a .glb file, any chunk besides
-//   its JSON and binary chunks, bytes in its binary chunk that the model doesn't use, and data after its stated length;
+//   (such as XMP data, KHR_xmp_json_ld), any field in `asset` besides its version, any field or mesh attribute that
+//   glTF 2.0 doesn't define on its object, a value glTF doesn't allow, a key written twice, a buffer in a separate file,
+//   and bytes in a buffer that the model doesn't read; in a .glb file, any chunk besides its JSON and binary chunks,
+//   bytes after its last chunk, and data after its stated length;
 // - files stay within their size limit: the file the portrait field in src/content/profile.md names at most 1600 px on
 //   its long side; every other image at most 512 px on its long side and 50 KB, whatever its name, so renaming a file
 //   can't get around the limit; a model at most 100 KB and 8,000 triangles, with textures at most 512 px.
@@ -281,52 +283,130 @@ export function imageSize(bytes) {
   return null;
 }
 
-/** Every field name glTF 2.0 itself defines (in any of its objects), besides `name`, `extras` and `extensions`. */
-const GLTF_FIELDS = new Set(
-  (
-    'asset copyright generator version minVersion extensionsUsed extensionsRequired accessors animations buffers ' +
-    'bufferViews cameras images materials meshes nodes samplers scene scenes skins textures bufferView byteOffset ' +
-    'componentType normalized count type max min sparse indices values channels sampler target node path input ' +
-    'interpolation output uri byteLength buffer byteStride orthographic perspective xmag ymag zfar znear aspectRatio ' +
-    'yfov mimeType pbrMetallicRoughness normalTexture occlusionTexture emissiveTexture emissiveFactor alphaMode ' +
-    'alphaCutoff doubleSided baseColorFactor baseColorTexture metallicFactor roughnessFactor metallicRoughnessTexture ' +
-    'index texCoord scale strength primitives weights attributes material mode targets camera children skin matrix mesh ' +
-    'rotation translation magFilter minFilter wrapS wrapT inverseBindMatrices skeleton joints source'
-  ).split(' '),
-);
+/**
+ * The objects glTF 2.0 defines, each with the fields it may hold besides `name`, `extras` and `extensions` (which
+ * every finding below reports wherever they are). A field's kind says what its value may be: 0 a number, a true or
+ * false, or a list of numbers; 'text' any text; 'version' a version such as "2.0"; a list of words one of those
+ * words; 'uri' a link (the buffer and texture checks read it); 'list' a list of extension names; 'attributes' a mesh's
+ * attributes; another object's name that object, and with [] after it a list of them.
+ */
+const GLTF_OBJECTS = {
+  root: {
+    extensionsUsed: 'list', extensionsRequired: 'list', accessors: 'accessor[]', animations: 'animation[]', asset: 'asset',
+    buffers: 'buffer[]', bufferViews: 'bufferView[]', cameras: 'camera[]', images: 'image[]', materials: 'material[]',
+    meshes: 'mesh[]', nodes: 'node[]', samplers: 'sampler[]', scene: 0, scenes: 'scene[]', skins: 'skin[]', textures: 'texture[]',
+  },
+  asset: { copyright: 'text', generator: 'text', version: 'version', minVersion: 'version' },
+  accessor: {
+    bufferView: 0, byteOffset: 0, componentType: 0, normalized: 0, count: 0,
+    type: ['SCALAR', 'VEC2', 'VEC3', 'VEC4', 'MAT2', 'MAT3', 'MAT4'], max: 0, min: 0, sparse: 'sparse',
+  },
+  sparse: { count: 0, indices: 'sparseIndices', values: 'sparseValues' },
+  sparseIndices: { bufferView: 0, byteOffset: 0, componentType: 0 },
+  sparseValues: { bufferView: 0, byteOffset: 0 },
+  animation: { channels: 'channel[]', samplers: 'animationSampler[]' },
+  channel: { sampler: 0, target: 'channelTarget' },
+  channelTarget: { node: 0, path: ['translation', 'rotation', 'scale', 'weights'] },
+  animationSampler: { input: 0, interpolation: ['LINEAR', 'STEP', 'CUBICSPLINE'], output: 0 },
+  buffer: { uri: 'uri', byteLength: 0 },
+  bufferView: { buffer: 0, byteOffset: 0, byteLength: 0, byteStride: 0, target: 0 },
+  camera: { orthographic: 'orthographic', perspective: 'perspective', type: ['perspective', 'orthographic'] },
+  orthographic: { xmag: 0, ymag: 0, zfar: 0, znear: 0 },
+  perspective: { aspectRatio: 0, yfov: 0, zfar: 0, znear: 0 },
+  image: { uri: 'uri', mimeType: ['image/jpeg', 'image/png'], bufferView: 0 },
+  material: {
+    pbrMetallicRoughness: 'pbrMetallicRoughness', normalTexture: 'normalTextureInfo', occlusionTexture: 'occlusionTextureInfo',
+    emissiveTexture: 'textureInfo', emissiveFactor: 0, alphaMode: ['OPAQUE', 'MASK', 'BLEND'], alphaCutoff: 0, doubleSided: 0,
+  },
+  pbrMetallicRoughness: {
+    baseColorFactor: 0, baseColorTexture: 'textureInfo', metallicFactor: 0, roughnessFactor: 0, metallicRoughnessTexture: 'textureInfo',
+  },
+  textureInfo: { index: 0, texCoord: 0 },
+  normalTextureInfo: { index: 0, texCoord: 0, scale: 0 },
+  occlusionTextureInfo: { index: 0, texCoord: 0, strength: 0 },
+  mesh: { primitives: 'primitive[]', weights: 0 },
+  primitive: { attributes: 'attributes', indices: 0, material: 0, mode: 0, targets: 'attributes[]' },
+  node: { camera: 0, children: 0, skin: 0, matrix: 0, mesh: 0, rotation: 0, scale: 0, translation: 0, weights: 0 },
+  sampler: { magFilter: 0, minFilter: 0, wrapS: 0, wrapT: 0 },
+  scene: { nodes: 0 },
+  skin: { inverseBindMatrices: 0, skeleton: 0, joints: 0 },
+  texture: { sampler: 0, source: 0 },
+};
 /** The names glTF 2.0 gives a mesh's attributes; any other name (such as a custom `_DATA`) can carry anything. */
 const GLTF_ATTRIBUTE = /^(POSITION|NORMAL|TANGENT|(TEXCOORD|COLOR|JOINTS|WEIGHTS)_\d+)$/;
+const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const listOf = (value) => (Array.isArray(value) ? value : []);
 
 /**
- * The metadata in a glTF JSON value, in the file's order: `extras`, names, extensions (XMP data, KHR_xmp_json_ld,
- * named as such), fields glTF itself doesn't define, and attributes it doesn't name, each with its key path.
+ * The metadata in a glTF object of the given type, in the file's order, each with its key path: `extras`, names,
+ * extensions (XMP data, KHR_xmp_json_ld, named as such), fields that glTF doesn't define on that object, attributes it
+ * doesn't name, and values it doesn't allow (text where a number goes, a version that isn't just a version).
  */
-function gltfMetadata(value, path = '', inAttributes = false) {
-  if (Array.isArray(value)) return value.flatMap((item, index) => gltfMetadata(item, `${path}[${index}]`));
-  if (!value || typeof value !== 'object') return [];
+function gltfMetadata(value, type = 'root', path = '') {
+  const fields = GLTF_OBJECTS[type];
   return Object.entries(value).flatMap(([key, item]) => {
-    const at = `${path}.${key}`.replace(/^\./, '');
-    const found = [];
-    if (inAttributes) {
-      if (!GLTF_ATTRIBUTE.test(key)) found.push(`glTF attribute not in the glTF standard at ${at}`);
-      return found;
+    const at = path ? `${path}.${key}` : key;
+    if (key === 'extras') return [`glTF extras at ${at}`];
+    if (key === 'name') return [`glTF name at ${at}`];
+    if (key === 'extensions') {
+      if (!isObject(item)) return [`glTF value not in the glTF standard at ${at}`];
+      return Object.keys(item).map((extension) =>
+        extension === 'KHR_xmp_json_ld' ? `XMP (KHR_xmp_json_ld) at ${at}.${extension}` : `glTF extension at ${at}.${extension}`,
+      );
     }
-    if (key === 'extras') found.push(`glTF extras at ${at}`);
-    else if (key === 'name') found.push(`glTF name at ${at}`);
-    else if (key === 'extensions' && item && typeof item === 'object') {
-      for (const extension of Object.keys(item)) {
-        found.push(extension === 'KHR_xmp_json_ld' ? `XMP (KHR_xmp_json_ld) at ${at}.${extension}` : `glTF extension at ${at}.${extension}`);
-      }
-    } else if ((key === 'extensionsUsed' || key === 'extensionsRequired') && Array.isArray(item)) {
-      found.push(`glTF extensions listed in ${at}: ${item.join(', ')}`);
-    } else if (!GLTF_FIELDS.has(key)) {
-      found.push(`glTF field not in the glTF standard at ${at}`);
-      return found;
-    }
-    // Inside extras and extensions everything is already reported; their own fields aren't glTF's.
-    if (key === 'extras' || key === 'extensions') return found;
-    return [...found, ...gltfMetadata(item, at, key === 'attributes')];
+    if (!Object.hasOwn(fields, key)) return [`glTF field not in the glTF standard at ${at}`];
+    return gltfValue(item, fields[key], at);
   });
+}
+
+/** The findings in one glTF value of the given kind (see GLTF_OBJECTS). */
+function gltfValue(item, kind, at) {
+  const odd = [`glTF value not in the glTF standard at ${at}`];
+  if (kind === 'list') return [`glTF extensions listed in ${at}: ${Array.isArray(item) ? item.join(', ') : String(item)}`];
+  if (kind === 0) {
+    const plain = typeof item === 'number' || typeof item === 'boolean' || (Array.isArray(item) && item.every((entry) => typeof entry === 'number'));
+    return plain ? [] : odd;
+  }
+  if (kind === 'text' || kind === 'uri') return typeof item === 'string' ? [] : odd;
+  if (kind === 'version') return typeof item === 'string' && /^\d+\.\d+$/.test(item) ? [] : odd;
+  if (Array.isArray(kind)) return kind.includes(item) ? [] : odd;
+  if (kind === 'attributes') {
+    if (!isObject(item)) return odd;
+    return Object.entries(item).flatMap(([name, index]) => [
+      ...(GLTF_ATTRIBUTE.test(name) ? [] : [`glTF attribute not in the glTF standard at ${at}.${name}`]),
+      ...(Number.isInteger(index) ? [] : [`glTF value not in the glTF standard at ${at}.${name}`]),
+    ]);
+  }
+  if (kind.endsWith('[]')) return Array.isArray(item) ? item.flatMap((entry, index) => gltfValue(entry, kind.slice(0, -2), `${at}[${index}]`)) : odd;
+  return isObject(item) ? gltfMetadata(item, kind, at) : odd;
+}
+
+/**
+ * The keys written twice in one object of a JSON text. A reader keeps only the last, so the first can carry anything
+ * unseen. The text must be valid JSON.
+ */
+function repeatedKeys(text) {
+  const found = [];
+  const open = []; // per open object: its keys so far, and whether a key comes next; null per open list
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at];
+    if (char === '"') {
+      let end = at + 1;
+      while (text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+      const object = open.at(-1);
+      if (object?.keyNext) {
+        const key = JSON.parse(text.slice(at, end + 1));
+        if (object.keys.has(key)) found.push(key);
+        object.keys.add(key);
+        object.keyNext = false;
+      }
+      at = end;
+    } else if (char === '{') open.push({ keys: new Set(), keyNext: true });
+    else if (char === '[') open.push(null);
+    else if (char === '}' || char === ']') open.pop();
+    else if (char === ',' && open.at(-1)) open.at(-1).keyNext = true;
+  }
+  return found;
 }
 
 /** The triangles a glTF model draws: each mesh's triangle lists, strips and fans, counted once. */
@@ -348,52 +428,74 @@ const COMPONENT_BYTES = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }
 const TYPE_COMPONENTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 
 /**
- * The bytes of a .glb file's binary chunk that the model doesn't read, other than padding (runs of fewer than 4 zero
- * bytes): a byte counts as read only if an accessor reads it (element by element, so the gaps of an interleaved buffer
- * view count too) or an image's buffer view holds it. Bytes in a buffer view that nothing reads count as unread.
+ * The bytes of each buffer that the model doesn't read, other than padding (runs of fewer than 4 zero bytes): a byte
+ * counts as read only if an accessor that a mesh, a skin or an animation uses reads it (element by element, so the gaps
+ * of an interleaved buffer view count too) or an image's buffer view holds it. Bytes in a buffer view that nothing
+ * reads, and accessors that nothing uses, count as unread.
+ * @param {object} gltf @param {(Buffer | null)[]} buffers each buffer's bytes, or null if they can't be found
+ * @returns {number[]} unread bytes per buffer
  */
-function unusedBinBytes(gltf, bin) {
-  const used = new Uint8Array(bin.length);
-  const viewStart = (index) => {
-    const view = gltf.bufferViews?.[index];
-    return view && view.buffer === 0 ? { start: view.byteOffset ?? 0, length: view.byteLength ?? 0, stride: view.byteStride } : null;
+function unusedBufferBytes(gltf, buffers) {
+  const used = buffers.map((data) => (data ? new Uint8Array(data.length) : null));
+  const viewOf = (index) => {
+    const view = listOf(gltf.bufferViews)[index];
+    const marks = view && used[view.buffer];
+    return marks ? { marks, start: view.byteOffset ?? 0, length: view.byteLength ?? 0, stride: view.byteStride } : null;
   };
   /** Marks `count` elements of `size` bytes, `stride` apart, from `start`. */
-  const mark = (start, count, size, stride) => {
+  const mark = (marks, start, count, size, stride) => {
     for (let element = 0; element < count; element++) {
       const at = start + element * stride;
-      used.fill(1, Math.max(0, at), Math.min(bin.length, at + size));
+      marks.fill(1, Math.max(0, at), Math.min(marks.length, at + size));
     }
   };
-  for (const accessor of gltf.accessors ?? []) {
+  const read = new Set();
+  for (const mesh of listOf(gltf.meshes)) {
+    for (const primitive of listOf(mesh?.primitives)) {
+      for (const attributes of [primitive?.attributes, ...listOf(primitive?.targets)]) {
+        if (isObject(attributes)) for (const index of Object.values(attributes)) read.add(index);
+      }
+      read.add(primitive?.indices);
+    }
+  }
+  for (const skin of listOf(gltf.skins)) read.add(skin?.inverseBindMatrices);
+  for (const animation of listOf(gltf.animations)) {
+    for (const sampler of listOf(animation?.samplers)) read.add(sampler?.input).add(sampler?.output);
+  }
+  for (const [index, accessor] of listOf(gltf.accessors).entries()) {
+    if (!read.has(index) || !isObject(accessor)) continue;
     const size = (COMPONENT_BYTES[accessor.componentType] ?? 0) * (TYPE_COMPONENTS[accessor.type] ?? 0);
-    const view = viewStart(accessor.bufferView);
-    if (view && size > 0) mark(view.start + (accessor.byteOffset ?? 0), accessor.count ?? 0, size, view.stride ?? size);
+    const view = viewOf(accessor.bufferView);
+    if (view && size > 0) mark(view.marks, view.start + (accessor.byteOffset ?? 0), accessor.count ?? 0, size, view.stride ?? size);
     const sparse = accessor.sparse;
-    if (sparse) {
-      const indices = viewStart(sparse.indices?.bufferView), values = viewStart(sparse.values?.bufferView);
+    if (isObject(sparse)) {
+      const indices = viewOf(sparse.indices?.bufferView), values = viewOf(sparse.values?.bufferView);
       const indexSize = COMPONENT_BYTES[sparse.indices?.componentType] ?? 0;
-      if (indices) mark(indices.start + (sparse.indices.byteOffset ?? 0), sparse.count ?? 0, indexSize, indexSize);
-      if (values && size > 0) mark(values.start + (sparse.values.byteOffset ?? 0), sparse.count ?? 0, size, size);
+      if (indices) mark(indices.marks, indices.start + (sparse.indices.byteOffset ?? 0), sparse.count ?? 0, indexSize, indexSize);
+      if (values && size > 0) mark(values.marks, values.start + (sparse.values.byteOffset ?? 0), sparse.count ?? 0, size, size);
     }
   }
-  for (const image of gltf.images ?? []) {
-    const view = viewStart(image.bufferView);
-    if (view) used.fill(1, Math.max(0, view.start), Math.min(bin.length, view.start + view.length));
+  for (const image of listOf(gltf.images)) {
+    const view = viewOf(image?.bufferView);
+    if (view) view.marks.fill(1, Math.max(0, view.start), Math.min(view.marks.length, view.start + view.length));
   }
-  let unused = 0;
-  for (let at = 0; at < bin.length; ) {
-    if (used[at]) {
-      at++;
-      continue;
+  return buffers.map((data, buffer) => {
+    if (!data) return 0;
+    const marks = used[buffer];
+    let unused = 0;
+    for (let at = 0; at < data.length; ) {
+      if (marks[at]) {
+        at++;
+        continue;
+      }
+      let end = at;
+      while (end < data.length && !marks[end]) end++;
+      const run = data.subarray(at, end);
+      if (run.length >= 4 || run.some((byte) => byte !== 0)) unused += run.length;
+      at = end;
     }
-    let end = at;
-    while (end < bin.length && !used[end]) end++;
-    const run = bin.subarray(at, end);
-    if (run.length >= 4 || run.some((byte) => byte !== 0)) unused += run.length;
-    at = end;
-  }
-  return unused;
+    return unused;
+  });
 }
 
 /**
@@ -457,15 +559,24 @@ function checkModelBytes(bytes, name, { textureLimit, byteLimit, triangleLimit }
   } catch {
     return [`${name}: the glTF JSON can't be read`];
   }
-  if (!gltf || typeof gltf !== 'object' || Array.isArray(gltf)) return [`${name}: the glTF JSON isn't an object`];
+  if (!isObject(gltf)) return [`${name}: the glTF JSON isn't an object`];
   const problems = gltfMetadata(gltf).map((finding) => `${name}: carries metadata: ${finding}`);
-  for (const key of Object.keys(gltf.asset ?? {})) {
+  for (const key of repeatedKeys(json)) problems.push(`${name}: carries metadata: glTF key written twice in one object: ${key}`);
+  for (const key of Object.keys(isObject(gltf.asset) ? gltf.asset : {})) {
     if (key !== 'version' && key !== 'extras' && key !== 'extensions') problems.push(`${name}: carries metadata: glTF asset field ${key}`);
   }
   problems.push(...fileProblems);
-  if (isGlb) {
-    const unused = unusedBinBytes(gltf, bin);
-    if (unused > 0) problems.push(`${name}: carries metadata: ${unused.toLocaleString('en-US')} unused bytes in the binary chunk`);
+  // Each buffer's bytes: a .glb file's first buffer is its binary chunk; any other is embedded as a data link.
+  const buffers = listOf(gltf.buffers).map((buffer, index) => {
+    if (isGlb && index === 0 && buffer?.uri === undefined) return bin;
+    const uri = buffer?.uri;
+    if (typeof uri === 'string' && /^data:[^,]*;base64,/.test(uri)) return Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64');
+    problems.push(typeof uri === 'string' ? `${name}: buffer ${index} is a separate file, not in the model (${uri})` : `${name}: buffer ${index}'s data can't be found`);
+    return null;
+  });
+  for (const [index, unused] of unusedBufferBytes(gltf, buffers).entries()) {
+    const where = isGlb && index === 0 && buffers[0] === bin ? 'the binary chunk' : `buffer ${index}`;
+    if (unused > 0) problems.push(`${name}: carries metadata: ${unused.toLocaleString('en-US')} unused bytes in ${where}`);
   }
   if (bytes.length > byteLimit) {
     problems.push(`${name}: ${bytes.length.toLocaleString('en-US')} bytes is more than ${byteLimit / 1000} KB (${byteLimit.toLocaleString('en-US')} bytes)`);
@@ -474,12 +585,14 @@ function checkModelBytes(bytes, name, { textureLimit, byteLimit, triangleLimit }
   if (triangles > triangleLimit) {
     problems.push(`${name}: ${triangles.toLocaleString('en-US')} triangles is more than ${triangleLimit.toLocaleString('en-US')}`);
   }
-  for (const [index, image] of (gltf.images ?? []).entries()) {
+  for (const [index, image] of listOf(gltf.images).entries()) {
     const label = `${name} texture ${index}`;
     let data = null;
+    if (!isObject(image)) continue; // already reported as a value glTF doesn't allow
     if (typeof image.bufferView === 'number') {
-      const view = gltf.bufferViews?.[image.bufferView];
-      if (view && view.buffer === 0) data = bin.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength);
+      const view = listOf(gltf.bufferViews)[image.bufferView];
+      const buffer = view && buffers[view.buffer];
+      if (buffer) data = buffer.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength);
     } else if (typeof image.uri === 'string' && image.uri.startsWith('data:')) {
       data = Buffer.from(image.uri.slice(image.uri.indexOf(',') + 1), 'base64');
     } else if (typeof image.uri === 'string') {
