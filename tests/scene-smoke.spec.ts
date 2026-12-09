@@ -450,6 +450,27 @@ test.describe('scene smoke test', () => {
     }
   });
 
+  test('frame timer stays at 30 when refreshes come a little fast', () => {
+    // A screen with a variable refresh rate, or the tests' 120 Hz stand-in that offers frames with a timer, can offer
+    // refreshes slightly more often than their rate says. Four refreshes 8.1 ms apart are 32.4 ms: past the 32 ms gap,
+    // so a timer that only counts from the last frame drew 30.9 a second (CI, PR 3d).
+    for (const every of [8, 8.1, 16, 16.2]) {
+      const timer = createFrameTimer();
+      const drawn: number[] = [];
+      for (let now = 0; now <= 10_000; now += every) if (timer.due(now)) drawn.push(now);
+      // The fastest stretch of 3 seconds, as the browser test measures it.
+      let fastest = 0;
+      for (let a = 0, b = 0; a < drawn.length; a++) {
+        while (b < drawn.length && drawn[b]! - drawn[a]! <= 3000) b++;
+        if (drawn[b - 1]! - drawn[a]! >= 2900) fastest = Math.max(fastest, (b - 1 - a) / ((drawn[b - 1]! - drawn[a]!) / 1000));
+      }
+      expect(drawn.length, `${every} ms apart, frames in 10 s`).toBeLessThanOrEqual(301);
+      expect(fastest, `${every} ms apart, fastest 3 s`).toBeLessThanOrEqual(30.05);
+      expect(drawn.length, `${every} ms apart, still about 30 a second`).toBeGreaterThan(250);
+      for (let i = 1; i < drawn.length; i++) expect(drawn[i]! - drawn[i - 1]!, `${every} ms apart`).toBeGreaterThanOrEqual(MIN_FRAME_MS);
+    }
+  });
+
   test('scene draws only approved text', () => {
     const approved = approvedText();
     // Nothing is approved yet (AC-49), so the scene draws no text at all.
