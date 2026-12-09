@@ -1,0 +1,20 @@
+# Dependabot keeps the GitHub actions in .github/workflows/ up to date.
+# - Once a month it checks every action for a newer release and opens one pull request with all of them.
+# - It keeps the pin style: a full commit SHA with the version in a trailing comment.
+# - It proposes a release only once it is at least a week old: a hijacked release is usually caught and pulled by then.
+# - Its pull requests run CI but get no preview: deploy.yml skips pull requests by Dependabot. Actions only deploy.yml
+#   uses (upload-artifact, download-artifact) first run in the deploy after the merge; if one breaks, the run stops
+#   before the upload and the live site stays as it was.
+# npm packages are not covered here.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+      timezone: Europe/Stockholm
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ['*']
