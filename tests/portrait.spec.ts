@@ -88,7 +88,7 @@ test('portrait hidden without a photo, optimized with one', async ({ page }) => 
       { type: 'eXIf', data: madeUpExif() },
       { type: 'tEXt', data: Buffer.from('Comment\0Made-up test text', 'latin1') },
     ]));
-    expect(checkFile(testImage), 'the source image carries metadata').toEqual([
+    expect(checkFile(testImage, { portrait: true }), 'the source image carries metadata').toEqual([
       'neutral-test.png: carries metadata: EXIF',
       'neutral-test.png: carries metadata: GPS',
       'neutral-test.png: carries metadata: text (tEXt)',

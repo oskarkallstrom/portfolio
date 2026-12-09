@@ -140,8 +140,8 @@ function pngChunk(type, data) {
   return Buffer.concat([length, body, crc]);
 }
 
-/** A grey PNG of width × height, with `extra` chunks before the image data. */
-function png(width, height, extra = []) {
+/** A grey PNG of width × height, with `extra` chunks before the image data. `level` 0 stores the pixels uncompressed. */
+function png(width, height, extra = [], level = undefined) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
@@ -153,7 +153,7 @@ function png(width, height, extra = []) {
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     pngChunk('IHDR', header),
     ...extra,
-    pngChunk('IDAT', deflateSync(rows)),
+    pngChunk('IDAT', deflateSync(rows, level === undefined ? {} : { level })),
     pngChunk('IEND', Buffer.alloc(0)),
   ]);
 }
@@ -235,6 +235,10 @@ const files = {
   'text.png': png(8, 8, [pngChunk('tEXt', Buffer.from('Comment\0Made-up test text', 'latin1'))]),
   'exif-xmp.webp': webpWithExifAndXmp(),
   'too-large.png': png(1700, 4),
+  // Within the portrait's 1600 px, but over the 512 px that every other image of the owner gets (AC-48, from PR 4).
+  'over-512-px.png': png(600, 4),
+  // Within 512 px, but over 50 KB (50,000 bytes): plain grey, stored without compression.
+  'over-50-kb.png': png(130, 130, [], 0),
   'extras.gltf': Buffer.from(
     `${JSON.stringify({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: 'head', extras: { note: 'Made-up test extras' } }] }, null, 2)}\n`,
   ),

@@ -5,7 +5,8 @@ import { expect, test } from '@playwright/test';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { checkBuiltFiles, checkFile, checkPersonalFolder, contentImages, sha256 } from '../scripts/personal-images.mjs';
+import { checkBuiltFiles, checkFile, checkPersonalFolder, contentImages, portraitFromProfile, sha256 } from '../scripts/personal-images.mjs';
+import { loadProfile } from './helpers';
 import { isInPersonalFolder } from '../src/lib/schemas';
 
 const FIXTURES = 'tests/fixtures/personal-images';
@@ -13,6 +14,12 @@ const FIXTURES = 'tests/fixtures/personal-images';
 test('personal images are approved, small and carry no metadata', () => {
   const folder = checkPersonalFolder();
   expect(folder.problems, `src/assets/personal/ (${folder.files.length} file(s))`).toEqual([]);
+
+  // The checker gives 1600 px to the file the portrait field names, read the same way as the site's own schema reads it.
+  const portrait = loadProfile().portrait?.image ?? '';
+  expect(portraitFromProfile(readFileSync('src/content/profile.md', 'utf8')), 'the portrait field, as the checker reads it').toBe(
+    portrait ? portrait.replace(/^\.\.\/assets\/personal\//, '') : null,
+  );
 
   // The schema takes a portrait only from that folder (tested in full in content-schema.spec.ts).
   expect(isInPersonalFolder('../assets/personal/portrait.webp')).toBe(true);
@@ -39,7 +46,10 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
     'comment.jpg': ['comment.jpg: carries metadata: comment'],
     'text.png': ['text.png: carries metadata: text (tEXt)'],
     'exif-xmp.webp': ['exif-xmp.webp: carries metadata: EXIF', 'exif-xmp.webp: carries metadata: XMP'],
-    'too-large.png': ['too-large.png: 1700×4 px is larger than 1600 px on its long side'],
+    // Every image other than the portrait: at most 512 px on its long side and 50 KB, whatever its name (from PR 4).
+    'too-large.png': ['too-large.png: 1700×4 px is larger than 512 px on its long side'],
+    'over-512-px.png': ['over-512-px.png: 600×4 px is larger than 512 px on its long side'],
+    'over-50-kb.png': ['over-50-kb.png: 50,898 bytes is more than 50 KB (50,000 bytes)'],
     'extras.gltf': ['extras.gltf: carries metadata: glTF extras at nodes[0].extras'],
     'texture-exif-gps.glb': ['texture-exif-gps.glb texture 0: carries metadata: EXIF', 'texture-exif-gps.glb texture 0: carries metadata: GPS'],
     'texture-too-large.glb': ['texture-too-large.glb texture 0: 1100×4 px is larger than 1024 px on its long side'],
@@ -62,6 +72,29 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
   for (const [file, problems] of Object.entries(expected)) {
     expect(checkFile(join(FIXTURES, file)), file).toEqual(problems);
   }
+  // The file the portrait field names: at most 1600 px on its long side, with no limit on bytes. Metadata is checked
+  // the same way.
+  const asPortrait: Record<string, string[]> = {
+    'too-large.png': ['too-large.png: 1700×4 px is larger than 1600 px on its long side'],
+    'over-512-px.png': [],
+    'over-50-kb.png': [],
+    'clean.jpg': [],
+    'exif-gps.jpg': ['exif-gps.jpg: carries metadata: EXIF', 'exif-gps.jpg: carries metadata: GPS'],
+  };
+  for (const [file, problems] of Object.entries(asPortrait)) {
+    expect(checkFile(join(FIXTURES, file), { portrait: true }), `${file} as the portrait`).toEqual(problems);
+  }
+
+  // The portrait field, read from made-up content files.
+  const profile = (portraitBlock: string) => `---\nname: "Made-up Name"\n${portraitBlock}\nemail: ""\n---\n\nMade-up bio.\n`;
+  expect(portraitFromProfile(profile('portrait:\n  image: "../assets/personal/me.webp"\n  alt: "Made-up alt"'))).toBe('me.webp');
+  expect(portraitFromProfile(profile("portrait:\n  alt: 'Made-up alt'\n  image: '../assets/personal/sub/me.jpg' # a comment"))).toBe('sub/me.jpg');
+  expect(portraitFromProfile(profile('portrait:\n  image: ""\n  alt: ""')), 'an empty field').toBe(null);
+  expect(portraitFromProfile(profile('portrait:\n  # image: "../assets/personal/me.webp"\n  alt: ""')), 'a commented-out field').toBe(null);
+  expect(portraitFromProfile(profile('')), 'no portrait block').toBe(null);
+  expect(portraitFromProfile(profile('portrait:\n  image: "../assets/me.webp"')), 'outside the personal folder').toBe(null);
+  expect(portraitFromProfile(profile('cover:\n  image: "../assets/personal/me.webp"')), 'an image field in another block').toBe(null);
+  expect(portraitFromProfile('No front matter.\nportrait:\n  image: "../assets/personal/me.webp"'), 'outside the front matter').toBe(null);
 
   // Images written into a content file's text (made-up text).
   expect(contentImages('A bio with ![Me at work](../assets/me.jpg) inside.')).toEqual(['![Me at work](../assets/me.jpg)']);
@@ -87,6 +120,24 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
 
     approve([{ file: 'portrait.jpg', sha256: fingerprint }]);
     expect(checkPersonalFolder(folder).problems, 'an approved, clean file').toEqual([]);
+
+    // The size limit follows the portrait field, never the file's name (AC-48).
+    const sized = join(dir, 'sized');
+    mkdirSync(sized);
+    copyFileSync(join(FIXTURES, 'over-512-px.png'), join(sized, 'portrait.png'));
+    copyFileSync(join(FIXTURES, 'over-50-kb.png'), join(sized, 'me.png'));
+    const list = ['portrait.png', 'me.png'].map((file) => ({ file, sha256: sha256(readFileSync(join(sized, file))) }));
+    writeFileSync(join(sized, 'approved.json'), JSON.stringify({ files: list }));
+    expect(checkPersonalFolder(sized, { portrait: 'portrait.png' }).problems, 'the portrait field names portrait.png').toEqual([
+      'me.png: 50,898 bytes is more than 50 KB (50,000 bytes)',
+    ]);
+    expect(checkPersonalFolder(sized, { portrait: 'me.png' }).problems, 'the portrait field names me.png').toEqual([
+      'portrait.png: 600×4 px is larger than 512 px on its long side',
+    ]);
+    expect(checkPersonalFolder(sized, { portrait: null }).problems, 'no portrait set').toEqual([
+      'me.png: 50,898 bytes is more than 50 KB (50,000 bytes)',
+      'portrait.png: 600×4 px is larger than 512 px on its long side',
+    ]);
 
     const changed = readFileSync(join(folder, 'portrait.jpg'));
     changed[changed.length - 3] = (changed[changed.length - 3] ?? 0) ^ 0xff;

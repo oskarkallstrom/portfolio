@@ -1,23 +1,32 @@
-// Checks images and 3D models of the owner (SPEC.md, "Personal images and models", AC-48), in plain Node:
+// Checks the images of the owner, the portrait and the face photo, and any later 3D model of the owner (SPEC.md,
+// "Personal images and models", AC-48), in plain Node:
 // - every file in src/assets/personal/ is listed in approved.json with the SHA-256 the owner approved, and matches it;
 // - no file carries metadata: EXIF (and GPS), XMP, IPTC, comments, PNG text chunks, thumbnails, any other segment,
 //   chunk or box that doesn't describe how to draw the image, data after the end of the image (such as a phone's extra
-//   pictures), or
-//   glTF `extras`, also in the texture images packed inside a .glb file;
-// - images stay within their size limit: 1600 px on the long side, 1024 px for a 3D model's textures.
+//   pictures), or glTF `extras`, also in the texture images packed inside a .glb file;
+// - images stay within their size limit: the file the portrait field in src/content/profile.md names at most 1600 px on
+//   its long side; every other image (the face photo) at most 512 px on its long side and 50 KB, whatever its name, so
+//   renaming a file can't get around the limit; a 3D model's textures at most 1024 px.
 //
-// Show a file's fingerprint, size and any metadata before approving it:
+// Show a file's fingerprint, size and any metadata before approving it (it gets the portrait's limit only if it is the
+// file the portrait field names):
 //   node scripts/personal-images.mjs <file>...
 // Check the folder (what the test does):
 //   node scripts/personal-images.mjs --check
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { basename, extname, join, relative } from 'node:path';
+import { basename, extname, join, posix, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const PERSONAL_FOLDER = 'src/assets/personal';
 export const APPROVED_FILE = 'approved.json';
-export const IMAGE_LIMIT = 1600;
+export const PROFILE_FILE = 'src/content/profile.md';
+/** The file the portrait field names: pixels on its long side. */
+export const PORTRAIT_LIMIT = 1600;
+/** Every other image of the owner, such as the face photo: pixels on its long side, and bytes (50 KB, 1 KB = 1,000 bytes,
+ *  as in the site's other budgets). */
+export const IMAGE_LIMIT = 512;
+export const IMAGE_BYTES = 50_000;
 export const TEXTURE_LIMIT = 1024;
 
 const IMAGE_TYPES = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif']);
@@ -280,9 +289,10 @@ function extrasPaths(value, path = '') {
 
 /**
  * Checks one image's bytes: metadata and size. Returns problems as text.
- * @param {Buffer} bytes @param {string} name @param {number} limit (Infinity for no size limit)
+ * @param {Buffer} bytes @param {string} name @param {number} limit pixels on the long side (Infinity for none)
+ * @param {number} [byteLimit] bytes (Infinity for none)
  */
-function checkImageBytes(bytes, name, limit) {
+function checkImageBytes(bytes, name, limit, byteLimit = Infinity) {
   const problems = [];
   const kind = sniff(bytes);
   const findings =
@@ -293,6 +303,9 @@ function checkImageBytes(bytes, name, limit) {
   if (!size) problems.push(`${name}: size can't be read`);
   else if (Math.max(size.width, size.height) > limit) {
     problems.push(`${name}: ${size.width}×${size.height} px is larger than ${limit} px on its long side`);
+  }
+  if (bytes.length > byteLimit) {
+    problems.push(`${name}: ${bytes.length.toLocaleString('en-US')} bytes is more than ${byteLimit / 1000} KB (${byteLimit.toLocaleString('en-US')} bytes)`);
   }
   return problems;
 }
@@ -344,18 +357,72 @@ function checkModelBytes(bytes, name, textureLimit) {
 }
 
 /**
- * Checks one file of the owner's images or models for metadata and, unless `sizes` is false, size.
+ * Checks one file of the owner's images or models for metadata and, unless `sizes` is false, size. An image gets the
+ * portrait's limit only with `portrait: true`; otherwise the stricter limit for every other image.
  * @param {string} file
- * @param {{ sizes?: boolean }} [options]
+ * @param {{ sizes?: boolean, portrait?: boolean }} [options]
  * @returns {string[]} problems as text; empty when the file passes
  */
-export function checkFile(file, { sizes = true } = {}) {
+export function checkFile(file, { sizes = true, portrait = false } = {}) {
   const bytes = readFileSync(file);
   const extension = extname(file).toLowerCase();
   const name = basename(file);
   if (MODEL_TYPES.has(extension)) return checkModelBytes(bytes, name, sizes ? TEXTURE_LIMIT : Infinity);
-  if (IMAGE_TYPES.has(extension)) return checkImageBytes(bytes, name, sizes ? IMAGE_LIMIT : Infinity);
-  return [`${name}: not an allowed type (${[...IMAGE_TYPES, ...MODEL_TYPES].join(', ')})`];
+  if (!IMAGE_TYPES.has(extension)) return [`${name}: not an allowed type (${[...IMAGE_TYPES, ...MODEL_TYPES].join(', ')})`];
+  if (!sizes) return checkImageBytes(bytes, name, Infinity);
+  return portrait ? checkImageBytes(bytes, name, PORTRAIT_LIMIT) : checkImageBytes(bytes, name, IMAGE_LIMIT, IMAGE_BYTES);
+}
+
+/** Drops a YAML comment (# outside quotes, at the start or after a space), as the tests' content reader does. */
+function stripComment(line) {
+  let quote = '';
+  for (let index = 0; index < line.length; index++) {
+    const char = line[index];
+    if (quote) {
+      if (char === '\\' && quote === '"') index++;
+      else if (char === quote) quote = '';
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === '#' && (index === 0 || /\s/.test(line[index - 1] ?? ''))) {
+      return line.slice(0, index);
+    }
+  }
+  return line;
+}
+
+/**
+ * The file the portrait field names, relative to src/assets/personal/, or null when it names none. Reads only the
+ * `image:` line of the `portrait:` block in the content file's front matter. Anything it can't read counts as no
+ * portrait, which gives every image the stricter limit, so a misread makes the check fail rather than pass. The test
+ * compares it with the site's own schema.
+ * @param {string} text a content file, such as src/content/profile.md
+ * @returns {string | null}
+ */
+export function portraitFromProfile(text) {
+  const front = text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (!front) return null;
+  const lines = (front[1] ?? '').split(/\r?\n/).map(stripComment);
+  const start = lines.findIndex((line) => /^portrait:\s*$/.test(line));
+  if (start < 0) return null;
+  let value = null;
+  for (const line of lines.slice(start + 1)) {
+    if (line.trim() === '') continue;
+    if (!/^\s/.test(line)) break;
+    const entry = line.match(/^\s+image:\s*(.*?)\s*$/);
+    if (entry) value = entry[1] ?? '';
+  }
+  if (value === null) return null;
+  const quoted = value.match(/^"(.*)"$|^'(.*)'$/);
+  const path = (quoted ? (quoted[1] ?? quoted[2] ?? '') : value).trim();
+  if (!path || path.includes('\\') || path.includes('://') || path.startsWith('/')) return null;
+  const resolved = posix.normalize(posix.join('src/content', path));
+  const folder = `${PERSONAL_FOLDER}/`;
+  return resolved.startsWith(folder) && resolved.length > folder.length ? resolved.slice(folder.length) : null;
+}
+
+/** The file the portrait field in src/content/profile.md names, relative to src/assets/personal/, or null. */
+export function portraitFile() {
+  return existsSync(PROFILE_FILE) ? portraitFromProfile(readFileSync(PROFILE_FILE, 'utf8')) : null;
 }
 
 /**
@@ -370,10 +437,13 @@ export function contentImages(text) {
 
 /**
  * Checks the personal folder: every file listed with the approved fingerprint, matching it, and passing checkFile.
+ * `portrait` is the file the portrait field names, relative to the folder (null for none); by default it is read from
+ * src/content/profile.md.
  * @param {string} [folder]
+ * @param {{ portrait?: string | null }} [options]
  * @returns {{ files: string[], problems: string[] }}
  */
-export function checkPersonalFolder(folder = PERSONAL_FOLDER) {
+export function checkPersonalFolder(folder = PERSONAL_FOLDER, { portrait = portraitFile() } = {}) {
   const problems = [];
   const approvedPath = join(folder, APPROVED_FILE);
   if (!existsSync(approvedPath)) return { files: [], problems: [`${APPROVED_FILE} is missing from ${folder}`] };
@@ -400,7 +470,7 @@ export function checkPersonalFolder(folder = PERSONAL_FOLDER) {
     const expected = listed.get(file);
     if (!expected) problems.push(`${file}: not listed in ${APPROVED_FILE}`);
     else if (sha256(readFileSync(join(folder, file))) !== expected) problems.push(`${file}: SHA-256 differs from the approved fingerprint`);
-    problems.push(...checkFile(join(folder, file)));
+    problems.push(...checkFile(join(folder, file), { portrait: file === portrait }));
   }
   for (const file of listed.keys()) {
     if (!files.includes(file)) problems.push(`${file}: listed in ${APPROVED_FILE} but missing`);
@@ -429,11 +499,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.exit(problems.length > 0 ? 1 : 0);
   }
   let failed = false;
+  const portrait = portraitFile();
   for (const file of args) {
     const bytes = readFileSync(file);
-    const problems = checkFile(file);
+    const isPortrait = portrait !== null && resolve(file) === resolve(PERSONAL_FOLDER, portrait);
+    const problems = checkFile(file, { portrait: isPortrait });
     const size = imageSize(bytes);
-    console.log(`${file}\n  SHA-256: ${sha256(bytes)}\n  bytes: ${statSync(file).size}${size ? `\n  size: ${size.width}×${size.height} px` : ''}`);
+    const limits = isPortrait ? `the portrait's: ${PORTRAIT_LIMIT} px` : `${IMAGE_LIMIT} px and ${IMAGE_BYTES / 1000} KB`;
+    console.log(`${file}\n  SHA-256: ${sha256(bytes)}\n  bytes: ${statSync(file).size}${size ? `\n  size: ${size.width}×${size.height} px` : ''}\n  limits: ${limits}`);
     for (const problem of problems) console.log(`  problem: ${problem}`);
     if (problems.length === 0) console.log('  no metadata found, within size');
     failed ||= problems.length > 0;
