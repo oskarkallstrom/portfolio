@@ -11,8 +11,8 @@ import { createArt, type Art, type ArtRenderer, type EnvironmentBaker, type Poin
 import { DETAIL, detailFor, pixelRatioFor, type Detail } from '../src/scene/detail';
 import { takeBatch, VERTICES_PER_FRAME, weight } from '../src/scene/engine';
 import { createFrameTimer, MIN_FRAME_MS } from '../src/scene/frame-timer';
-import { boundingSphereOf } from '../src/scene/geometry';
-import type { FromWorker, MapData } from '../src/scene/protocol';
+import { boundingSphereOf, facadeGeometry } from '../src/scene/geometry';
+import type { FromWorker, MapData, VertexData } from '../src/scene/protocol';
 import { SEASONS, seasonFor, type Season } from '../src/scene/season';
 import { approvedText } from '../src/scene/text';
 import type { Canvas2D, MakeCanvas } from '../src/scene/textures';
@@ -421,6 +421,39 @@ test.describe('scene smoke test', () => {
     }
     expect(boundingSphereOf(new Float32Array(0)), 'no vertices').toEqual([0, 0, 0, 0]);
     expect(compared, 'pieces compared').toBeGreaterThan(0);
+  });
+
+  test('the house waits for the facade from the background thread and draws it as sent', () => {
+    // The background thread cuts the facade's openings (AC-39); until its facade arrives, the setup step yields false
+    // (try again next frame) instead of making it on the page.
+    const scene = new Scene();
+    const camera = new PerspectiveCamera(40, 1440 / 900, 0.1, 6000);
+    let sent: VertexData | undefined;
+    const setup = createArt({ season: 'summer', advent: false, light: true, renderer: fakeRenderer(), scene, camera, detail: 'low', environment: fakeEnvironment(), makeCanvas: recordingCanvas([]), facade: () => sent });
+    let step = setup.next(), waits = 0;
+    while (!step.done && waits < 3) {
+      if (step.value === false) waits++;
+      step = setup.next();
+    }
+    expect(waits, 'steps that waited for the facade').toBe(3);
+    // As the background thread sends it: the shape's arrays, moved over to the page.
+    const made = facadeGeometry();
+    const array = (name: string) => made.getAttribute(name).array as Float32Array<ArrayBuffer>;
+    const data = { position: array('position'), normal: array('normal'), uv: array('uv') };
+    sent = structuredClone({ ...data, sphere: boundingSphereOf(data.position) }, { transfer: [data.position.buffer, data.normal.buffer, data.uv.buffer] });
+    while (!step.done) step = setup.next();
+    const facades: Mesh[] = [];
+    scene.traverse((ob) => {
+      if (ob instanceof Mesh && ob.geometry.getAttribute('position')?.array === sent!.position) facades.push(ob);
+    });
+    expect(facades.length, 'one mesh draws the facade as sent').toBe(1);
+    const geometry = facades[0]!.geometry as BufferGeometry;
+    const fresh = facadeGeometry();
+    for (const name of ['position', 'normal', 'uv'])
+      expect(Array.from(geometry.getAttribute(name).array), `${name} as the page would make it`).toEqual(Array.from(fresh.getAttribute(name).array));
+    fresh.computeBoundingSphere();
+    expect(geometry.boundingSphere!.center.toArray(), 'bounding sphere centre').toEqual(fresh.boundingSphere!.center.toArray());
+    expect(geometry.boundingSphere!.radius, 'bounding sphere radius').toBe(fresh.boundingSphere!.radius);
   });
 
   test('frame timer caps at 30 at 60 and 120 Hz', () => {

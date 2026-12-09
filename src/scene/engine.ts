@@ -5,7 +5,7 @@ import { Group, Mesh, PerspectiveCamera, PMREMGenerator, Scene, Texture, WebGLRe
 import { createArt, type Art, type Pointer } from './art';
 import { pixelRatioFor, type Detail } from './detail';
 import { createFrameTimer } from './frame-timer';
-import type { FromWorker, ToWorker } from './protocol';
+import type { FromWorker, ToWorker, VertexData } from './protocol';
 import { seasonFor, type Season } from './season';
 
 export interface SceneOptions {
@@ -132,7 +132,9 @@ export function startScene(o: SceneOptions): SceneHandle {
     renderer.dispose();
     throw error;
   }
-  const setup = createArt({ renderer, scene, camera, detail: o.detail, environment: pmrem, season, advent, light });
+  /** The house's facade, once the background thread has sent it. */
+  let facade: VertexData | undefined;
+  const setup = createArt({ renderer, scene, camera, detail: o.detail, environment: pmrem, season, advent, light, facade: () => facade });
   let art: Art | null = null;
 
   const send = (message: ToWorker) => worker.postMessage(message);
@@ -262,8 +264,9 @@ export function startScene(o: SceneOptions): SceneHandle {
     const start = performance.now();
     const quick = () => performance.now() - start < STEP_BUDGET_MS;
     if (!a) {
+      // A step that yields false is waiting for the background thread: it is tried again in the next frame.
       let step = setup.next();
-      while (!step.done && quick()) step = setup.next();
+      while (!step.done && step.value !== false && quick()) step = setup.next();
       if (!step.done) return null;
       art = step.value;
       // The theme may have changed while the scene was setting up.
@@ -360,6 +363,7 @@ export function startScene(o: SceneOptions): SceneHandle {
   };
   worker.onmessage = (e: MessageEvent<FromWorker>) => {
     if (e.data.type === 'error') fail(new Error(e.data.message));
+    else if (e.data.type === 'facade') facade = e.data.data;
     else queue.push(e.data);
   };
   worker.onerror = (e) => fail(new Error(e.message || 'background thread failed'));

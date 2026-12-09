@@ -60,6 +60,8 @@ export interface Lane {
 
 /** From the background thread to the page, in this order. */
 export type FromWorker =
+  /** The house's facade, made while the map file downloads: cutting its 47 openings is long work (AC-39). Sent first. */
+  | { type: 'facade'; data: VertexData }
   /** Where the house stands (its facade centre and turn) and the centre of the opening orbit. */
   | { type: 'site'; x: number; z: number; th: number; cen: [number, number, number] }
   | { type: 'mesh'; kind: CityMesh | GroundLayer; data: VertexData }

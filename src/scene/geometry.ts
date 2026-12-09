@@ -1,6 +1,6 @@
 // Small helpers shared by the page (house and room) and the background thread (the city).
 // Ported from the design.
-import { BufferAttribute, BufferGeometry, Color, Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Euler, ExtrudeGeometry, Matrix4, Path, Quaternion, Shape, Vector3 } from 'three';
 
 // The house on the made-up street is built in its own frame: the facade's left edge at HX0, the
 // street side towards +z, six storeys. The camera ends at the window in bay TB on floor TF (the
@@ -37,6 +37,40 @@ export const WX = HX0 + 4.5 * BAY;
 export const FLOOR = FL0 + 2 * FLH;
 export const TF = 3;
 export const TB = 4;
+
+/** The house's windows above the ground floor, floor by floor: the window's centre across, its sill, its floor (1 to 5)
+ *  and its bay (0 to 6). */
+export function houseWindows(): [number, number, number, number][] {
+  const wins: [number, number, number, number][] = [];
+  for (let f = 1; f <= 5; f++) for (let b = 0; b < 7; b++) wins.push([(b + 0.5) * BAY, FL0 + (f - 1) * FLH + 0.85, f, b]);
+  return wins;
+}
+
+/** The house's facade: a wall 0.6 m thick with the 35 windows, the portal and the six shop windows cut out. Cutting
+ *  the 47 openings is long work on a slow phone, so the background thread makes it while the map file downloads
+ *  (AC-39); the page makes it itself only when it runs without one (the smoke test). */
+export function facadeGeometry(): ExtrudeGeometry {
+  const shape = new Shape();
+  shape.moveTo(0, 0); shape.lineTo(HW, 0); shape.lineTo(HW, HH); shape.lineTo(0, HH); shape.lineTo(0, 0);
+  for (const w of houseWindows()) {
+    const h = new Path();
+    h.moveTo(w[0] - 0.625, w[1]); h.lineTo(w[0] + 0.625, w[1]); h.lineTo(w[0] + 0.625, w[1] + 1.9); h.lineTo(w[0] - 0.625, w[1] + 1.9); h.lineTo(w[0] - 0.625, w[1]);
+    shape.holes.push(h);
+  }
+  const PXC = 3.5 * BAY;
+  {
+    const h = new Path();
+    h.moveTo(PXC - 0.95, 0.12); h.lineTo(PXC + 0.95, 0.12); h.lineTo(PXC + 0.95, 2.6); h.absarc(PXC, 2.6, 0.95, 0, Math.PI, false); h.lineTo(PXC - 0.95, 0.12);
+    shape.holes.push(h);
+  }
+  for (let b = 0; b < 7; b++)
+    if (b !== 3) {
+      const x = (b + 0.5) * BAY, h = new Path();
+      h.moveTo(x - 1.15, 0.7); h.lineTo(x + 1.15, 0.7); h.lineTo(x + 1.15, 3.4); h.lineTo(x - 1.15, 3.4); h.lineTo(x - 1.15, 0.7);
+      shape.holes.push(h);
+    }
+  return new ExtrudeGeometry(shape, { depth: 0.6, bevelEnabled: false, curveSegments: 12 });
+}
 
 export const C = (hex: string): Color => new Color(hex);
 export const V3 = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);

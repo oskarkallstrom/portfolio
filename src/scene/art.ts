@@ -12,7 +12,7 @@ import {
 } from 'three';
 import { buildingIndex, type BuildingIndex } from './buildings';
 import { DETAIL, type Detail } from './detail';
-import { BAY, C, FL0, FLH, FLOOR, HH, HW, HX0, HZ, merge, sm, TB, TF, tm, V3, WX, type MergeItem } from './geometry';
+import { BAY, C, facadeGeometry, FL0, FLH, FLOOR, HH, HW, houseWindows, HX0, HZ, merge, sm, TB, TF, tm, V3, WX, type MergeItem } from './geometry';
 import { MOVER_STRIDE, PED_STRIDE, TREE_STRIDE, type FromWorker, type Lane, type Lights, type VertexData } from './protocol';
 import { Random } from './random';
 import { SEASONS, type Season } from './season';
@@ -42,6 +42,8 @@ export interface ArtOptions extends Look {
   detail: Detail;
   environment: EnvironmentBaker;
   makeCanvas?: MakeCanvas;
+  /** The house's facade from the background thread, once it has arrived. Without this option the page makes it. */
+  facade?: () => VertexData | undefined;
 }
 
 /** The mouse: its position from -1 to 1 across the window, if it is over the page. */
@@ -159,9 +161,21 @@ const SKY_FRAGMENT = [
 ].join('\n');
 const SKY_VERTEX = 'varying vec3 vDir;\nvoid main() { vec4 wp = modelMatrix * vec4(position, 1.0); vDir = wp.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * wp; gl_Position.z = gl_Position.w; }';
 
+/** A shape from the background thread, ready to draw. */
+function geometryOf(d: VertexData): BufferGeometry {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(d.position, 3));
+  g.setAttribute('normal', new BufferAttribute(d.normal, 3));
+  if (d.uv) g.setAttribute('uv', new BufferAttribute(d.uv, 2));
+  if (d.color) g.setAttribute('color', new BufferAttribute(d.color, 3));
+  if (d.sphere) g.boundingSphere = new Sphere(new Vector3(d.sphere[0], d.sphere[1], d.sphere[2]), d.sphere[3]);
+  return g;
+}
+
 /** Sets the scene up, one step per `yield`, and returns it ready to draw. Run it to the end before
- *  calling anything on the result. */
-export function* createArt(o: ArtOptions): Generator<void, Art> {
+ *  calling anything on the result. A step that yields `false` is waiting for the background thread: try it again in
+ *  the next frame. */
+export function* createArt(o: ArtOptions): Generator<void | false, Art> {
   const { renderer, scene, camera } = o;
   const detail = DETAIL[o.detail];
   const rng = new Random();
@@ -196,6 +210,8 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
 
   // ---------- textures ----------
   const tx: Textures = yield* paintTextures(o.makeCanvas ?? domCanvas, rng, Math.min(8, renderer.capabilities.getMaxAnisotropy()), {});
+  // The sky, its light and the sun are a step of their own after the last texture (AC-39).
+  yield;
 
   // ---------- sky with clouds, environment, lights ----------
   const U3 = () => ({ value: V3(0, 0, 0) });
@@ -241,31 +257,18 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
   const hero = new Group();
   hero.position.set(HX0, 0, HZ);
   site.add(hero);
-  const shape = new Shape();
-  shape.moveTo(0, 0); shape.lineTo(HW, 0); shape.lineTo(HW, HH); shape.lineTo(0, HH); shape.lineTo(0, 0);
-  const wins: [number, number, number, number][] = [];
-  for (let f = 1; f <= 5; f++) for (let b = 0; b < 7; b++) wins.push([(b + 0.5) * BAY, FL0 + (f - 1) * FLH + 0.85, f, b]);
-  for (const w of wins) {
-    const h = new Path();
-    h.moveTo(w[0] - 0.625, w[1]); h.lineTo(w[0] + 0.625, w[1]); h.lineTo(w[0] + 0.625, w[1] + 1.9); h.lineTo(w[0] - 0.625, w[1] + 1.9); h.lineTo(w[0] - 0.625, w[1]);
-    shape.holes.push(h);
-  }
-  const PXC = 3.5 * BAY;
-  {
-    const h = new Path();
-    h.moveTo(PXC - 0.95, 0.12); h.lineTo(PXC + 0.95, 0.12); h.lineTo(PXC + 0.95, 2.6); h.absarc(PXC, 2.6, 0.95, 0, Math.PI, false); h.lineTo(PXC - 0.95, 0.12);
-    shape.holes.push(h);
-  }
-  for (let b = 0; b < 7; b++)
-    if (b !== 3) {
-      const x = (b + 0.5) * BAY, h = new Path();
-      h.moveTo(x - 1.15, 0.7); h.lineTo(x + 1.15, 0.7); h.lineTo(x + 1.15, 3.4); h.lineTo(x - 1.15, 3.4); h.lineTo(x - 1.15, 0.7);
-      shape.holes.push(h);
-    }
+  const wins = houseWindows();
   const plaster = std({ color: C('#D6AE76'), map: tx.stucco, roughness: 0.92 });
-  const facade = mesh(new ExtrudeGeometry(shape, { depth: 0.6, bevelEnabled: false, curveSegments: 12 }), plaster, hero, 0, 0, -0.6);
+  // The background thread makes the facade (facadeGeometry); until it has arrived, this step waits a frame at a time.
+  let madeFacade = o.facade?.();
+  while (o.facade && !madeFacade) {
+    yield false;
+    madeFacade = o.facade();
+  }
+  const facade = mesh(madeFacade ? geometryOf(madeFacade) : facadeGeometry(), plaster, hero, 0, 0, -0.6);
   facade.castShadow = facade.receiveShadow = true;
-  // Cutting the 47 openings out of the facade is a long step of its own on a slow phone (AC-39).
+  // The walls, trim and joinery are several steps of their own on a slow phone (AC-39): the walls and the trim on top,
+  // the windows floor by floor, then the ground floor.
   yield;
   for (const ob of [mesh(box(0.6, HH, 13.4), plaster, hero, 0.3, HH / 2, -7.3), mesh(box(0.6, HH, 13.4), plaster, hero, HW - 0.3, HH / 2, -7.3), mesh(box(HW, HH, 0.6), plaster, hero, HW / 2, HH / 2, -13.7)])
     ob.castShadow = ob.receiveShadow = true;
@@ -288,8 +291,9 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     if (f === 1) trimL.push([prism, new Matrix4().compose(V3(xc, y0 + 2.08, 0.06), new Quaternion(), V3(1.9 / 0.866, 0.5 / 0.75, 0.12))]);
     if (f === 2) bx(trimL, 1.7, 0.14, 0.2, xc, y0 + 2.18, 0.1);
     joinery(joinL, xc, y0, -0.16);
-    if (f === TF && w[3] === TB) { joinery(joinL, xc, y0, -0.5); continue; }
-    (rnd() < 0.45 ? gLit : gDark).push([new PlaneGeometry(1.2, 1.85), tm(xc, y0 + 0.95, -0.19)]);
+    if (f === TF && w[3] === TB) joinery(joinL, xc, y0, -0.5);
+    else (rnd() < 0.45 ? gLit : gDark).push([new PlaneGeometry(1.2, 1.85), tm(xc, y0 + 0.95, -0.19)]);
+    if (w[3] === 6) yield;
   }
   const BY = FL0 + FLH - 0.05;
   bx(trimL, 2.6, 0.16, 1.0, 3.5 * BAY, BY, 0.5);
@@ -307,7 +311,7 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     bx(darkL, 0.08, 2.7, 0.1, x - 1.1, 2.05, -0.18); bx(darkL, 0.08, 2.7, 0.1, x + 1.1, 2.05, -0.18); bx(darkL, 2.3, 0.08, 0.1, x, 3.36, -0.18); bx(darkL, 2.3, 0.1, 0.1, x, 0.74, -0.18); bx(darkL, 0.06, 2.7, 0.1, x, 2.05, -0.18);
     gShop.push([new PlaneGeometry(2.2, 2.6), tm(x, 2.05, -0.22)]);
   }
-  // Merging the trim, joinery and glass into one shape each gets a step of its own too.
+  // Merging the trim, then the joinery, then the rest into one shape each are steps of their own too.
   yield;
   const glassDark = std({ color: C('#28323C'), roughness: 0.06, metalness: 0.1 });
   const glassLit = std({ color: C('#28323C'), roughness: 0.06, metalness: 0.1, emissive: C('#FFB869'), emissiveIntensity: 0 });
@@ -319,7 +323,9 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     return ob;
   };
   addM(trimL, std({ color: C('#EEE3CB'), roughness: 0.85 }), true);
+  yield;
   addM(joinL, std({ color: C('#F4F1EA'), roughness: 0.45 }), true);
+  yield;
   addM(darkL, std({ color: C('#2E2622'), roughness: 0.6 }), true);
   addM(stoneL, std({ color: C('#8D8780'), roughness: 0.9 }), true);
   addM(gDark, glassDark); addM(gLit, glassLit); addM(gShop, shopGlass);
@@ -598,15 +604,6 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     water: waterMat, grass: grassMat, sand: sandMat, pave: paveMat, road: roadMat, path: pathMat,
   };
   cityMats.push(cityMat.upper, cityMat.ground, cityMat.modern);
-  const geometryOf = (d: VertexData): BufferGeometry => {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(d.position, 3));
-    g.setAttribute('normal', new BufferAttribute(d.normal, 3));
-    if (d.uv) g.setAttribute('uv', new BufferAttribute(d.uv, 2));
-    if (d.color) g.setAttribute('color', new BufferAttribute(d.color, 3));
-    if (d.sphere) g.boundingSphere = new Sphere(new Vector3(d.sphere[0], d.sphere[1], d.sphere[2]), d.sphere[3]);
-    return g;
-  };
   const lightsMat: Record<Lights, () => PointsMaterial> = {
     treeLights: () => new PointsMaterial({ size: 0.9, map: tx.dot, color: C('#FFD28A'), transparent: true, depthWrite: false, blending: AdditiveBlending }),
     streetGlow: () => new PointsMaterial({ size: 3.4, map: tx.dot, color: C('#FFC98A'), transparent: true, depthWrite: false, blending: AdditiveBlending }),
