@@ -2,8 +2,8 @@
 // never freezes while that happens (SPEC: "Performance plan", step 1). The page sends `fetch` as
 // soon as the scene starts and `build` once it has drawn its own part; the city comes back piece
 // by piece (see protocol.ts).
-import { boundingSphereOf, facadeGeometry } from './geometry';
-import type { F32, FromWorker, MapData, ToWorker } from './protocol';
+import { boundingSphereOf, facadeData } from './geometry';
+import type { FromWorker, MapData, ToWorker } from './protocol';
 import { buildWorld } from './world';
 
 interface WorkerScope {
@@ -31,10 +31,8 @@ scope.onmessage = (event) => {
     map.catch(() => {});
     // The house's facade while the map file downloads, so the page doesn't cut its openings itself (AC-39).
     try {
-      const facade = facadeGeometry();
-      const array = (name: string) => facade.getAttribute(name).array as F32;
-      const data = { position: array('position'), normal: array('normal'), uv: array('uv') };
-      scope.postMessage({ type: 'facade', data: { ...data, sphere: boundingSphereOf(data.position) } }, [data.position.buffer, data.normal.buffer, data.uv.buffer]);
+      const { data, transfer } = facadeData();
+      scope.postMessage({ type: 'facade', data }, transfer);
     } catch (error) {
       scope.postMessage({ type: 'error', message: error instanceof Error ? error.message : String(error) }, []);
     }

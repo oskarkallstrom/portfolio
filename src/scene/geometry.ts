@@ -1,6 +1,7 @@
 // Small helpers shared by the page (house and room) and the background thread (the city).
 // Ported from the design.
 import { BufferAttribute, BufferGeometry, Color, Euler, ExtrudeGeometry, Matrix4, Path, Quaternion, Shape, Vector3 } from 'three';
+import type { F32, VertexData } from './protocol';
 
 // The house on the made-up street is built in its own frame: the facade's left edge at HX0, the
 // street side towards +z, six storeys. The camera ends at the window in bay TB on floor TF (the
@@ -47,7 +48,7 @@ export function houseWindows(): [number, number, number, number][] {
 }
 
 /** The house's facade: a wall 0.6 m thick with the 35 windows, the portal and the six shop windows cut out. Cutting
- *  the 47 openings is long work on a slow phone, so the background thread makes it while the map file downloads
+ *  the 42 openings is long work on a slow phone, so the background thread makes it while the map file downloads
  *  (AC-39); the page makes it itself only when it runs without one (the smoke test). */
 export function facadeGeometry(): ExtrudeGeometry {
   const shape = new Shape();
@@ -70,6 +71,15 @@ export function facadeGeometry(): ExtrudeGeometry {
       shape.holes.push(h);
     }
   return new ExtrudeGeometry(shape, { depth: 0.6, bevelEnabled: false, curveSegments: 12 });
+}
+
+/** The facade as the background thread sends it to the page: its positions, normals and texture places, its bounding
+ *  sphere, and the buffers that move over with the message. */
+export function facadeData(): { data: VertexData; transfer: ArrayBuffer[] } {
+  const facade = facadeGeometry();
+  const array = (name: string) => facade.getAttribute(name).array as F32;
+  const position = array('position'), normal = array('normal'), uv = array('uv');
+  return { data: { position, normal, uv, sphere: boundingSphereOf(position) }, transfer: [position.buffer, normal.buffer, uv.buffer] };
 }
 
 export const C = (hex: string): Color => new Color(hex);

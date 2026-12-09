@@ -11,7 +11,7 @@ import { createArt, type Art, type ArtRenderer, type EnvironmentBaker, type Poin
 import { DETAIL, detailFor, pixelRatioFor, type Detail } from '../src/scene/detail';
 import { takeBatch, VERTICES_PER_FRAME, weight } from '../src/scene/engine';
 import { createFrameTimer, MIN_FRAME_MS } from '../src/scene/frame-timer';
-import { boundingSphereOf, facadeGeometry } from '../src/scene/geometry';
+import { boundingSphereOf, facadeData, facadeGeometry } from '../src/scene/geometry';
 import type { FromWorker, MapData, VertexData } from '../src/scene/protocol';
 import { SEASONS, seasonFor, type Season } from '../src/scene/season';
 import { approvedText } from '../src/scene/text';
@@ -436,11 +436,9 @@ test.describe('scene smoke test', () => {
       step = setup.next();
     }
     expect(waits, 'steps that waited for the facade').toBe(3);
-    // As the background thread sends it: the shape's arrays, moved over to the page.
-    const made = facadeGeometry();
-    const array = (name: string) => made.getAttribute(name).array as Float32Array<ArrayBuffer>;
-    const data = { position: array('position'), normal: array('normal'), uv: array('uv') };
-    sent = structuredClone({ ...data, sphere: boundingSphereOf(data.position) }, { transfer: [data.position.buffer, data.normal.buffer, data.uv.buffer] });
+    // As the background thread sends it (worker.ts posts facadeData()), moved over to the page.
+    const { data, transfer } = facadeData();
+    sent = structuredClone(data, { transfer });
     while (!step.done) step = setup.next();
     const facades: Mesh[] = [];
     scene.traverse((ob) => {
