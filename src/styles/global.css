@@ -869,14 +869,16 @@ main {
   min-height: 2.75rem;
 }
 
-/* The map credit: its own line at the bottom of the footer. */
-.site-footer .map-credit {
+/* The map credit and, on About, the head model's credit: each its own line at the bottom of the footer. */
+.site-footer .map-credit,
+.site-footer .head-credit {
   flex-basis: 100%;
   font-size: 0.8125rem;
 }
 
 /* Inline links in a line of text, at least 24px tall (WCAG 2.5.8). */
-.site-footer .map-credit a {
+.site-footer .map-credit a,
+.site-footer .head-credit a {
   display: inline-flex;
   min-height: 1.5rem;
 }

@@ -6,13 +6,14 @@
 // The browser parts of these criteria come with the scene on About in PR 3d.
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { BufferAttribute, BufferGeometry, InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight, Scene, Texture, type Object3D } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight, Scene, Texture, Vector3, type Object3D } from 'three';
 import { createArt, type Art, type ArtRenderer, type EnvironmentBaker, type Pointer } from '../src/scene/art';
 import { DETAIL, detailFor, pixelRatioFor, type Detail } from '../src/scene/detail';
 import { takeBatch, VERTICES_PER_FRAME, weight } from '../src/scene/engine';
-import { FACE_H, FACE_W, layPhoto, type Pixels } from '../src/scene/face';
+import { FIGURE_COLOURS } from '../src/scene/face';
 import { createFrameTimer, MIN_FRAME_MS } from '../src/scene/frame-timer';
 import { boundingSphereOf, facadeData, facadeGeometry } from '../src/scene/geometry';
+import { HEAD_PLACE, MODEL_LIMITS, readHead } from '../src/scene/head';
 import type { FromWorker, MapData, VertexData } from '../src/scene/protocol';
 import { SEASONS, seasonFor, type Season } from '../src/scene/season';
 import { approvedText } from '../src/scene/text';
@@ -32,20 +33,12 @@ const VERTICES_ON_0_187 = DESIGN.vertices - 9 * 30 - 9 * 36 + 24;
 
 // ---------- stand-ins ----------
 
-/** A canvas stand-in's pixels, kept on the canvas object so the tests can read them. */
-type PixelCanvas = HTMLCanvasElement & { pixels: Uint8ClampedArray };
-
-/** A 2D canvas that draws nothing and records every text it is asked to draw. It keeps pixels only for what is put
- *  there whole: putImageData, and drawImage of a picture that carries its own pixels (the face photo's stand-in). */
+/** A 2D canvas that draws nothing and records every text it is asked to draw. */
 const recordingCanvas = (texts: string[]): MakeCanvas => {
   const record = (text: unknown) => texts.push(String(text));
   return (width, height) => {
-    const canvas = { width, height, pixels: new Uint8ClampedArray(width * height * 4) } as unknown as PixelCanvas;
     const context = new Proxy({} as Record<PropertyKey, unknown>, {
       get(target, key) {
-        if (key === 'getImageData') return (_x: number, _y: number, w: number, h: number): Pixels => ({ width: w, height: h, data: canvas.pixels.slice() });
-        if (key === 'putImageData') return (image: Pixels) => canvas.pixels.set(image.data);
-        if (key === 'drawImage') return (image: Partial<PixelCanvas>) => image.pixels && canvas.pixels.set(image.pixels.subarray(0, canvas.pixels.length));
         if (key === 'fillText' || key === 'strokeText') return record;
         if (key === 'createLinearGradient' || key === 'createRadialGradient' || key === 'createConicGradient') return () => ({ addColorStop() {} });
         if (key === 'createPattern') return () => ({});
@@ -58,7 +51,7 @@ const recordingCanvas = (texts: string[]): MakeCanvas => {
         return true;
       },
     });
-    return { canvas, g: context as unknown as CanvasRenderingContext2D } satisfies Canvas2D;
+    return { canvas: { width, height } as HTMLCanvasElement, g: context as unknown as CanvasRenderingContext2D } satisfies Canvas2D;
   };
 };
 
@@ -525,80 +518,183 @@ test.describe('scene smoke test', () => {
     expect(approvedText({ screenTitle: 'A', board: ['B', undefined] })).toEqual(['A', 'B']);
   });
 
-  /** A made-up face photo (not a photo of anyone): one colour, opaque in the middle and transparent at the edges, where
-   *  its pixels are black, as an encoder may leave them. */
-  const neutralPhoto = (width: number, height: number, rgb: [number, number, number]): Pixels => {
-    const data = new Uint8ClampedArray(width * height * 4);
-    for (let y = 0; y < height; y++)
-      for (let x = 0; x < width; x++) {
-        const edge = Math.min(x, y, width - 1 - x, height - 1 - y) / 6;
-        const i = (y * width + x) * 4, alpha = Math.round(Math.min(1, edge) * 255);
-        if (alpha > 0) data.set([...rgb, alpha], i);
-      }
-    return { width, height, data };
+  /** A made-up model in the head model's own layout (a small pyramid, not anyone's head), with changes the reader must
+   *  refuse. Each change is applied to the JSON or to the finished file. */
+  interface MadeUp {
+    json?: (gltf: Record<string, unknown>) => void;
+    file?: (glb: Buffer) => Buffer;
+    triangles?: number;
+  }
+  const madeUpModel = ({ json, file, triangles = 4 }: MadeUp = {}): ArrayBuffer => {
+    const positions = Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]).buffer);
+    const colours = Buffer.from([220, 172, 151, 255, 78, 56, 41, 255, 220, 172, 151, 255, 116, 64, 42, 255]);
+    const pyramid = [0, 1, 2, 0, 1, 3, 0, 2, 3, 1, 2, 3];
+    const indices = Buffer.from(new Uint16Array(Array.from({ length: triangles * 3 }, (_, k) => pyramid[k % 12]!)).buffer);
+    const pad = (b: Buffer, fill: number) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, fill)]);
+    const bin = pad(Buffer.concat([positions, colours, indices]), 0);
+    const gltf: Record<string, unknown> = {
+      asset: { version: '2.0' },
+      buffers: [{ byteLength: positions.length + colours.length + indices.length }],
+      bufferViews: [
+        { buffer: 0, byteOffset: 0, byteLength: positions.length, byteStride: 12, target: 34962 },
+        { buffer: 0, byteOffset: positions.length, byteLength: colours.length, byteStride: 4, target: 34962 },
+        { buffer: 0, byteOffset: positions.length + colours.length, byteLength: indices.length, target: 34963 },
+      ],
+      accessors: [
+        { bufferView: 0, componentType: 5126, count: 4, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] },
+        { bufferView: 1, componentType: 5121, normalized: true, count: 4, type: 'VEC4' },
+        { bufferView: 2, componentType: 5123, count: triangles * 3, type: 'SCALAR' },
+      ],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 1 }, indices: 2, mode: 4 }] }],
+      nodes: [{ mesh: 0 }],
+      scenes: [{ nodes: [0] }],
+      scene: 0,
+    };
+    json?.(gltf);
+    const text = pad(Buffer.from(JSON.stringify(gltf)), 0x20);
+    const chunk = (type: string, data: Buffer) => {
+      const head = Buffer.alloc(8);
+      head.writeUInt32LE(data.length, 0);
+      head.write(type, 4, 'latin1');
+      return Buffer.concat([head, data]);
+    };
+    const body = Buffer.concat([chunk('JSON', text), chunk('BIN\0', bin)]);
+    const header = Buffer.alloc(12);
+    header.write('glTF', 0, 'latin1');
+    header.writeUInt32LE(2, 4);
+    header.writeUInt32LE(12 + body.length, 8);
+    const glb = file ? file(Buffer.concat([header, body])) : Buffer.concat([header, body]);
+    return glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length) as ArrayBuffer;
   };
-  /** The head's image filled with one colour. */
-  const headOf = (rgb: [number, number, number]): Pixels => {
-    const data = new Uint8ClampedArray(FACE_W * FACE_H * 4);
-    for (let i = 0; i < data.length; i += 4) data.set([...rgb, 255], i);
-    return { width: FACE_W, height: FACE_H, data };
+  /** The glTF JSON's accessors, buffer views and the mesh's one primitive, to change in a made-up model. */
+  type Gltf = { accessors: Record<string, unknown>[]; bufferViews: Record<string, unknown>[]; meshes: { primitives: Record<string, unknown>[] }[] };
+  const gltfOf = (gltf: Record<string, unknown>) => gltf as unknown as Gltf;
+  /** The file with its stated length set to its real length, after a change that adds bytes. */
+  const restate = (glb: Buffer) => {
+    glb.writeUInt32LE(glb.length, 8);
+    return glb;
   };
-  const at = (image: Pixels, x: number, y: number) => [...image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 3)];
-  const SKIN: [number, number, number] = [226, 185, 154];
+  /** The head model in the repo (AC-46). */
+  const HEAD_FILE = new URL('../src/assets/personal/head.glb', import.meta.url);
+  const headFile = () => {
+    const file = readFileSync(HEAD_FILE);
+    return file.buffer.slice(file.byteOffset, file.byteOffset + file.length) as ArrayBuffer;
+  };
 
-  test('face photo is laid on the front of the head only', () => {
-    // The front of the face is at x = FACE_W / 4; eye height is a little above the middle of the image.
-    const head = headOf(SKIN);
-    layPhoto(head, neutralPhoto(40, 50, [200, 40, 60]));
-    expect(at(head, FACE_W / 4, FACE_H / 2), 'the front of the face shows the photo').toEqual([200, 40, 60]);
-    expect(at(head, (FACE_W * 3) / 4, FACE_H / 2), 'the back of the head is untouched').toEqual(SKIN);
-    expect(at(head, 4, FACE_H / 2), 'the side of the head is untouched').toEqual(SKIN);
-    expect(at(head, FACE_W / 4, 2), 'the top of the head, under the hair cap, is untouched').toEqual(SKIN);
-    // The photo's transparent edge blends into the skin; its black, transparent pixels never darken it.
-    const darker: number[] = [];
-    for (let i = 0; i < head.data.length; i += 4) {
-      if (head.data[i]! < 199 || head.data[i + 1]! < 39 || head.data[i + 2]! < 59) darker.push(i / 4);
+  test('head reader reads the model and refuses other layouts', () => {
+    const real = readHead(headFile());
+    expect(real.indices.length / 3, 'the head model within the triangle limit').toBeLessThanOrEqual(MODEL_LIMITS.triangles);
+    expect(real.colours.length / 4, 'a colour for each corner').toBe(real.positions.length / 3);
+
+    const model = readHead(madeUpModel());
+    expect(Array.from(model.positions)).toEqual([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    expect(Array.from(model.colours.subarray(0, 4))).toEqual([220, 172, 151, 255]);
+    expect(Array.from(model.indices)).toEqual([0, 1, 2, 0, 1, 3, 0, 2, 3, 1, 2, 3]);
+    expect(readHead(madeUpModel({ triangles: MODEL_LIMITS.triangles })).indices.length, 'at the triangle limit').toBe(MODEL_LIMITS.triangles * 3);
+
+    const refused: Record<string, MadeUp> = {
+      'an extension (glTF XMP data)': { json: (g) => Object.assign(g, { extensionsUsed: ['KHR_xmp_json_ld'], extensions: { KHR_xmp_json_ld: { packets: [{}] } } }) },
+      'a material': { json: (g) => { g.materials = [{ pbrMetallicRoughness: {} }]; } },
+      'a texture': { json: (g) => Object.assign(g, { images: [{ bufferView: 0, mimeType: 'image/png' }], textures: [{ source: 0 }] }) },
+      'shading directions (another attribute)': { json: (g) => { gltfOf(g).meshes[0]!.primitives[0]!.attributes = { POSITION: 0, COLOR_0: 1, NORMAL: 0 }; } },
+      'no colours': { json: (g) => { gltfOf(g).meshes[0]!.primitives[0]!.attributes = { POSITION: 0 }; } },
+      'colours as numbers with a decimal point': { json: (g) => { gltfOf(g).accessors[1]!.componentType = 5126; } },
+      'two meshes': { json: (g) => { g.meshes = [...gltfOf(g).meshes, ...gltfOf(g).meshes]; } },
+      'lines, not triangles': { json: (g) => { gltfOf(g).meshes[0]!.primitives[0]!.mode = 1; } },
+      'interleaved corners': { json: (g) => { gltfOf(g).bufferViews[0]!.byteStride = 16; } },
+      'an accessor outside the file': { json: (g) => { gltfOf(g).accessors[0]!.count = 400; } },
+      // The last 2 bytes are the last triangle's last corner.
+      'a triangle naming a missing corner': { file: (glb) => { glb.writeUInt16LE(9, glb.length - 2); return glb; } },
+      'over the triangle limit': { triangles: MODEL_LIMITS.triangles + 1 },
+      'over the size limit': { file: (glb) => restate(Buffer.concat([glb, Buffer.alloc(MODEL_LIMITS.bytes)])) },
+      'an extra chunk': { file: (glb) => restate(Buffer.concat([glb, Buffer.from([4, 0, 0, 0]), Buffer.from('XTRA', 'latin1'), Buffer.from('more')])) },
+      'data after its stated length': { file: (glb) => Buffer.concat([glb, Buffer.from('after the end')]) },
+      'another file': { file: () => Buffer.from('not a model at all, just some text') },
+    };
+    for (const [what, change] of Object.entries(refused)) {
+      expect(() => readHead(madeUpModel(change)), `refuses a model with ${what}`).toThrow(/head model refused/);
     }
-    expect(darker, 'pixels darker than both the photo and the skin').toEqual([]);
-    // A fully transparent photo changes nothing.
-    const clear = headOf(SKIN);
-    layPhoto(clear, { width: 40, height: 50, data: new Uint8ClampedArray(40 * 50 * 4) });
-    expect(clear.data).toEqual(headOf(SKIN).data);
   });
 
-  test('figure keeps typing with the face photo', () => {
-    const { art, scene } = build({ season: 'autumn', advent: false, light: true }, 'low');
+  /** The figure's head, hands and cursor in a built scene. */
+  const figureOf = (scene: Scene) => {
     const named = (name: string) => {
       const found: Object3D[] = [];
-      scene.traverse((ob) => { if (ob.name === name) found.push(ob); });
+      scene.traverse((ob) => {
+        if (ob.name === name) found.push(ob);
+      });
       return found;
     };
     const [head] = named('figure-head');
-    const hands = named('figure-hand');
+    const hands = named('figure-hand') as Mesh[];
     const [cursor] = named('figure-cursor');
     expect(head && cursor && hands.length === 2, 'the head, both hands and the cursor').toBe(true);
-    const face = ((head!.children[0] as Mesh).material as MeshStandardMaterial).map!;
-    const version = face.version;
+    return { head: head!, hands, cursor: cursor!, model: () => named('figure-head-model')[0] as Mesh | undefined };
+  };
 
-    // The photo's stand-in carries its pixels; the canvas stand-in copies them when the photo is drawn on it.
-    const photo = neutralPhoto(48, 60, [40, 160, 150]);
-    art.setFace(Object.assign({ width: photo.width, height: photo.height }, { pixels: photo.data }) as unknown as HTMLCanvasElement);
-    expect(face.version, 'the head\'s image goes to the graphics card again').toBeGreaterThan(version);
-    const image = { width: FACE_W, height: FACE_H, data: (face.image as PixelCanvas).pixels };
-    expect(at(image, FACE_W / 4, FACE_H / 2), 'the photo is on the front of the head').toEqual([40, 160, 150]);
+  test('figure keeps typing with the head model', () => {
+    const { art, scene } = build({ season: 'autumn', advent: false, light: true }, 'low');
+    const { head, hands, cursor, model } = figureOf(scene);
+    const standIn = head.children.filter((part) => part.visible);
+    expect(standIn.length, 'the stand-in head: the round head, the hair cap and two ears').toBe(4);
+    expect(model(), 'no model yet').toBeUndefined();
+
+    art.setHead(readHead(headFile()));
+    const shown = model();
+    expect(shown, 'the model is on the figure').toBeDefined();
+    expect(shown!.parent, 'the model is in the head, so it bobs with it').toBe(head);
+    expect(shown!.scale.x, 'the model at its size').toBe(HEAD_PLACE.scale);
+    expect(standIn.every((part) => !part.visible), 'the stand-in head is hidden').toBe(true);
+    expect((shown!.material as MeshStandardMaterial).vertexColors, 'the model shows its own colours').toBe(true);
+    expect(shown!.geometry.getAttribute('normal'), 'shading directions worked out from the shape').toBeDefined();
+    const box = new Box3().setFromObject(shown!);
+    const size = box.getSize(new Vector3());
+    expect(size.y, 'about as tall as the stand-in head (0.25)').toBeGreaterThan(0.2);
+    expect(size.y, 'about as tall as the stand-in head (0.25)').toBeLessThan(0.3);
 
     // At the window, over two seconds: the hands keep typing, the head keeps bobbing and the cursor keeps blinking.
     const seen = { head: new Set<string>(), hands: new Set<string>(), cursor: new Set<boolean>() };
     for (let t = 0; t < 2; t += 0.05) {
       art.update(t, 1, 0.05, NO_MOUSE);
-      seen.head.add(head!.rotation.toArray().join());
+      seen.head.add(head.rotation.toArray().join());
       seen.hands.add(hands.map((hand) => hand.position.toArray().join()).join());
-      seen.cursor.add(cursor!.visible);
+      seen.cursor.add(cursor.visible);
     }
     expect(seen.head.size, 'the head bobs').toBeGreaterThan(30);
     expect(seen.hands.size, 'the hands type').toBeGreaterThan(30);
     expect([...seen.cursor].sort(), 'the cursor blinks').toEqual([false, true]);
-    expect(counts(scene).bad, 'no NaN with the face photo').toBe(0);
+    expect(counts(scene).bad, 'no NaN with the head model').toBe(0);
+    art.dispose();
+  });
+
+  test("the figure's skin is the model's skin colour", () => {
+    // The model's colours, from linear light back to the page's colours (sRGB), by how many corners have each.
+    const { colours } = readHead(headFile());
+    const toSrgb = (v: number) => {
+      const c = v / 255;
+      return Math.round((c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055) * 255);
+    };
+    const tally = new Map<string, number>();
+    for (let i = 0; i < colours.length; i += 4) {
+      const key = [colours[i]!, colours[i + 1]!, colours[i + 2]!].map(toSrgb).join();
+      tally.set(key, (tally.get(key) ?? 0) + 1);
+    }
+    // Its two main colours, the skin and the hair, in either order. Turned into 8-bit linear light and back, a colour
+    // can move by one level.
+    const main = [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([key]) => key.split(',').map(Number));
+    const rgb = (hex: string) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
+    const near = (hex: string) => main.some((colour) => colour.every((v, k) => Math.abs(v - rgb(hex)[k]!) <= 1));
+    expect(near(FIGURE_COLOURS.skin), `FIGURE_COLOURS.skin is one of the model's two main colours (${main.join(' and ')})`).toBe(true);
+    expect(near(FIGURE_COLOURS.hair), `FIGURE_COLOURS.hair is one of the model's two main colours (${main.join(' and ')})`).toBe(true);
+
+    // The neck and the hands are that skin colour, and the stand-in's hair cap that hair colour.
+    const { scene, art } = build({ season: 'summer', advent: false, light: true }, 'low');
+    const { head, hands } = figureOf(scene);
+    const hex = (ob: Object3D) => `#${((ob as Mesh).material as MeshStandardMaterial).color.getHexString().toUpperCase()}`;
+    expect(hands.map(hex), 'the hands').toEqual([FIGURE_COLOURS.skin, FIGURE_COLOURS.skin]);
+    const neck = head.parent!.children.filter((ob) => ob instanceof Mesh && ob.position.distanceTo(head.position) < 0.2 && ob !== head);
+    expect(neck.map(hex), 'the neck, just under the head').toContain(FIGURE_COLOURS.skin);
+    expect(head.children.map(hex), 'the stand-in hair cap').toContain(FIGURE_COLOURS.hair);
     art.dispose();
   });
 

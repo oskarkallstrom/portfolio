@@ -6,11 +6,11 @@
 //
 // The canvas carries what the scene shows as data attributes, for the browser tests: data-detail (full or low),
 // data-season (and data-christmas) from the first frame on, data-mode (day, night, or changing between them), data-view
-// (opening, path or window) and data-face (stand-in, or photo once the face photo is on the figure). It is decorative,
-// so it is hidden from assistive technology.
+// (opening, path or window) and data-head (stand-in, or model once the owner's head model is on the figure). It is
+// decorative, so it is hidden from assistive technology.
 import { detailFor } from './detail';
 import { startScene, type FrameInfo, type SceneHandle } from './engine';
-import { FACE_URL } from './face-url';
+import { HEAD_URL } from './head-url';
 
 /** The map file, on the site itself (public/map/vasastan.json). */
 const MAP_URL = '/map/vasastan.json';
@@ -61,7 +61,7 @@ export function start(webgl: Webgl): void {
   const { canvas, context } = webgl;
   canvas.className = 'scene-canvas';
   canvas.setAttribute('aria-hidden', 'true');
-  Object.assign(canvas.dataset, { detail, mode: isLight() ? 'day' : 'night', view: 'opening', face: 'stand-in' });
+  Object.assign(canvas.dataset, { detail, mode: isLight() ? 'day' : 'night', view: 'opening', head: 'stand-in' });
   const still = document.querySelector('.scene-still');
   if (still) still.after(canvas);
   else document.body.prepend(canvas);
@@ -122,7 +122,7 @@ export function start(webgl: Webgl): void {
     if (nextMode !== mode) canvas.dataset.mode = mode = nextMode;
     const nextView = frame.progress < 0.0005 ? 'opening' : frame.progress > 0.9995 ? 'window' : 'path';
     if (nextView !== view) canvas.dataset.view = view = nextView;
-    if (frame.face && canvas.dataset.face !== 'photo') canvas.dataset.face = 'photo';
+    if (frame.head && canvas.dataset.head !== 'model') canvas.dataset.head = 'model';
   };
 
   try {
@@ -130,7 +130,7 @@ export function start(webgl: Webgl): void {
       canvas,
       context,
       mapUrl: MAP_URL,
-      faceUrl: FACE_URL,
+      headUrl: HEAD_URL,
       detail,
       light: isLight(),
       date,

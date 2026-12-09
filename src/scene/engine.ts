@@ -6,6 +6,7 @@ import { createArt, type Art, type Pointer } from './art';
 import { pixelRatioFor, type Detail } from './detail';
 import { ROOM_AT } from './face';
 import { createFrameTimer } from './frame-timer';
+import { readHead, type HeadModel } from './head';
 import type { FromWorker, ToWorker, VertexData } from './protocol';
 import { seasonFor, type Season } from './season';
 
@@ -15,8 +16,8 @@ export interface SceneOptions {
   context?: WebGL2RenderingContext;
   /** The map file, on the site itself. */
   mapUrl: string;
-  /** The face photo, on the site itself (face-url.ts); without it the figure keeps the stand-in face. */
-  faceUrl?: string | null;
+  /** The head model, on the site itself (head-url.ts); without it the figure keeps the stand-in head. */
+  headUrl?: string | null;
   detail: Detail;
   /** Day for the light theme, night for the dark theme. */
   light: boolean;
@@ -42,8 +43,8 @@ export interface FrameInfo {
   /** The season the scene was built for, and whether it has its Christmas decorations. */
   season: Season;
   advent: boolean;
-  /** The face photo is on the figure (false: the stand-in face). */
-  face: boolean;
+  /** The head model is on the figure (false: the stand-in head). */
+  head: boolean;
 }
 
 export interface SceneHandle {
@@ -151,36 +152,35 @@ export function startScene(o: SceneOptions): SceneHandle {
   const timer = createFrameTimer();
   let t0 = 0, lt = 0, prog = 0, eased = 0, raf = 0, last = 0, quality = 1, sum = 0, count = 0, pausedAt = -1;
   let width = 0, height = 0, ratio = 0;
-  /** The face photo: asked for (at most once), and decoded and waiting to be drawn on the head, or drawn there. */
-  let faceAsked = false, faceShown = false;
-  let facePhoto: HTMLImageElement | null = null;
+  /** The head model: asked for (at most once), and read and waiting to go on the figure, or on it. */
+  let headAsked = false, headShown = false;
+  let headModel: HeadModel | null = null;
 
-  /** Asks for the face photo once, when the scroll first reaches the room and the first frame is drawn: right after the
-   *  first frame if the page opened past that point. A photo that fails to download or decode isn't asked for again,
-   *  and the stand-in face stays without an error. */
-  const askFace = () => {
-    if (faceAsked || stopped || !firstFrame || !o.faceUrl || prog < ROOM_AT) return;
-    faceAsked = true;
-    const photo = new Image();
-    photo.decoding = 'async';
-    photo.src = o.faceUrl;
-    photo.decode().then(
-      () => {
-        if (!stopped) facePhoto = photo;
-      },
-      () => {},
-    );
+  /** Asks for the head model once, when the scroll first reaches the room and the first frame is drawn: right after the
+   *  first frame if the page opened past that point. A model that fails to download or can't be read isn't asked for
+   *  again, and the stand-in head stays without an error. */
+  const askHead = () => {
+    if (headAsked || stopped || !firstFrame || !o.headUrl || prog < ROOM_AT) return;
+    headAsked = true;
+    fetch(o.headUrl)
+      .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(`HTTP ${response.status}`))))
+      .then((file) => {
+        if (!stopped) headModel = readHead(file);
+      })
+      .catch(() => {
+        // The stand-in head stays.
+      });
   };
-  /** Draws the decoded photo on the head, before a frame. If that fails the stand-in face stays; the scene goes on. */
-  const showFace = (a: Art) => {
-    if (!facePhoto) return;
-    const photo = facePhoto;
-    facePhoto = null;
+  /** Puts the model on the figure, before a frame. If that fails the stand-in head stays; the scene goes on. */
+  const showHead = (a: Art) => {
+    if (!headModel) return;
+    const model = headModel;
+    headModel = null;
     try {
-      a.setFace(photo);
-      faceShown = true;
+      a.setHead(model);
+      headShown = true;
     } catch {
-      // The stand-in face stays.
+      // The stand-in head stays.
     }
   };
 
@@ -348,16 +348,16 @@ export function startScene(o: SceneOptions): SceneHandle {
     const dt = firstFrame ? Math.min(0.1, Math.max(0, t - lt)) : 0;
     lt = t;
     eased += (prog - eased) * (firstFrame ? ease : 1);
-    showFace(a);
+    showHead(a);
     a.update(t, eased, dt, ptr);
     renderer.render(scene, camera);
     if (built && !firstFrame) {
       firstFrame = true;
       performance.mark(FIRST_FRAME_MARK);
       o.onFirstFrame?.();
-      askFace();
+      askHead();
     }
-    if (firstFrame) o.onFrame?.({ night: a.night, progress: eased, season, advent, face: faceShown });
+    if (firstFrame) o.onFrame?.({ night: a.night, progress: eased, season, advent, head: headShown });
   };
 
   const loop = (now: number) => {
@@ -386,7 +386,7 @@ export function startScene(o: SceneOptions): SceneHandle {
   const onScroll = () => {
     const max = document.documentElement.scrollHeight - window.innerHeight;
     prog = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
-    askFace();
+    askHead();
   };
   const onMove = (e: PointerEvent) => {
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);

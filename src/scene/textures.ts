@@ -1,8 +1,8 @@
 // The scene's painted textures: city facades, plaster, floorboards, the tiled stove, the desk
-// screen, the whiteboard, the poster and the figure's head with its stand-in face. Ported from the design. Each one is
+// screen, the whiteboard, the poster and the stand-in head's face. Ported from the design. Each one is
 // drawn in its own step (a `yield`), so the page can pause between them and stay responsive.
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Texture } from 'three';
-import { FACE_H, FACE_W, FIGURE_COLOURS } from './face';
+import { FIGURE_COLOURS } from './face';
 import type { Random } from './random';
 import { SCENE_TEXT } from './text';
 
@@ -39,8 +39,6 @@ export interface Textures {
   board: Texture;
   poster: Texture;
   face: Texture;
-  /** The canvas the head's image is painted on, so the face photo can be drawn over it later (art.ts). */
-  faceCanvas: Canvas2D;
 }
 
 /** A rounded rectangle path. */
@@ -52,12 +50,6 @@ export const rr = (g: CanvasRenderingContext2D, x: number, y: number, w: number,
   g.arcTo(x, y + h, x, y, r);
   g.arcTo(x, y, x + w, y, r);
   g.closePath();
-};
-
-/** The head's image without a face: skin all round, and the hair at the back of the head. */
-export const paintHead = (g: CanvasRenderingContext2D): void => {
-  g.fillStyle = FIGURE_COLOURS.skin; g.fillRect(0, 0, FACE_W, FACE_H);
-  g.fillStyle = FIGURE_COLOURS.hairBack; rr(g, 286, -30, 196, 205, 70); g.fill();
 };
 
 /** Paints every texture into `out`, one per step. The random draws follow the design's order. */
@@ -273,9 +265,11 @@ export function* paintTextures(make: MakeCanvas, rng: Random, anisotropy: number
     out.poster = tex(qC);
   }
   {
-    // The head with the stand-in face. It stays until the owner's face photo arrives, and if the photo fails (face.ts).
-    const faceCanvas = make(FACE_W, FACE_H), { canvas: hC, g: hx } = faceCanvas;
-    paintHead(hx);
+    // The stand-in head's face, in the head model's skin and hair colours. It stays until the owner's head model
+    // arrives, and if the model fails (face.ts).
+    const { canvas: hC, g: hx } = make(512, 256);
+    hx.fillStyle = FIGURE_COLOURS.skin; hx.fillRect(0, 0, 512, 256);
+    hx.fillStyle = FIGURE_COLOURS.hairBack; rr(hx, 286, -30, 196, 205, 70); hx.fill();
     for (const s of [-1, 1]) {
       const gr = hx.createRadialGradient(128 + s * 26, 150, 0, 128 + s * 26, 150, 14); gr.addColorStop(0, 'rgba(214,120,104,0.35)'); gr.addColorStop(1, 'rgba(214,120,104,0)');
       hx.fillStyle = gr; hx.fillRect(100 + s * 26, 120, 60, 60);
@@ -293,7 +287,6 @@ export function* paintTextures(make: MakeCanvas, rng: Random, anisotropy: number
     hx.save(); hx.clip(); hx.fillStyle = '#F4F1EA'; hx.fillRect(100, 156, 60, 9); hx.restore();
     hx.strokeStyle = '#A55A4E'; hx.lineWidth = 1.6; hx.stroke();
     out.face = tex(hC);
-    out.faceCanvas = faceCanvas;
   }
   return out as Textures;
 }

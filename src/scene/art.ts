@@ -12,12 +12,13 @@ import {
 } from 'three';
 import { buildingIndex, type BuildingIndex } from './buildings';
 import { DETAIL, type Detail } from './detail';
-import { FACE_H, FACE_W, FIGURE_COLOURS, layPhoto, ROOM_AT } from './face';
+import { FIGURE_COLOURS, ROOM_AT } from './face';
 import { BAY, C, facadeGeometry, FL0, FLH, FLOOR, HH, HW, houseWindows, HX0, HZ, merge, sm, TB, TF, tm, V3, WX, type MergeItem } from './geometry';
+import { HEAD_PLACE, type HeadModel } from './head';
 import { MOVER_STRIDE, PED_STRIDE, TREE_STRIDE, type FromWorker, type Lane, type Lights, type VertexData } from './protocol';
 import { Random } from './random';
 import { SEASONS, type Season } from './season';
-import { domCanvas, paintHead, paintTextures, type MakeCanvas, type Textures } from './textures';
+import { domCanvas, paintTextures, type MakeCanvas, type Textures } from './textures';
 import { laneAt, type LanePoint } from './world';
 
 /** What the scene needs from the renderer. The tests pass a stand-in. */
@@ -99,9 +100,9 @@ export interface Art {
   add(part: FromWorker): void;
   fit(width: number, height: number): void;
   recolor(look: Look): void;
-  /** Draws the face photo over the head's stand-in face (face.ts). If the photo's pixels can't be read it throws
-   *  before changing anything, so the stand-in face stays. */
-  setFace(photo: HTMLImageElement | ImageBitmap | HTMLCanvasElement): void;
+  /** Puts the owner's head model (head.ts) on the figure in place of the stand-in head: the round head, the hair cap
+   *  and the ears. */
+  setHead(model: HeadModel): void;
   /** The camera's distance, height angle and turn at time t (seconds) and scroll progress s (0 to 1). */
   camPose(t: number, s: number): { d: number; el: number; az: number };
   /** Moves everything to time t at scroll progress s; dt is the time since the last update. */
@@ -534,11 +535,19 @@ export function* createArt(o: ArtOptions): Generator<void | false, Art> {
   head.position.set(0, 1.27, 0.08);
   head.rotation.x = 0.12;
   D.add(head);
-  mesh(new SphereGeometry(0.112, 40, 28), std({ map: tx.face, roughness: 0.55 }), head).scale.set(0.92, 1.1, 1);
+  // The stand-in head, until the owner's head model takes its place (setHead).
+  const standIn: Object3D[] = [];
+  const headM = mesh(new SphereGeometry(0.112, 40, 28), std({ map: tx.face, roughness: 0.55 }), head);
+  headM.scale.set(0.92, 1.1, 1);
   const capM = mesh(new SphereGeometry(0.118, 32, 16, 0, Math.PI * 2, 0, 1.3), hairM, head);
   capM.scale.set(0.95, 1.12, 1.04);
   capM.rotation.x = -0.35;
-  for (const s of [-1, 1]) mesh(new SphereGeometry(0.025, 10, 8), skin, head, s * 0.103, 0, -0.005).scale.set(0.45, 1, 0.75);
+  standIn.push(headM, capM);
+  for (const s of [-1, 1]) {
+    const ear = mesh(new SphereGeometry(0.025, 10, 8), skin, head, s * 0.103, 0, -0.005);
+    ear.scale.set(0.45, 1, 0.75);
+    standIn.push(ear);
+  }
   const arms = [-1, 1].map((s) => {
     const el = V3(s * 0.25, 0.8, 0.22);
     limb(V3(s * 0.21, 1.0, 0.04), el, 0.065, 0.055, hood);
@@ -912,19 +921,18 @@ export function* createArt(o: ArtOptions): Generator<void | false, Art> {
         envN = -1;
       }
     },
-    setFace: (photo) => {
-      // An image's own size (its width and height can be the size it is shown at).
-      const width = 'naturalWidth' in photo ? photo.naturalWidth : photo.width;
-      const height = 'naturalHeight' in photo ? photo.naturalHeight : photo.height;
-      const { g: pg } = (o.makeCanvas ?? domCanvas)(width, height);
-      pg.drawImage(photo, 0, 0);
-      const pixels = pg.getImageData(0, 0, width, height);
-      const { g } = tx.faceCanvas;
-      paintHead(g);
-      const head = g.getImageData(0, 0, FACE_W, FACE_H);
-      layPhoto(head, pixels);
-      g.putImageData(head, 0, 0);
-      tx.face.needsUpdate = true;
+    setHead: (model) => {
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(model.positions, 3));
+      g.setAttribute('color', new BufferAttribute(model.colours, 4, true));
+      g.setIndex(new BufferAttribute(model.indices, 1));
+      // The file has no shading directions; they come from the shape.
+      g.computeVertexNormals();
+      const { scale, centre } = HEAD_PLACE;
+      const model3d = mesh(g, std({ vertexColors: true, roughness: 0.6 }), head, -centre.x * scale, -centre.y * scale, -centre.z * scale);
+      model3d.scale.setScalar(scale);
+      model3d.name = 'figure-head-model';
+      for (const part of standIn) part.visible = false;
     },
     dispose: () => {
       o.environment.dispose();
