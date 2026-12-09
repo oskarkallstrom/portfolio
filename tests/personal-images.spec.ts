@@ -25,6 +25,13 @@ test('personal images are approved, small and carry no metadata', () => {
   expect(isInPersonalFolder('../assets/personal/portrait.webp')).toBe(true);
   expect(isInPersonalFolder('../assets/portrait.webp')).toBe(false);
 
+  // The scene takes images only from that folder: every image file its code names is in src/assets/personal/ (the face
+  // photo, through src/scene/face-url.ts).
+  const sceneImages = readdirSync('src/scene')
+    .filter((name) => name.endsWith('.ts'))
+    .flatMap((name) => [...readFileSync(join('src/scene', name), 'utf8').matchAll(/['"`]([^'"`]*\.(?:\{[^}]*\}|webp|avif|jpe?g|png|gif|svg)(?:\?[^'"`]*)?)['"`]/gi)].map((match) => `${name}: ${match[1]}`));
+  expect(sceneImages, 'image files the scene names').toEqual(['face-url.ts: ../assets/personal/face.{webp,avif,jpg,png}']);
+
   // The portrait field is the only way into the pages: the content files' text holds no images of its own.
   for (const file of readdirSync('src/content').filter((name) => name.endsWith('.md'))) {
     expect(contentImages(readFileSync(join('src/content', file), 'utf8')), `images in ${file}`).toEqual([]);
