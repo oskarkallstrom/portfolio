@@ -52,7 +52,7 @@ jobs:
   test:
     name: Browser tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20 # The live scene draws on the processor here; the job took up to 13.5 minutes (PR 3d)
     steps:
       - uses: actions/checkout@v5
         with:
