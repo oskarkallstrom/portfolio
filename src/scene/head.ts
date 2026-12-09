@@ -34,6 +34,9 @@ const ALLOWED = new Set(['asset', 'buffers', 'bufferViews', 'accessors', 'meshes
 type Json = Record<string, unknown>;
 const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
+/** Whether any object in a JSON value has the key. */
+const hasKey = (value: unknown, key: string): boolean =>
+  Array.isArray(value) ? value.some((item) => hasKey(item, key)) : isObject(value) && (key in value || Object.values(value).some((item) => hasKey(item, key)));
 
 function refuse(why: string): never {
   throw new Error(`head model refused: ${why}`);
@@ -61,8 +64,13 @@ export function readHead(file: ArrayBuffer): HeadModel {
   }
   if (!isObject(gltf)) refuse('its JSON is not an object');
   for (const key of Object.keys(gltf)) if (!ALLOWED.has(key)) refuse(`it has ${key}`);
+  if (hasKey(gltf, 'extensions')) refuse('it has an extension');
   if (!isObject(gltf.asset) || gltf.asset.version !== '2.0') refuse('not glTF 2.0');
-  const { buffers, bufferViews, accessors, meshes } = gltf;
+  const { buffers, bufferViews, accessors, meshes, nodes } = gltf;
+  // One node that holds the mesh as it is: a node that moves, turns or scales it would be ignored here, so it is refused.
+  if (nodes !== undefined && (!Array.isArray(nodes) || nodes.length !== 1 || !isObject(nodes[0]) || Object.keys(nodes[0]).join() !== 'mesh' || nodes[0].mesh !== 0)) {
+    refuse('not one node that holds the mesh as it is');
+  }
   if (!Array.isArray(buffers) || buffers.length !== 1 || !isObject(buffers[0]) || 'uri' in buffers[0]) refuse('not one buffer in the file');
   if (!Array.isArray(bufferViews) || !Array.isArray(accessors)) refuse('no buffer views or accessors');
   if (!Array.isArray(meshes) || meshes.length !== 1 || !isObject(meshes[0])) refuse('not one mesh');

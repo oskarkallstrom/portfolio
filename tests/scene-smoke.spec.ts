@@ -600,6 +600,8 @@ test.describe('scene smoke test', () => {
       'no colours': { json: (g) => { gltfOf(g).meshes[0]!.primitives[0]!.attributes = { POSITION: 0 }; } },
       'colours as numbers with a decimal point': { json: (g) => { gltfOf(g).accessors[1]!.componentType = 5126; } },
       'two meshes': { json: (g) => { g.meshes = [...gltfOf(g).meshes, ...gltfOf(g).meshes]; } },
+      'an extension inside the mesh': { json: (g) => { gltfOf(g).meshes[0]!.primitives[0]!.extensions = { KHR_materials_variants: {} }; } },
+      'a node that moves the model': { json: (g) => { g.nodes = [{ mesh: 0, translation: [0, 1, 0] }]; } },
       'lines, not triangles': { json: (g) => { gltfOf(g).meshes[0]!.primitives[0]!.mode = 1; } },
       'interleaved corners': { json: (g) => { gltfOf(g).bufferViews[0]!.byteStride = 16; } },
       'an accessor outside the file': { json: (g) => { gltfOf(g).accessors[0]!.count = 400; } },
@@ -679,13 +681,18 @@ test.describe('scene smoke test', () => {
       const key = [colours[i]!, colours[i + 1]!, colours[i + 2]!].map(toSrgb).join();
       tally.set(key, (tally.get(key) ?? 0) + 1);
     }
-    // Its two main colours, the skin and the hair, in either order. Turned into 8-bit linear light and back, a colour
-    // can move by one level.
-    const main = [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([key]) => key.split(',').map(Number));
+    // Its two main colours are the skin and the hair; the skin is the lighter one. Turned into 8-bit linear light and
+    // back, a colour can move by one level.
+    const lightness = ([r, g, b]: number[]) => 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    const [skin, hair] = [...tally.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2)
+      .map(([key]) => key.split(',').map(Number))
+      .sort((a, b) => lightness(b) - lightness(a));
     const rgb = (hex: string) => [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
-    const near = (hex: string) => main.some((colour) => colour.every((v, k) => Math.abs(v - rgb(hex)[k]!) <= 1));
-    expect(near(FIGURE_COLOURS.skin), `FIGURE_COLOURS.skin is one of the model's two main colours (${main.join(' and ')})`).toBe(true);
-    expect(near(FIGURE_COLOURS.hair), `FIGURE_COLOURS.hair is one of the model's two main colours (${main.join(' and ')})`).toBe(true);
+    const near = (colour: number[], hex: string) => colour.every((v, k) => Math.abs(v - rgb(hex)[k]!) <= 1);
+    expect(near(skin!, FIGURE_COLOURS.skin), `the model's skin ${skin} is FIGURE_COLOURS.skin`).toBe(true);
+    expect(near(hair!, FIGURE_COLOURS.hair), `the model's hair ${hair} is FIGURE_COLOURS.hair`).toBe(true);
 
     // The neck and the hands are that skin colour, and the stand-in's hair cap that hair colour.
     const { scene, art } = build({ season: 'summer', advent: false, light: true }, 'low');
