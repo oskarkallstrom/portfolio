@@ -7,12 +7,12 @@ import {
   CylinderGeometry, DirectionalLight, DoubleSide, Euler, ExtrudeGeometry, Float32BufferAttribute, FogExp2, Group, HemisphereLight,
   IcosahedronGeometry, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Path,
   PCFShadowMap, PerspectiveCamera, PlaneGeometry, PointLight, Points, PointsMaterial, Quaternion, Scene, ShaderMaterial, Shape,
-  ShapeGeometry, SphereGeometry, TorusGeometry, Vector3, type Material, type MeshStandardMaterialParameters, type Object3D, type Texture,
+  ShapeGeometry, Sphere, SphereGeometry, TorusGeometry, Vector3, type Material, type MeshStandardMaterialParameters, type Object3D, type Texture,
   type WebGLRenderer,
 } from 'three';
 import { buildingIndex, type BuildingIndex } from './buildings';
 import { DETAIL, type Detail } from './detail';
-import { BAY, C, FL0, FLH, FLOOR, HH, HW, HX0, HZ, merge, sm, TB, TF, tm, V3, WX, type MergeItem } from './geometry';
+import { BAY, C, facadeGeometry, FL0, FLH, FLOOR, HH, HW, houseWindows, HX0, HZ, merge, sm, TB, TF, tm, V3, WX, type MergeItem } from './geometry';
 import { MOVER_STRIDE, PED_STRIDE, TREE_STRIDE, type FromWorker, type Lane, type Lights, type VertexData } from './protocol';
 import { Random } from './random';
 import { SEASONS, type Season } from './season';
@@ -42,6 +42,8 @@ export interface ArtOptions extends Look {
   detail: Detail;
   environment: EnvironmentBaker;
   makeCanvas?: MakeCanvas;
+  /** The house's facade from the background thread, once it has arrived. Without this option the page makes it. */
+  facade?: () => VertexData | undefined;
 }
 
 /** The mouse: its position from -1 to 1 across the window, if it is over the page. */
@@ -86,6 +88,8 @@ export interface Art {
   dpr: number;
   budget: number;
   world: World;
+  /** How far the scene is between day (0) and night (1) after the last update. */
+  night: number;
   /** The random generator, which carries on in the background thread and comes back with `done`. */
   rng: Random;
   /** How far the camera had to rise above a roof in the last update (for the tests). */
@@ -115,6 +119,10 @@ const SEA: Record<Season, SeasonLook> = {
 };
 
 const GROUND_LAYERS: readonly string[] = ['water', 'grass', 'sand', 'pave', 'road', 'path'];
+
+/** Seconds the change between day and night takes on the scene's clock (AC-33: the other mode within 2 seconds). It
+ *  is timed, not stepped per frame, so slow frames can't stretch it; the design eased by frame, which took about 2.6 s. */
+export const FADE_S = 1.2;
 
 const SKY_FRAGMENT = [
   'uniform vec3 uSun, uMoon, uDZen, uDHor, uNZen, uNHor; uniform float uNight, uTime, uCloud, uStars;',
@@ -153,9 +161,21 @@ const SKY_FRAGMENT = [
 ].join('\n');
 const SKY_VERTEX = 'varying vec3 vDir;\nvoid main() { vec4 wp = modelMatrix * vec4(position, 1.0); vDir = wp.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * wp; gl_Position.z = gl_Position.w; }';
 
+/** A shape from the background thread, ready to draw. */
+function geometryOf(d: VertexData): BufferGeometry {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(d.position, 3));
+  g.setAttribute('normal', new BufferAttribute(d.normal, 3));
+  if (d.uv) g.setAttribute('uv', new BufferAttribute(d.uv, 2));
+  if (d.color) g.setAttribute('color', new BufferAttribute(d.color, 3));
+  if (d.sphere) g.boundingSphere = new Sphere(new Vector3(d.sphere[0], d.sphere[1], d.sphere[2]), d.sphere[3]);
+  return g;
+}
+
 /** Sets the scene up, one step per `yield`, and returns it ready to draw. Run it to the end before
- *  calling anything on the result. */
-export function* createArt(o: ArtOptions): Generator<void, Art> {
+ *  calling anything on the result. A step that yields `false` is waiting for the background thread: try it again in
+ *  the next frame. */
+export function* createArt(o: ArtOptions): Generator<void | false, Art> {
   const { renderer, scene, camera } = o;
   const detail = DETAIL[o.detail];
   const rng = new Random();
@@ -190,6 +210,8 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
 
   // ---------- textures ----------
   const tx: Textures = yield* paintTextures(o.makeCanvas ?? domCanvas, rng, Math.min(8, renderer.capabilities.getMaxAnisotropy()), {});
+  // The sky, its light and the sun are a step of their own after the last texture (AC-39).
+  yield;
 
   // ---------- sky with clouds, environment, lights ----------
   const U3 = () => ({ value: V3(0, 0, 0) });
@@ -235,30 +257,19 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
   const hero = new Group();
   hero.position.set(HX0, 0, HZ);
   site.add(hero);
-  const shape = new Shape();
-  shape.moveTo(0, 0); shape.lineTo(HW, 0); shape.lineTo(HW, HH); shape.lineTo(0, HH); shape.lineTo(0, 0);
-  const wins: [number, number, number, number][] = [];
-  for (let f = 1; f <= 5; f++) for (let b = 0; b < 7; b++) wins.push([(b + 0.5) * BAY, FL0 + (f - 1) * FLH + 0.85, f, b]);
-  for (const w of wins) {
-    const h = new Path();
-    h.moveTo(w[0] - 0.625, w[1]); h.lineTo(w[0] + 0.625, w[1]); h.lineTo(w[0] + 0.625, w[1] + 1.9); h.lineTo(w[0] - 0.625, w[1] + 1.9); h.lineTo(w[0] - 0.625, w[1]);
-    shape.holes.push(h);
-  }
-  const PXC = 3.5 * BAY;
-  {
-    const h = new Path();
-    h.moveTo(PXC - 0.95, 0.12); h.lineTo(PXC + 0.95, 0.12); h.lineTo(PXC + 0.95, 2.6); h.absarc(PXC, 2.6, 0.95, 0, Math.PI, false); h.lineTo(PXC - 0.95, 0.12);
-    shape.holes.push(h);
-  }
-  for (let b = 0; b < 7; b++)
-    if (b !== 3) {
-      const x = (b + 0.5) * BAY, h = new Path();
-      h.moveTo(x - 1.15, 0.7); h.lineTo(x + 1.15, 0.7); h.lineTo(x + 1.15, 3.4); h.lineTo(x - 1.15, 3.4); h.lineTo(x - 1.15, 0.7);
-      shape.holes.push(h);
-    }
+  const wins = houseWindows();
   const plaster = std({ color: C('#D6AE76'), map: tx.stucco, roughness: 0.92 });
-  const facade = mesh(new ExtrudeGeometry(shape, { depth: 0.6, bevelEnabled: false, curveSegments: 12 }), plaster, hero, 0, 0, -0.6);
+  // The background thread makes the facade (facadeGeometry); until it has arrived, this step waits a frame at a time.
+  let madeFacade = o.facade?.();
+  while (o.facade && !madeFacade) {
+    yield false;
+    madeFacade = o.facade();
+  }
+  const facade = mesh(madeFacade ? geometryOf(madeFacade) : facadeGeometry(), plaster, hero, 0, 0, -0.6);
   facade.castShadow = facade.receiveShadow = true;
+  // The walls, trim and joinery are several steps of their own on a slow phone (AC-39): the walls and the trim on top,
+  // the windows floor by floor, then the ground floor.
+  yield;
   for (const ob of [mesh(box(0.6, HH, 13.4), plaster, hero, 0.3, HH / 2, -7.3), mesh(box(0.6, HH, 13.4), plaster, hero, HW - 0.3, HH / 2, -7.3), mesh(box(HW, HH, 0.6), plaster, hero, HW / 2, HH / 2, -13.7)])
     ob.castShadow = ob.receiveShadow = true;
   const trimL: MergeItem[] = [], joinL: MergeItem[] = [], darkL: MergeItem[] = [], stoneL: MergeItem[] = [], gDark: MergeItem[] = [], gLit: MergeItem[] = [], gShop: MergeItem[] = [];
@@ -280,8 +291,9 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     if (f === 1) trimL.push([prism, new Matrix4().compose(V3(xc, y0 + 2.08, 0.06), new Quaternion(), V3(1.9 / 0.866, 0.5 / 0.75, 0.12))]);
     if (f === 2) bx(trimL, 1.7, 0.14, 0.2, xc, y0 + 2.18, 0.1);
     joinery(joinL, xc, y0, -0.16);
-    if (f === TF && w[3] === TB) { joinery(joinL, xc, y0, -0.5); continue; }
-    (rnd() < 0.45 ? gLit : gDark).push([new PlaneGeometry(1.2, 1.85), tm(xc, y0 + 0.95, -0.19)]);
+    if (f === TF && w[3] === TB) joinery(joinL, xc, y0, -0.5);
+    else (rnd() < 0.45 ? gLit : gDark).push([new PlaneGeometry(1.2, 1.85), tm(xc, y0 + 0.95, -0.19)]);
+    if (w[3] === 6) yield;
   }
   const BY = FL0 + FLH - 0.05;
   bx(trimL, 2.6, 0.16, 1.0, 3.5 * BAY, BY, 0.5);
@@ -299,6 +311,8 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     bx(darkL, 0.08, 2.7, 0.1, x - 1.1, 2.05, -0.18); bx(darkL, 0.08, 2.7, 0.1, x + 1.1, 2.05, -0.18); bx(darkL, 2.3, 0.08, 0.1, x, 3.36, -0.18); bx(darkL, 2.3, 0.1, 0.1, x, 0.74, -0.18); bx(darkL, 0.06, 2.7, 0.1, x, 2.05, -0.18);
     gShop.push([new PlaneGeometry(2.2, 2.6), tm(x, 2.05, -0.22)]);
   }
+  // Merging the trim, then the joinery, then the rest into one shape each are steps of their own too.
+  yield;
   const glassDark = std({ color: C('#28323C'), roughness: 0.06, metalness: 0.1 });
   const glassLit = std({ color: C('#28323C'), roughness: 0.06, metalness: 0.1, emissive: C('#FFB869'), emissiveIntensity: 0 });
   const shopGlass = std({ color: C('#28323C'), roughness: 0.06, metalness: 0.1, emissive: C('#FFE2B8'), emissiveIntensity: 0 });
@@ -309,7 +323,9 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     return ob;
   };
   addM(trimL, std({ color: C('#EEE3CB'), roughness: 0.85 }), true);
+  yield;
   addM(joinL, std({ color: C('#F4F1EA'), roughness: 0.45 }), true);
+  yield;
   addM(darkL, std({ color: C('#2E2622'), roughness: 0.6 }), true);
   addM(stoneL, std({ color: C('#8D8780'), roughness: 0.9 }), true);
   addM(gDark, glassDark); addM(gLit, glassLit); addM(gShop, shopGlass);
@@ -355,6 +371,8 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
   ros.rotateX(Math.PI / 2);
   rL.push([ros, tm(WX + 0.3, FLOOR + RH - 0.03, RZ - 2.4)], [new CircleGeometry(0.24, 24).rotateX(Math.PI / 2), tm(WX + 0.3, FLOOR + RH - 0.01, RZ - 2.4)]);
   mesh(merge(rL), whiteM, room).receiveShadow = true;
+  // The room is several steps of its own on a slow phone (AC-39): its shell, then the furniture, then the desk.
+  yield;
   const curtainG = new PlaneGeometry(0.55, 2.5, 16, 1), cp = curtainG.attributes.position!;
   for (let i = 0; i < cp.count; i++) cp.setZ(i, 0.04 * Math.sin(cp.getX(i) * 26));
   curtainG.computeVertexNormals();
@@ -425,6 +443,7 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     advent.add(new Points(g, new PointsMaterial({ size: 0.05, map: tx.dot, color: C('#FFD08A'), transparent: true, depthWrite: false, blending: AdditiveBlending })));
   }
 
+  yield;
   // The desk, screens, lamp and the stand-in figure.
   const D = new Group();
   D.position.set(WX - 0.35, FLOOR, HZ - 1.9);
@@ -485,6 +504,8 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
   }
   const skin = std({ color: C('#E2B99A'), roughness: 0.6 }), hood = std({ color: C('#2F4E5E'), roughness: 0.85 }), pants = std({ color: C('#2B2F3A'), roughness: 0.9 }), hairM = std({ color: C('#7A5A3E'), roughness: 0.8 });
   const UP = V3(0, 1, 0);
+  // The figure is a step of its own.
+  yield;
   const limb = (a: Vector3, b: Vector3, r0: number, r1: number, m: Material) => {
     const v = new Vector3().subVectors(b, a), len = v.length(), ob = mesh(new CylinderGeometry(r1, r0, len, 14), m, D);
     ob.position.copy(a).addScaledVector(v, 0.5);
@@ -583,14 +604,6 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     water: waterMat, grass: grassMat, sand: sandMat, pave: paveMat, road: roadMat, path: pathMat,
   };
   cityMats.push(cityMat.upper, cityMat.ground, cityMat.modern);
-  const geometryOf = (d: VertexData): BufferGeometry => {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(d.position, 3));
-    g.setAttribute('normal', new BufferAttribute(d.normal, 3));
-    if (d.uv) g.setAttribute('uv', new BufferAttribute(d.uv, 2));
-    if (d.color) g.setAttribute('color', new BufferAttribute(d.color, 3));
-    return g;
-  };
   const lightsMat: Record<Lights, () => PointsMaterial> = {
     treeLights: () => new PointsMaterial({ size: 0.9, map: tx.dot, color: C('#FFD28A'), transparent: true, depthWrite: false, blending: AdditiveBlending }),
     streetGlow: () => new PointsMaterial({ size: 3.4, map: tx.dot, color: C('#FFC98A'), transparent: true, depthWrite: false, blending: AdditiveBlending }),
@@ -653,6 +666,9 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
         }
         trunkIM.count = crownIM.count = branchIM.count = n;
         for (const ob of [trunkIM, crownIM, branchIM]) {
+          // The trees never move, so the bounding sphere three.js would work out on the first frame that draws them is
+          // the same now, in a frame that draws nothing (AC-39).
+          ob.computeBoundingSphere();
           ob.castShadow = ob.receiveShadow = true;
           ob.frustumCulled = false;
           scene.add(ob);
@@ -661,6 +677,9 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
       }
       case 'points': {
         glows[part.kind] = ptsOf(part.positions, lightsMat[part.kind]());
+        // These lights never move: their bounding sphere is worked out now, in a frame that draws nothing, rather than
+        // by three.js on the first frame that draws them (AC-39).
+        glows[part.kind]!.geometry.computeBoundingSphere();
         break;
       }
       case 'landmarks': {
@@ -718,6 +737,9 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
         }
         headPts = ptsOf(new Float32Array(Math.max(1, NCAR + NBUS) * 6), new PointsMaterial({ size: 1.3, map: tx.dot, color: C('#FFF1D6'), transparent: true, depthWrite: false, blending: AdditiveBlending }));
         tailPts = ptsOf(new Float32Array(Math.max(1, NCAR + NBUS) * 6), new PointsMaterial({ size: 0.9, map: tx.dot, color: C('#FF2A1A'), transparent: true, depthWrite: false, blending: AdditiveBlending }));
+        // Hidden until the whole city is there and the cars have their places: three.js works out the lights' bounding
+        // sphere, which orders them among the see-through things, on the first frame that draws them, and never again.
+        headPts.visible = tailPts.visible = false;
         const pd = part.peds, NPED = pd.length / PED_STRIDE;
         W.peds = [];
         for (let i = 0; i < pd.length; i += PED_STRIDE) W.peds.push({ lane: part.lanes[pd[i]!]!, p: pd[i + 1]!, dir: pd[i + 2]!, v: pd[i + 3]!, off: pd[i + 4]! });
@@ -733,6 +755,7 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
         // The background thread drew the city's random numbers; carry on from where it stopped.
         rng.state = part.seed;
         W.ready = true;
+        if (headPts && tailPts) headPts.visible = tailPts.visible = true;
         applySeason();
         apply(nN);
         break;
@@ -784,7 +807,9 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
   };
   applySeason();
   const DAYHS = C('#BFD4EA'), NIGHTHS = C('#22304F'), NIGHTHG = C('#2A211A');
-  let nT = o.light ? 0 : 1, nN = nT, sNow = 0;
+  // nT: where day and night are heading (0 day, 1 night); nN: where they are. A change runs from fadeFrom, starting at
+  // the first update after it was asked for (fadeAt < 0 until then).
+  let nT = o.light ? 0 : 1, nN = nT, sNow = 0, fadeFrom = nN, fadeTo = nT, fadeAt = -1;
   const bakeEnv = (n: number) => {
     skyU.uNight.value = n;
     const r = o.environment.fromScene(envScene, 0.03, 0.1, 100);
@@ -830,6 +855,12 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     globe.material.emissiveIntensity = 0.2 + 2.8 * n;
   };
   apply(nN);
+  yield;
+  // Baking the sky into the reflected light renders it several times, so it has a step of its own. A bake of an empty
+  // scene first, in a step before it, prepares the baker's own shaders and targets, so the real bake has less to do
+  // (AC-39). The real bake clears every face, so the result is the same.
+  o.environment.fromScene(new Scene(), 0.03, 0.1, 100).dispose();
+  yield;
   bakeEnv(nN);
   yield;
 
@@ -857,6 +888,7 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     dpr: detail.maxPixelRatio,
     budget: 5e6,
     world: W,
+    night: nN,
     rng,
     lastNeed: 0,
     add,
@@ -892,8 +924,17 @@ export function* createArt(o: ArtOptions): Generator<void, Art> {
     },
     update: (t, s, dt, ptr) => {
       sNow = s;
-      nN = dt > 0 ? nN + (nT - nN) * (1 - Math.exp(-dt * 2.2)) : nT;
-      if (Math.abs(nN - nT) < 0.003) nN = nT;
+      if (dt <= 0) {
+        // Before the first frame with the whole city: straight to the mode asked for, so that frame is always in it.
+        nN = nT;
+        fadeAt = -1;
+      } else if (nN !== nT) {
+        if (fadeAt < 0 || fadeTo !== nT) { fadeFrom = nN; fadeTo = nT; fadeAt = t; }
+        const k = Math.min(1, Math.max(0, (t - fadeAt) / FADE_S));
+        nN = k >= 1 ? nT : fadeFrom + (nT - fadeFrom) * sm(0, 1, k);
+        if (k >= 1) fadeAt = -1;
+      }
+      api.night = nN;
       apply(nN);
       if (Math.abs(nN - envN) > 0.12 || (nN === nT && envN !== nN) || envSeason !== season) bakeEnv(nN);
       skyU.uNight.value = nN;

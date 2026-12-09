@@ -95,6 +95,8 @@ export function* paintTextures(make: MakeCanvas, rng: Random, anisotropy: number
     const { canvas: fC, g: fx } = make(1024, 512), { canvas: eC, g: ex } = make(1024, 512);
     fx.fillStyle = '#EEEBE4'; fx.fillRect(0, 0, 1024, 512);
     grain(fx, 1024, 512, 1800);
+    // The grain and the windows are a step each on a slow phone (AC-39).
+    yield;
     ex.fillStyle = '#000000'; ex.fillRect(0, 0, 1024, 512);
     for (let r = 0; r < 4; r++) {
       const f = 4 - r;

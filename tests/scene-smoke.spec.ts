@@ -6,12 +6,13 @@
 // The browser parts of these criteria come with the scene on About in PR 3d.
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { InstancedMesh, Mesh, PerspectiveCamera, PointLight, Scene, Texture, type BufferGeometry, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, InstancedMesh, Mesh, PerspectiveCamera, PointLight, Scene, Texture, type Object3D } from 'three';
 import { createArt, type Art, type ArtRenderer, type EnvironmentBaker, type Pointer } from '../src/scene/art';
 import { DETAIL, detailFor, pixelRatioFor, type Detail } from '../src/scene/detail';
 import { takeBatch, VERTICES_PER_FRAME, weight } from '../src/scene/engine';
 import { createFrameTimer, MIN_FRAME_MS } from '../src/scene/frame-timer';
-import type { FromWorker, MapData } from '../src/scene/protocol';
+import { boundingSphereOf, facadeData, facadeGeometry } from '../src/scene/geometry';
+import type { FromWorker, MapData, VertexData } from '../src/scene/protocol';
 import { SEASONS, seasonFor, type Season } from '../src/scene/season';
 import { approvedText } from '../src/scene/text';
 import type { Canvas2D, MakeCanvas } from '../src/scene/textures';
@@ -109,8 +110,8 @@ const render = (scene: Scene, camera: PerspectiveCamera) => {
 };
 
 /** Counts the shapes and their vertices, and the objects with a NaN anywhere: in a shape's points
- *  (meshes, lights and particles), in the place of any copy (trees, cars, buses, pedestrians), or
- *  in the object's own place in the world. */
+ *  (meshes, lights and particles) or their colours, in the place or the colour of any copy (trees,
+ *  cars, buses, pedestrians), or in the object's own place in the world. */
 const counts = (scene: Scene) => {
   let meshes = 0, vertices = 0, bad = 0;
   scene.updateMatrixWorld(true);
@@ -118,7 +119,13 @@ const counts = (scene: Scene) => {
     const geometry = (ob as { geometry?: BufferGeometry }).geometry;
     const position = geometry?.attributes.position;
     if (ob instanceof Mesh && position) { meshes++; vertices += position.count; }
-    const ok = (!position || finite(position.array)) && (!(ob instanceof InstancedMesh) || finite(ob.instanceMatrix.array)) && finite(ob.matrixWorld.elements);
+    const colour = geometry?.attributes.color;
+    const copies = ob instanceof InstancedMesh ? ob : null;
+    const ok =
+      (!position || finite(position.array)) &&
+      (!colour || finite(colour.array)) &&
+      (!copies || (finite(copies.instanceMatrix.array) && (!copies.instanceColor || finite(copies.instanceColor.array)))) &&
+      finite(ob.matrixWorld.elements);
     if (!ok) bad++;
   });
   return { meshes, vertices, bad };
@@ -225,6 +232,24 @@ test.describe('scene smoke test', () => {
           }
           art.dispose();
         }
+  });
+
+  test('the NaN check sees a bad colour', () => {
+    // The check in `counts` must catch a NaN in a copy's colour (a tree or a car) and in a shape's vertex colours.
+    const { art, scene } = build({ season: 'autumn', advent: false, light: true }, 'low');
+    expect(counts(scene).bad, 'a fresh city').toBe(0);
+    let copy: InstancedMesh | undefined, shape: Mesh | undefined;
+    scene.traverse((ob) => {
+      if (ob instanceof InstancedMesh && ob.instanceColor) copy ??= ob;
+      else if (ob instanceof Mesh && !(ob instanceof InstancedMesh) && ob.geometry.attributes.color) shape ??= ob;
+    });
+    expect(copy && shape, 'the city has coloured copies and coloured shapes').toBeTruthy();
+    copy!.instanceColor!.array[0] = NaN;
+    expect(counts(scene).bad, 'a NaN in a copy colour').toBe(1);
+    copy!.instanceColor!.array[0] = 0;
+    (shape!.geometry.attributes.color!.array as Float32Array)[0] = NaN;
+    expect(counts(scene).bad, 'a NaN in a vertex colour').toBe(1);
+    art.dispose();
   });
 
   test('camera path never enters a building', () => {
@@ -381,6 +406,54 @@ test.describe('scene smoke test', () => {
     }
   });
 
+  test('the background thread works out bounding spheres exactly as three.js does', () => {
+    // The page uses them to sort what it draws; the same numbers keep the same order, so the same image.
+    let compared = 0;
+    for (const detail of ['full', 'low'] as const) {
+      buildWorld(map(), { detail, seed: 1 }, (part) => {
+        if (part.type !== 'mesh') return;
+        const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(part.data.position, 3));
+        geometry.computeBoundingSphere();
+        const { center, radius } = geometry.boundingSphere!;
+        expect(boundingSphereOf(part.data.position), `${detail} ${part.kind}`).toEqual([center.x, center.y, center.z, radius]);
+        compared++;
+      });
+    }
+    expect(boundingSphereOf(new Float32Array(0)), 'no vertices').toEqual([0, 0, 0, 0]);
+    expect(compared, 'pieces compared').toBeGreaterThan(0);
+  });
+
+  test('the house waits for the facade from the background thread and draws it as sent', () => {
+    // The background thread cuts the facade's openings (AC-39); until its facade arrives, the setup step yields false
+    // (try again next frame) instead of making it on the page.
+    const scene = new Scene();
+    const camera = new PerspectiveCamera(40, 1440 / 900, 0.1, 6000);
+    let sent: VertexData | undefined;
+    const setup = createArt({ season: 'summer', advent: false, light: true, renderer: fakeRenderer(), scene, camera, detail: 'low', environment: fakeEnvironment(), makeCanvas: recordingCanvas([]), facade: () => sent });
+    let step = setup.next(), waits = 0;
+    while (!step.done && waits < 3) {
+      if (step.value === false) waits++;
+      step = setup.next();
+    }
+    expect(waits, 'steps that waited for the facade').toBe(3);
+    // As the background thread sends it (worker.ts posts facadeData()), moved over to the page.
+    const { data, transfer } = facadeData();
+    sent = structuredClone(data, { transfer });
+    while (!step.done) step = setup.next();
+    const facades: Mesh[] = [];
+    scene.traverse((ob) => {
+      if (ob instanceof Mesh && ob.geometry.getAttribute('position')?.array === sent!.position) facades.push(ob);
+    });
+    expect(facades.length, 'one mesh draws the facade as sent').toBe(1);
+    const geometry = facades[0]!.geometry as BufferGeometry;
+    const fresh = facadeGeometry();
+    for (const name of ['position', 'normal', 'uv'])
+      expect(Array.from(geometry.getAttribute(name).array), `${name} as the page would make it`).toEqual(Array.from(fresh.getAttribute(name).array));
+    fresh.computeBoundingSphere();
+    expect(geometry.boundingSphere!.center.toArray(), 'bounding sphere centre').toEqual(fresh.boundingSphere!.center.toArray());
+    expect(geometry.boundingSphere!.radius, 'bounding sphere radius').toBe(fresh.boundingSphere!.radius);
+  });
+
   test('frame timer caps at 30 at 60 and 120 Hz', () => {
     expect(MIN_FRAME_MS).toBe(32);
     for (const hz of [60, 120, 144, 240]) {
@@ -405,6 +478,27 @@ test.describe('scene smoke test', () => {
         // A refresh that comes a little early can cost a frame, never add one.
         else expect(drawn, `${hz} Hz with wobble`).toBeGreaterThanOrEqual(200);
       }
+    }
+  });
+
+  test('frame timer stays at 30 when refreshes come a little fast', () => {
+    // A screen with a variable refresh rate, or the tests' 120 Hz stand-in that offers frames with a timer, can offer
+    // refreshes slightly more often than their rate says. Four refreshes 8.1 ms apart are 32.4 ms: past the 32 ms gap,
+    // so a timer that only counts from the last frame drew 30.9 a second. In CI the 120 Hz browser test measured 30.64 (PR 3d).
+    for (const every of [8, 8.1, 16, 16.2]) {
+      const timer = createFrameTimer();
+      const drawn: number[] = [];
+      for (let now = 0; now <= 10_000; now += every) if (timer.due(now)) drawn.push(now);
+      // The fastest stretch of 3 seconds, as the browser test measures it.
+      let fastest = 0;
+      for (let a = 0, b = 0; a < drawn.length; a++) {
+        while (b < drawn.length && drawn[b]! - drawn[a]! <= 3000) b++;
+        if (drawn[b - 1]! - drawn[a]! >= 2900) fastest = Math.max(fastest, (b - 1 - a) / ((drawn[b - 1]! - drawn[a]!) / 1000));
+      }
+      expect(drawn.length, `${every} ms apart, frames in 10 s`).toBeLessThanOrEqual(301);
+      expect(fastest, `${every} ms apart, fastest 3 s`).toBeLessThanOrEqual(30.05);
+      expect(drawn.length, `${every} ms apart, still about 30 a second`).toBeGreaterThan(250);
+      for (let i = 1; i < drawn.length; i++) expect(drawn[i]! - drawn[i - 1]!, `${every} ms apart`).toBeGreaterThanOrEqual(MIN_FRAME_MS);
     }
   });
 

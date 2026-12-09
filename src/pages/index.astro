@@ -1,6 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import { render } from 'astro:content';
+import SceneLoader from '../components/SceneLoader.astro';
 import Base from '../layouts/Base.astro';
 import { contactLinks } from '../lib/contacts';
 import { loadContent } from '../lib/content';
@@ -121,4 +122,5 @@ const photoWidths = [...new Set([320, 640, photoWidth].filter((width) => width <
       )
     }
   </div>
+  <SceneLoader />
 </Base>

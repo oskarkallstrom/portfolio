@@ -1,23 +1,25 @@
-// AC-38, over the still image: every text sits within glass or a solid surface and reaches 4.5:1 (3:1 for large text)
-// against its glass over every colour the still image has there (measured by `npm run scene:colours`), and the
-// focus rings and the theme switch's knob reach 3:1 (WCAG 1.4.11). The glass must also pass over pure black and pure
-// white, so window sizes, crops and blur amounts that weren't measured can't fail either. On every page: About shows the still image until
-// the live scene comes in PR 3d, and afterwards whenever the live scene doesn't run. axe can't judge text over an
-// image, which is why this test exists (AC-10).
+// AC-38: every text sits within glass or a solid surface and reaches 4.5:1 (3:1 for large text) against its glass over
+// every colour the scene has there (measured by `npm run scene:colours`), and the focus rings, the theme switch's knob
+// and the pause button's outline and icon reach 3:1 (WCAG 1.4.11). Over the still image on every page (About shows it
+// whenever the live scene doesn't run), and over the live scene on About at 360 and 1280 px. The glass must also pass
+// over pure black and pure white, so window sizes, crops, seasons and blur amounts that weren't measured can't fail
+// either. axe can't judge text over an image, which is why this test exists (AC-10).
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { FIXTURE, STILL_SIZES, THEMES, sizeKey, stillFingerprint } from '../scripts/scene-colours.mjs';
+import { FIXTURE, LIVE_SIZES, STILL_SIZES, THEMES, liveFingerprint, sizeKey, stillFingerprint } from '../scripts/scene-colours.mjs';
 import { PAGES } from './helpers';
+import { SCENE_PAGE, logFrames, waitForFirstFrame } from './scene-helpers';
 
 type Rgb = [number, number, number];
 type Rgba = [number, number, number, number];
 
 interface Fixture {
   still: { fingerprint: unknown; colours: Record<string, Record<string, string[]>> };
+  live: { fingerprint: unknown; colours: Record<string, Record<string, string[]>> };
 }
 const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8')) as Fixture;
 
-/** One thing to check: a text or a non-text part (a focus ring, the switch's knob), its colour, the layers of
+/** One thing to check: a text or a non-text part (a focus ring, the switch's knob, the pause button), its colour, the layers of
  *  see-through or solid colour behind it from the outermost in, and whether those reach glass or a solid surface. */
 interface Item {
   what: string;
@@ -134,8 +136,32 @@ async function collect(page: Page): Promise<Item[]> {
       const { layers, surface, onSurface } = behind(knob.parentElement, knob.getBoundingClientRect());
       items.push({ what: 'the theme switch knob', kind: 'non-text', colour: parse(getComputedStyle(knob).backgroundColor), layers, surface, onSurface });
     }
+    // The pause button: its round outline, on what is behind the button, and its icon (pause bars or a play triangle),
+    // on the button's own background.
+    for (const icon of document.querySelectorAll('.scene-pause__icon')) {
+      if (!shown(icon)) continue;
+      const box = icon.getBoundingClientRect();
+      const outside = behind(icon.parentElement, box);
+      items.push({ what: "the pause button's outline", kind: 'non-text', colour: parse(getComputedStyle(icon).borderTopColor), ...outside });
+      const mark = getComputedStyle(icon, '::before');
+      const fill = parse(mark.backgroundColor);
+      const colour = fill[3] > 0 ? fill : parse(mark.borderLeftColor);
+      items.push({ what: "the pause button's icon", kind: 'non-text', colour, ...behind(icon, box) });
+    }
     return items;
   });
+
+  // The pause button's outline while the pointer is on it.
+  const pause = page.locator('.scene-pause__icon');
+  if (await pause.isVisible()) {
+    await pause.hover();
+    const hovered = await pause.evaluate((icon) => getComputedStyle(icon).borderTopColor);
+    const outline = (texts as Item[]).find((item) => item.what === "the pause button's outline")!;
+    const rgb = hovered.match(/^rgba?\(([\d.]+),? ([\d.]+),? ([\d.]+)(?:[,/] ?([\d.]+))?\)$/);
+    if (!rgb) throw new Error(`can't read the colour ${hovered}`);
+    (texts as Item[]).push({ ...outline, what: "the pause button's outline under the pointer", colour: [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), rgb[4] === undefined ? 1 : Number(rgb[4])] });
+    await page.mouse.move(0, 0);
+  }
 
   // Focus rings, as a keyboard user sees them: Tab through the page and read each ring.
   const rings: Item[] = [];
@@ -200,10 +226,28 @@ async function collect(page: Page): Promise<Item[]> {
 }
 
 test('scene colours are up to date', () => {
-  // If this fails, the still image, its settings or the glass blur changed: run `npm run build`, then
+  // If this fails, the scene, the still image, their settings or the glass blur changed: run `npm run build`, then
   // `npm run scene:colours`, and commit tests/fixtures/scene-colours.json.
   expect(fixture.still.fingerprint, 'the measured colours match the still image and the glass blur').toEqual(stillFingerprint());
+  expect(fixture.live?.fingerprint, 'the measured colours match the live scene and the glass blur').toEqual(liveFingerprint());
 });
+
+/** Checks every item on the page against the colours behind its glass; returns what fails. */
+async function check(page: Page, name: string, colours: string[]) {
+  const failures: string[] = [];
+  const items = await collect(page);
+  for (const item of items) {
+    if (item.surface === 'none') {
+      failures.push(`${name}: ${item.what} sits straight on the scene, not on glass or a solid surface`);
+      continue;
+    }
+    if (!item.onSurface) failures.push(`${name}: ${item.what} reaches past its ${item.surface} surface`);
+    const needed = item.kind === 'text' ? 4.5 : 3;
+    const worst = worstContrast(item, item.surface === 'solid' ? ['#000000'] : [...colours, ...ANY_COLOUR]);
+    if (worst.ratio < needed) failures.push(`${name}: ${item.what} (${item.kind}) ${worst.ratio.toFixed(2)}:1 over ${worst.colour}, needs ${needed}:1`);
+  }
+  return { failures, checked: items.length, items };
+}
 
 for (const theme of THEMES) {
   for (const size of STILL_SIZES) {
@@ -216,19 +260,38 @@ for (const theme of THEMES) {
       let checked = 0;
       for (const { name, path } of PAGES) {
         await page.goto(path);
-        for (const item of await collect(page)) {
-          checked++;
-          if (item.surface === 'none') {
-            failures.push(`${name}: ${item.what} sits straight on the scene, not on glass or a solid surface`);
-            continue;
-          }
-          if (!item.onSurface) failures.push(`${name}: ${item.what} reaches past its ${item.surface} surface`);
-          const needed = item.kind === 'text' ? 4.5 : 3;
-          const worst = worstContrast(item, item.surface === 'solid' ? ['#000000'] : [...colours!, ...ANY_COLOUR]);
-          if (worst.ratio < needed) failures.push(`${name}: ${item.what} (${item.kind}) ${worst.ratio.toFixed(2)}:1 over ${worst.colour}, needs ${needed}:1`);
-        }
+        const result = await check(page, name, colours!);
+        failures.push(...result.failures);
+        checked += result.checked;
       }
       expect(checked, 'texts and rings checked').toBeGreaterThan(50);
+
+      // About with the live scene running, against the live scene's colours at this width.
+      const live = LIVE_SIZES.find((item) => item.width === size.width);
+      if (live) {
+        test.setTimeout(180_000);
+        const liveColours = fixture.live?.colours[theme]?.[String(live.width)];
+        expect(liveColours?.length, `measured live colours for ${theme} at ${live.width}`).toBeGreaterThan(20);
+        await page.setViewportSize({ width: live.width, height: live.height });
+        // The setting the colours were measured with: the window's width decides it, not the machine's memory or cores.
+        await page.addInitScript(() => {
+          Object.defineProperty(Navigator.prototype, 'deviceMemory', { configurable: true, get: () => 8 });
+          Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { configurable: true, get: () => 8 });
+        });
+        // The colours come from the fixture, not from the canvas, so the scene's WebGL draw calls are counted but not
+        // carried out: the software renderer can take several seconds a frame at 1280 px (in CI), and the page can't
+        // respond to the checks until the frame is done.
+        await logFrames(page, { draw: false });
+        await page.goto(SCENE_PAGE);
+        await waitForFirstFrame(page);
+        await expect(page.locator('canvas.scene-canvas'), `the ${live.detail} setting`).toHaveAttribute('data-detail', live.detail);
+        const result = await check(page, 'About with the live scene', liveColours!);
+        failures.push(...result.failures);
+        const whats = result.items.map((item) => item.what);
+        for (const part of ["the pause button's outline", "the pause button's outline under the pointer", "the pause button's icon", 'focus ring of "Pause background"']) {
+          expect(whats, `checked: ${part}`).toContain(part);
+        }
+      }
       expect(failures, `${failures.length} failures`).toEqual([]);
     });
   }

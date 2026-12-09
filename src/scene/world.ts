@@ -80,16 +80,23 @@ const emitBuf = (emit: Emit, kind: CityMesh, b: Buf): void => {
   }
 };
 
-/** Emits a merged three.js geometry as one mesh. */
+/** Emits a merged three.js geometry as one or more mesh pieces of at most PIECE vertices. Its triangles stand alone
+ *  (merge makes them so), so a cut every PIECE vertices splits none. */
 const emitGeometry = (emit: Emit, kind: CityMesh, list: MergeItem[]): void => {
   const g = merge(list);
-  const data: VertexData = {
-    position: g.attributes.position!.array as F32,
-    normal: g.attributes.normal!.array as F32,
-    uv: g.attributes.uv!.array as F32,
-    color: g.attributes.color!.array as F32,
-  };
-  emit({ type: 'mesh', kind, data }, buffersOf(data));
+  const array = (name: string) => g.attributes[name]!.array as F32;
+  const total = g.attributes.position!.count;
+  for (let v0 = 0; v0 < total; v0 += PIECE) {
+    const v1 = Math.min(total, v0 + PIECE);
+    const data: VertexData = {
+      position: array('position').slice(v0 * 3, v1 * 3),
+      normal: array('normal').slice(v0 * 3, v1 * 3),
+      uv: array('uv').slice(v0 * 2, v1 * 2),
+      color: array('color').slice(v0 * 3, v1 * 3),
+    };
+    emit({ type: 'mesh', kind, data }, buffersOf(data));
+  }
+  g.dispose();
 };
 
 const mkGrid = <T>(cell: number) => {

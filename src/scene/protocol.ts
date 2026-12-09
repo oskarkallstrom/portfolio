@@ -41,6 +41,9 @@ export interface VertexData {
   color?: F32;
   /** Roofs only: the colours under snow. */
   snow?: F32;
+  /** The bounding sphere [x, y, z, radius], as three.js would compute it, so the page doesn't have to go through
+   *  every vertex in the frame that first draws the piece (AC-39). Added by the background thread. */
+  sphere?: [number, number, number, number];
 }
 
 export type CityMesh = 'upper' | 'ground' | 'modern' | 'church' | 'roof' | 'extras' | 'domes' | 'umbrellas' | 'poles';
@@ -57,6 +60,8 @@ export interface Lane {
 
 /** From the background thread to the page, in this order. */
 export type FromWorker =
+  /** The house's facade, made while the map file downloads: cutting its 42 openings is long work (AC-39). Sent first. */
+  | { type: 'facade'; data: VertexData }
   /** Where the house stands (its facade centre and turn) and the centre of the opening orbit. */
   | { type: 'site'; x: number; z: number; th: number; cen: [number, number, number] }
   | { type: 'mesh'; kind: CityMesh | GroundLayer; data: VertexData }
