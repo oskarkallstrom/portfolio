@@ -453,7 +453,7 @@ test.describe('scene smoke test', () => {
   test('frame timer stays at 30 when refreshes come a little fast', () => {
     // A screen with a variable refresh rate, or the tests' 120 Hz stand-in that offers frames with a timer, can offer
     // refreshes slightly more often than their rate says. Four refreshes 8.1 ms apart are 32.4 ms: past the 32 ms gap,
-    // so a timer that only counts from the last frame drew 30.9 a second (CI, PR 3d).
+    // so a timer that only counts from the last frame drew 30.9 a second. In CI the 120 Hz browser test measured 30.64 (PR 3d).
     for (const every of [8, 8.1, 16, 16.2]) {
       const timer = createFrameTimer();
       const drawn: number[] = [];
