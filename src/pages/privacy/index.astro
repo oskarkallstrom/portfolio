@@ -7,7 +7,7 @@ const { profile } = await loadContent();
 const { name } = profile.data;
 const email = contactLinks(profile.data).find((link) => link.kind === 'email');
 ---
-<Base title={`Privacy – ${name}`} description={`How ${name}'s website handles visitor data: cookie-free visitor statistics from Cloudflare and your saved theme choice.`}>
+<Base title={`Privacy – ${name}`} description={`How ${name}'s website handles visitor data: cookie-free visitor statistics and hosting from Cloudflare, and your saved theme choice.`}>
   <div class="card glass page-card">
     <h1>Privacy</h1>
     <div class="prose" style="margin-top: 1.5rem">
@@ -39,6 +39,14 @@ const email = contactLinks(profile.data).find((link) => link.kind === 'email');
         breakdowns, such as page views per country. If you block the script, the site works as normal.
       </p>
       <p>More in <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</p>
+    </section>
+    <section class="section prose" aria-labelledby="hosting-heading">
+      <h2 id="hosting-heading">Hosting</h2>
+      <p>
+        Cloudflare also hosts this site. As with any website, your browser sends each request for a page to the host's
+        servers, and that request shows them your IP address. The site runs no code on those servers and keeps no logs of
+        the requests. Cloudflare's privacy policy, linked above, covers how Cloudflare handles them.
+      </p>
     </section>
 
     <section class="section prose" aria-labelledby="theme-heading">

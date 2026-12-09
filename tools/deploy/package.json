@@ -1,0 +1,12 @@
+{
+  "name": "portfolio-deploy",
+  "private": true,
+  "description": "Cloudflare's wrangler, used only by .github/workflows/deploy.yml. Kept apart from the site's own packages so the site's install, tests and CI never download it.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4 <23"
+  },
+  "devDependencies": {
+    "wrangler": "4.171.1"
+  }
+}

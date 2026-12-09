@@ -1,0 +1,218 @@
+name: Deploy
+
+# Builds the site in GitHub Actions and uploads the finished files to Cloudflare Workers (SPEC: decision log, AC-51).
+# - A pull request to main from a branch in this repo gets its own preview: https://pr-<number>-portfolio.oskarkallstrom.workers.dev
+# - A push to main (a merged pull request) deploys the real site: https://portfolio.oskarkallstrom.workers.dev
+# - Closing a pull request deletes its preview.
+#
+# How the Cloudflare token is kept away from code nobody reviewed:
+# - Only the pull_request and push triggers. Never pull_request_target: this repo is public, and that trigger would run
+#   a fork's code with this repo's secrets. With pull_request, GitHub gives a fork's code no secrets at all.
+# - Every job also skips pull requests from forks and from Dependabot (by author, so pushing to one doesn't count),
+#   so they don't fail for want of the token and their lockfiles never meet it.
+# - The site is built in its own job, which never sees the token. The deploy jobs install only wrangler, with install
+#   scripts switched off, and hand the token to the single step that runs wrangler.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # One run at a time per pull request (a newer push cancels the older run). On main a running deploy is never
+  # cancelled; if several pushes wait, only the newest one runs.
+  group: deploy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  ASTRO_TELEMETRY_DISABLED: '1'
+  WRANGLER_SEND_METRICS: 'false'
+  # The addresses follow from the Worker's name in wrangler.jsonc and the account's workers.dev subdomain.
+  WORKER_NAME: portfolio
+  WORKERS_DEV: oskarkallstrom.workers.dev
+
+jobs:
+  build:
+    name: Build
+    if: >-
+      github.event_name == 'push' ||
+      (github.event.action != 'closed' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login != 'dependabot[bot]' &&
+       github.actor != 'dependabot[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      site-url: ${{ steps.address.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The build renders the CV PDF in Chromium.
+      - run: npx playwright install --with-deps chromium
+      - name: Choose the address
+        id: address
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "$PR_NUMBER" ]; then
+            echo "url=https://pr-${PR_NUMBER}-${WORKER_NAME}.${WORKERS_DEV}" >> "$GITHUB_OUTPUT"
+          else
+            echo "url=https://${WORKER_NAME}.${WORKERS_DEV}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build
+        run: npm run build
+        env:
+          # Each copy's canonical links name its own address.
+          PUBLIC_SITE_URL: ${{ steps.address.outputs.url }}
+          # Visitor stats only on the real site, and only once the repository variable is set (AC-15, AC-16).
+          PUBLIC_CF_ANALYTICS_TOKEN: ${{ github.event_name == 'push' && vars.PUBLIC_CF_ANALYTICS_TOKEN || '' }}
+      - name: Placeholder check (warns, doesn't block)
+        if: github.event_name == 'push'
+        run: |
+          if ! npm run --silent check:content; then
+            message="The real site still shows [PLACEHOLDER] text. Don't share its address until npm run check:content passes."
+            echo "::warning title=Placeholders left::$message"
+            echo "⚠️ $message" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  preview:
+    name: Preview
+    needs: build
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: preview
+      url: ${{ steps.address.outputs.url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install wrangler
+        run: npm ci --prefix tools/deploy --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: dist
+      - name: Upload the preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+        run: |
+          tools/deploy/node_modules/.bin/wrangler preview --name "$PREVIEW_NAME" --ignore-base-config --json \
+            > "$RUNNER_TEMP/preview.json"
+      - name: Read the address
+        id: address
+        env:
+          EXPECTED_URL: ${{ needs.build.outputs.site-url }}
+        run: |
+          url=$(node -e '
+            const text = require("node:fs").readFileSync(process.argv[1], "utf8");
+            const start = text.startsWith("{") ? 0 : text.indexOf("\n{") + 1;
+            console.log(JSON.parse(text.slice(start)).preview.urls[0].replace(/\/$/, ""));
+          ' "$RUNNER_TEMP/preview.json") || { cat "$RUNNER_TEMP/preview.json"; exit 1; }
+          echo "Cloudflare's address: $url"
+          if [ "$url" != "$EXPECTED_URL" ]; then
+            echo "::error::The site was built for $EXPECTED_URL, so its canonical links would be wrong. Fix WORKERS_DEV or WORKER_NAME."
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Check the preview
+        env:
+          SITE_URL: ${{ steps.address.outputs.url }}
+        run: node tools/deploy/check-site.mjs "$SITE_URL" --preview --dist dist
+      - name: Summary
+        env:
+          SITE_URL: ${{ steps.address.outputs.url }}
+        run: |
+          echo "Preview of this pull request: $SITE_URL" >> "$GITHUB_STEP_SUMMARY"
+
+  production:
+    name: Production
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: ${{ needs.build.outputs.site-url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install wrangler
+        run: npm ci --prefix tools/deploy --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: dist
+      - name: Deploy the real site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: tools/deploy/node_modules/.bin/wrangler deploy
+      - name: Check the real site
+        env:
+          SITE_URL: ${{ needs.build.outputs.site-url }}
+        run: node tools/deploy/check-site.mjs "$SITE_URL" --production --dist dist
+      - name: Summary
+        env:
+          SITE_URL: ${{ needs.build.outputs.site-url }}
+        run: |
+          echo "Real site: $SITE_URL" >> "$GITHUB_STEP_SUMMARY"
+
+  cleanup:
+    name: Delete the preview
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install wrangler
+        run: npm ci --prefix tools/deploy --ignore-scripts --no-audit --no-fund
+      # Best effort: a pull request closed before its first preview has nothing to delete, and Cloudflare also drops
+      # the oldest previews past 100 on its own.
+      - name: Delete the preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_NAME: pr-${{ github.event.pull_request.number }}
+        run: |
+          tools/deploy/node_modules/.bin/wrangler preview delete --name "$PREVIEW_NAME" --skip-confirmation \
+            || echo "::warning::Couldn't delete the preview $PREVIEW_NAME. Delete it under Workers & Pages if it still exists."
