@@ -1,6 +1,6 @@
 // Makes the made-up test files for tests/personal-images.spec.ts (AC-48). None is a photo of anyone: the base images
-// are a 16 × 16 px grey-green gradient drawn in a browser canvas, or a plain grey-green square saved by sharp, and
-// every piece of metadata is made up.
+// are a 16 × 16 px grey-green gradient drawn in a browser canvas, or a plain grey-green square saved by sharp, the
+// models are a small pyramid (not anyone's head), and every piece of metadata is made up.
 // Run from the repo root: node tests/fixtures/personal-images/make-fixtures.mjs
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -224,6 +224,63 @@ function glb(texture, mimeType) {
   return Buffer.concat([header, chunkHead(json.length, 'JSON'), json, chunkHead(bin.length, 'BIN\0'), bin]);
 }
 
+/**
+ * A binary glTF (.glb) model in the head model's own layout: corner positions, colours and triangles. The pyramid's
+ * 4 corners are repeated to make `corners`, and its 4 faces to make `triangles`. `unused` adds bytes to the binary chunk
+ * that no buffer view covers; `chunks` adds chunks after the binary chunk.
+ */
+function modelGlb({ corners = 4, triangles = 4, unused = Buffer.alloc(0), chunks = [] } = {}) {
+  const pad = (buffer, fill) => Buffer.concat([buffer, Buffer.alloc((4 - (buffer.length % 4)) % 4, fill)]);
+  const pyramid = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const positions = Buffer.from(new Float32Array(Array.from({ length: corners * 3 }, (_, k) => pyramid[k % 12])).buffer);
+  const colours = Buffer.alloc(corners * 4, 0xc8);
+  const faces = [0, 1, 2, 0, 1, 3, 0, 2, 3, 1, 2, 3];
+  const indices = Buffer.from(new Uint16Array(Array.from({ length: triangles * 3 }, (_, k) => faces[k % 12])).buffer);
+  const used = pad(Buffer.concat([positions, colours, indices]), 0);
+  const bin = pad(Buffer.concat([used, unused]), 0);
+  const json = pad(
+    Buffer.from(
+      JSON.stringify({
+        asset: { version: '2.0' },
+        buffers: [{ byteLength: bin.length }],
+        bufferViews: [
+          { buffer: 0, byteOffset: 0, byteLength: positions.length, byteStride: 12, target: 34962 },
+          { buffer: 0, byteOffset: positions.length, byteLength: colours.length, byteStride: 4, target: 34962 },
+          { buffer: 0, byteOffset: positions.length + colours.length, byteLength: indices.length, target: 34963 },
+        ],
+        accessors: [
+          { bufferView: 0, componentType: 5126, count: corners, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] },
+          { bufferView: 1, componentType: 5121, normalized: true, count: corners, type: 'VEC4' },
+          { bufferView: 2, componentType: 5123, count: triangles * 3, type: 'SCALAR' },
+        ],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 1 }, indices: 2, mode: 4 }] }],
+        nodes: [{ mesh: 0 }],
+        scenes: [{ nodes: [0] }],
+        scene: 0,
+      }),
+    ),
+    0x20,
+  );
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32LE(data.length, 0);
+    head.write(type, 4, 'latin1');
+    return Buffer.concat([head, data]);
+  };
+  const body = Buffer.concat([chunk('JSON', json), chunk('BIN\0', bin), ...chunks.map(([type, data]) => chunk(type, pad(data, 0)))]);
+  const header = Buffer.alloc(12);
+  header.write('glTF', 0, 'latin1');
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(12 + body.length, 8);
+  return Buffer.concat([header, body]);
+}
+
+/** A glTF (JSON) model with one mesh's worth of structure and `extra` fields merged in. */
+function gltfWith(extra) {
+  const model = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{}], ...extra };
+  return Buffer.from(`${JSON.stringify(model, null, 2)}\n`);
+}
+
 const exifGpsJpeg = jpegWith(segment(0xe1, exif(true)));
 
 const files = {
@@ -266,6 +323,23 @@ const files = {
   'exif.avif': EXIF_AVIF,
   'unknown-box.avif': Buffer.concat([BASE_AVIF, box('uuid', Buffer.from('0123456789abcdefMade-up box data', 'latin1'))]),
   'trailing-data.avif': Buffer.concat([BASE_AVIF, Buffer.from('Made-up hidden data after the end', 'latin1')]),
+  // Models (from PR 4): one in the head model's layout with nothing else, then one problem each.
+  'clean-model.glb': modelGlb(),
+  'name.gltf': gltfWith({ nodes: [{ name: 'Made-up node name' }] }),
+  'extension.gltf': gltfWith({ extensionsUsed: ['KHR_materials_unlit'], materials: [{ extensions: { KHR_materials_unlit: {} } }] }),
+  'xmp.gltf': gltfWith({
+    asset: { version: '2.0', extensions: { KHR_xmp_json_ld: { packet: 0 } } },
+    extensionsUsed: ['KHR_xmp_json_ld'],
+    extensions: { KHR_xmp_json_ld: { packets: [{ '@context': { dc: 'http://purl.org/dc/elements/1.1/' }, 'dc:creator': ['Made-up test creator'] }] } },
+  }),
+  'asset-field.gltf': gltfWith({ asset: { version: '2.0', generator: 'Made-up test generator', copyright: 'Made-up test copyright' } }),
+  'extra-chunk.glb': modelGlb({ chunks: [['XTRA', Buffer.from('Made-up extra chunk', 'latin1')]] }),
+  'trailing-data.glb': Buffer.concat([modelGlb(), Buffer.from('Made-up hidden data after the end', 'latin1')]),
+  'unused-bytes.glb': modelGlb({ unused: Buffer.from('Made-up hidden data in the binary chunk', 'latin1') }),
+  // Over 100 KB (100,000 bytes) with few triangles: 6,300 corners of 16 bytes each.
+  'over-100-kb.glb': modelGlb({ corners: 6300 }),
+  // Over 8,000 triangles, within 100 KB.
+  'over-8000-triangles.glb': modelGlb({ triangles: 8001 }),
 };
 
 for (const [name, bytes] of Object.entries(files)) writeFileSync(join(here, name), bytes);

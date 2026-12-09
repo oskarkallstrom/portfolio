@@ -5,9 +5,10 @@ import { expect, test } from '@playwright/test';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { checkBuiltFiles, checkFile, checkPersonalFolder, contentImages, portraitFromProfile, sha256 } from '../scripts/personal-images.mjs';
+import { checkBuiltFiles, checkFile, checkPersonalFolder, contentImages, MODEL_BYTES, MODEL_TRIANGLES, portraitFromProfile, sha256 } from '../scripts/personal-images.mjs';
 import { loadProfile } from './helpers';
 import { isInPersonalFolder } from '../src/lib/schemas';
+import { MODEL_LIMITS } from '../src/scene/head';
 
 const FIXTURES = 'tests/fixtures/personal-images';
 
@@ -25,12 +26,14 @@ test('personal images are approved, small and carry no metadata', () => {
   expect(isInPersonalFolder('../assets/personal/portrait.webp')).toBe(true);
   expect(isInPersonalFolder('../assets/portrait.webp')).toBe(false);
 
-  // The scene takes images only from that folder: every image file its code names is in src/assets/personal/ (the face
-  // photo, through src/scene/face-url.ts).
+  // The scene takes images and models only from that folder: every image or model file its code names is in
+  // src/assets/personal/ (the head model, through src/scene/head-url.ts).
   const sceneImages = readdirSync('src/scene')
     .filter((name) => name.endsWith('.ts'))
-    .flatMap((name) => [...readFileSync(join('src/scene', name), 'utf8').matchAll(/['"`]([^'"`]*\.(?:\{[^}]*\}|webp|avif|jpe?g|png|gif|svg)(?:\?[^'"`]*)?)['"`]/gi)].map((match) => `${name}: ${match[1]}`));
-  expect(sceneImages, 'image files the scene names').toEqual(['face-url.ts: ../assets/personal/face.{webp,avif,jpg,png}']);
+    .flatMap((name) => [...readFileSync(join('src/scene', name), 'utf8').matchAll(/['"`]([^'"`]*\.(?:\{[^}]*\}|webp|avif|jpe?g|png|gif|svg|glb|gltf)(?:\?[^'"`]*)?)['"`]/gi)].map((match) => `${name}: ${match[1]}`));
+  expect(sceneImages, 'image and model files the scene names').toEqual(['head-url.ts: ../assets/personal/head.glb']);
+  // The checker holds a model to the same limits as the scene's reader.
+  expect({ bytes: MODEL_BYTES, triangles: MODEL_TRIANGLES }, "the checker's and the reader's model limits").toEqual(MODEL_LIMITS);
 
   // The portrait field is the only way into the pages: the content files' text holds no images of its own.
   for (const file of readdirSync('src/content').filter((name) => name.endsWith('.md'))) {
@@ -57,9 +60,29 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
     'too-large.png': ['too-large.png: 1700×4 px is larger than 512 px on its long side'],
     'over-512-px.png': ['over-512-px.png: 600×4 px is larger than 512 px on its long side'],
     'over-50-kb.png': ['over-50-kb.png: 50,898 bytes is more than 50 KB (50,000 bytes)'],
-    'extras.gltf': ['extras.gltf: carries metadata: glTF extras at nodes[0].extras'],
+    'extras.gltf': ['extras.gltf: carries metadata: glTF name at nodes[0].name', 'extras.gltf: carries metadata: glTF extras at nodes[0].extras'],
     'texture-exif-gps.glb': ['texture-exif-gps.glb texture 0: carries metadata: EXIF', 'texture-exif-gps.glb texture 0: carries metadata: GPS'],
-    'texture-too-large.glb': ['texture-too-large.glb texture 0: 1100×4 px is larger than 1024 px on its long side'],
+    // A model's packed textures: at most 512 px (from PR 4).
+    'texture-too-large.glb': ['texture-too-large.glb texture 0: 1100×4 px is larger than 512 px on its long side'],
+    // Models (from PR 4): names, extensions (XMP data among them), `asset` fields, extra chunks, data after the stated
+    // length, unused bytes, and the limits of 100 KB and 8,000 triangles.
+    'clean-model.glb': [],
+    'name.gltf': ['name.gltf: carries metadata: glTF name at nodes[0].name'],
+    'extension.gltf': [
+      'extension.gltf: carries metadata: glTF extensions listed in extensionsUsed: KHR_materials_unlit',
+      'extension.gltf: carries metadata: glTF extension at materials[0].extensions.KHR_materials_unlit',
+    ],
+    'xmp.gltf': [
+      'xmp.gltf: carries metadata: XMP (KHR_xmp_json_ld) at asset.extensions.KHR_xmp_json_ld',
+      'xmp.gltf: carries metadata: glTF extensions listed in extensionsUsed: KHR_xmp_json_ld',
+      'xmp.gltf: carries metadata: XMP (KHR_xmp_json_ld) at extensions.KHR_xmp_json_ld',
+    ],
+    'asset-field.gltf': ['asset-field.gltf: carries metadata: glTF asset field generator', 'asset-field.gltf: carries metadata: glTF asset field copyright'],
+    'extra-chunk.glb': ['extra-chunk.glb: carries metadata: extra chunk "XTRA"'],
+    'trailing-data.glb': ['trailing-data.glb: carries metadata: data after its stated length'],
+    'unused-bytes.glb': ['unused-bytes.glb: carries metadata: 40 unused bytes in the binary chunk'],
+    'over-100-kb.glb': ['over-100-kb.glb: 101,556 bytes is more than 100 KB (100,000 bytes)'],
+    'over-8000-triangles.glb': ['over-8000-triangles.glb: 8,001 triangles is more than 8,000'],
     'mpf-extra-picture.jpg': [
       'mpf-extra-picture.jpg: carries metadata: APP2 segment (not a colour profile)',
       'mpf-extra-picture.jpg: carries metadata: data after the end of the image',
@@ -146,6 +169,14 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
       'portrait.png: 600×4 px is larger than 512 px on its long side',
     ]);
 
+    // A model gets a model's limits in the folder, whatever its name.
+    const models = join(dir, 'models');
+    mkdirSync(models);
+    copyFileSync(join(FIXTURES, 'over-8000-triangles.glb'), join(models, 'head.glb'));
+    copyFileSync(join(FIXTURES, 'clean-model.glb'), join(models, 'other.glb'));
+    writeFileSync(join(models, 'approved.json'), JSON.stringify({ files: ['head.glb', 'other.glb'].map((file) => ({ file, sha256: sha256(readFileSync(join(models, file))) })) }));
+    expect(checkPersonalFolder(models, { portrait: null }).problems, 'a model over its triangle limit').toEqual(['head.glb: 8,001 triangles is more than 8,000']);
+
     const changed = readFileSync(join(folder, 'portrait.jpg'));
     changed[changed.length - 3] = (changed[changed.length - 3] ?? 0) ^ 0xff;
     writeFileSync(join(folder, 'portrait.jpg'), changed);
@@ -188,6 +219,9 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
     // Sizes apply to the owner's source files only; the build also holds other, larger images.
     copyFileSync(join(FIXTURES, 'too-large.png'), join(build, '_astro', 'background.png'));
     expect(checkBuiltFiles(build).problems).toEqual([]);
+    copyFileSync(join(FIXTURES, 'over-100-kb.glb'), join(build, '_astro', 'large.glb'));
+    expect(checkBuiltFiles(build).problems, "a model's limits apply to the source files only").toEqual([]);
+    rmSync(join(build, '_astro', 'large.glb'));
     copyFileSync(join(FIXTURES, 'texture-exif-gps.glb'), join(build, '_astro', 'model.glb'));
     expect(checkBuiltFiles(build).problems).toEqual([
       join('_astro', 'model.glb') + ': model.glb texture 0: carries metadata: EXIF',

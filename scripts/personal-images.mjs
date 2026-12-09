@@ -1,12 +1,14 @@
-// Checks the images of the owner, the portrait and the face photo, and any later 3D model of the owner (SPEC.md,
-// "Personal images and models", AC-48), in plain Node:
+// Checks the images and models of the owner, the portrait and the head model (SPEC.md, "Personal images and models",
+// AC-48), in plain Node:
 // - every file in src/assets/personal/ is listed in approved.json with the SHA-256 the owner approved, and matches it;
 // - no file carries metadata: EXIF (and GPS), XMP, IPTC, comments, PNG text chunks, thumbnails, any other segment,
 //   chunk or box that doesn't describe how to draw the image, data after the end of the image (such as a phone's extra
-//   pictures), or glTF `extras`, also in the texture images packed inside a .glb file;
-// - images stay within their size limit: the file the portrait field in src/content/profile.md names at most 1600 px on
-//   its long side; every other image (the face photo) at most 512 px on its long side and 50 KB, whatever its name, so
-//   renaming a file can't get around the limit; a 3D model's textures at most 1024 px.
+//   pictures), also in the texture images packed inside a .glb file; in a glTF model, `extras`, names, extensions
+//   (such as XMP data, KHR_xmp_json_ld) and any field in `asset` besides its version; in a .glb file, any chunk besides
+//   its JSON and binary chunks, bytes in its binary chunk that the model doesn't use, and data after its stated length;
+// - files stay within their size limit: the file the portrait field in src/content/profile.md names at most 1600 px on
+//   its long side; every other image at most 512 px on its long side and 50 KB, whatever its name, so renaming a file
+//   can't get around the limit; a model at most 100 KB and 8,000 triangles, with textures at most 512 px.
 //
 // Show a file's fingerprint, size and any metadata before approving it (it gets the portrait's limit only if it is the
 // file the portrait field names):
@@ -23,11 +25,15 @@ export const APPROVED_FILE = 'approved.json';
 export const PROFILE_FILE = 'src/content/profile.md';
 /** The file the portrait field names: pixels on its long side. */
 export const PORTRAIT_LIMIT = 1600;
-/** Every other image of the owner, such as the face photo: pixels on its long side, and bytes (50 KB, 1 KB = 1,000 bytes,
- *  as in the site's other budgets). */
+/** Every other image of the owner: pixels on its long side, and bytes (50 KB, 1 KB = 1,000 bytes, as in the site's
+ *  other budgets). */
 export const IMAGE_LIMIT = 512;
 export const IMAGE_BYTES = 50_000;
-export const TEXTURE_LIMIT = 1024;
+/** A model of the owner (the scene's reader, src/scene/head.ts, holds the same limits): bytes, triangles, and pixels on
+ *  the long side of each texture packed in it. */
+export const MODEL_BYTES = 100_000;
+export const MODEL_TRIANGLES = 8_000;
+export const TEXTURE_LIMIT = 512;
 
 const IMAGE_TYPES = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif']);
 const MODEL_TYPES = new Set(['.glb', '.gltf']);
@@ -275,16 +281,65 @@ export function imageSize(bytes) {
   return null;
 }
 
-/** Every key path named `extras` in a glTF JSON value. */
-function extrasPaths(value, path = '') {
-  if (Array.isArray(value)) return value.flatMap((item, index) => extrasPaths(item, `${path}[${index}]`));
-  if (value && typeof value === 'object') {
-    return Object.entries(value).flatMap(([key, item]) => [
-      ...(key === 'extras' ? [`${path}.extras`.replace(/^\./, '')] : []),
-      ...extrasPaths(item, `${path}.${key}`),
-    ]);
+/**
+ * The metadata in a glTF JSON value, in the file's order: `extras`, names, and extensions (XMP data, KHR_xmp_json_ld,
+ * named as such), each with its key path.
+ */
+function gltfMetadata(value, path = '') {
+  if (Array.isArray(value)) return value.flatMap((item, index) => gltfMetadata(item, `${path}[${index}]`));
+  if (!value || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([key, item]) => {
+    const at = `${path}.${key}`.replace(/^\./, '');
+    const found = [];
+    if (key === 'extras') found.push(`glTF extras at ${at}`);
+    else if (key === 'name') found.push(`glTF name at ${at}`);
+    else if (key === 'extensions' && item && typeof item === 'object') {
+      for (const extension of Object.keys(item)) {
+        found.push(extension === 'KHR_xmp_json_ld' ? `XMP (KHR_xmp_json_ld) at ${at}.${extension}` : `glTF extension at ${at}.${extension}`);
+      }
+    } else if ((key === 'extensionsUsed' || key === 'extensionsRequired') && Array.isArray(item)) {
+      found.push(`glTF extensions listed in ${at}: ${item.join(', ')}`);
+    }
+    return [...found, ...gltfMetadata(item, at)];
+  });
+}
+
+/** The triangles a glTF model draws: each mesh's triangle lists, strips and fans, counted once. */
+function gltfTriangles(gltf) {
+  let triangles = 0;
+  for (const mesh of gltf.meshes ?? []) {
+    for (const primitive of mesh.primitives ?? []) {
+      const accessor = gltf.accessors?.[primitive.indices ?? primitive.attributes?.POSITION];
+      const count = accessor?.count ?? 0;
+      const mode = primitive.mode ?? 4;
+      if (mode === 4) triangles += Math.floor(count / 3);
+      else if (mode === 5 || mode === 6) triangles += Math.max(0, count - 2);
+    }
   }
-  return [];
+  return triangles;
+}
+
+/** The bytes of a .glb file's binary chunk that no buffer view covers, other than padding (fewer than 4 zero bytes). */
+function unusedBinBytes(gltf, bin) {
+  const used = new Uint8Array(bin.length);
+  for (const view of gltf.bufferViews ?? []) {
+    if (view.buffer !== 0) continue;
+    const start = Math.max(0, view.byteOffset ?? 0);
+    used.fill(1, start, Math.min(bin.length, start + (view.byteLength ?? 0)));
+  }
+  let unused = 0;
+  for (let at = 0; at < bin.length; ) {
+    if (used[at]) {
+      at++;
+      continue;
+    }
+    let end = at;
+    while (end < bin.length && !used[end]) end++;
+    const run = bin.subarray(at, end);
+    if (run.length >= 4 || run.some((byte) => byte !== 0)) unused += run.length;
+    at = end;
+  }
+  return unused;
 }
 
 /**
@@ -311,20 +366,29 @@ function checkImageBytes(bytes, name, limit, byteLimit = Infinity) {
 }
 
 /**
- * Checks a glTF model: no `extras`, and its packed or embedded texture images pass the image check.
- * @param {Buffer} bytes @param {string} name @param {number} textureLimit
+ * Checks a glTF model: no metadata (see the top of this file), its packed or embedded texture images pass the image
+ * check, and, with limits, it stays within its size and triangle limits.
+ * @param {Buffer} bytes @param {string} name
+ * @param {{ textureLimit: number, byteLimit: number, triangleLimit: number }} limits
  */
-function checkModelBytes(bytes, name, textureLimit) {
+function checkModelBytes(bytes, name, { textureLimit, byteLimit, triangleLimit }) {
   let json;
   let bin = Buffer.alloc(0);
-  if (sniff(bytes) === 'glb') {
+  const fileProblems = [];
+  const isGlb = sniff(bytes) === 'glb';
+  if (isGlb) {
+    if (bytes.length < 12) return [`${name}: .glb file without a header`];
+    const stated = bytes.readUInt32LE(8);
+    if (stated > bytes.length) return [`${name}: .glb file shorter than its stated length`];
+    if (stated < bytes.length) fileProblems.push(`${name}: carries metadata: data after its stated length`);
     let at = 12;
-    while (at + 8 <= bytes.length) {
+    for (let index = 0; at + 8 <= stated; index++) {
       const length = bytes.readUInt32LE(at);
       const type = bytes.toString('latin1', at + 4, at + 8);
-      const body = bytes.subarray(at + 8, at + 8 + length);
-      if (type === 'JSON') json = body.toString('utf8');
-      else if (type === 'BIN\0') bin = body;
+      const body = bytes.subarray(at + 8, Math.min(stated, at + 8 + length));
+      if (type === 'JSON' && index === 0) json = body.toString('utf8');
+      else if (type === 'BIN\0' && index === 1) bin = body;
+      else fileProblems.push(`${name}: carries metadata: extra chunk ${JSON.stringify(type.replace(/\0+$/, ''))}`);
       at += 8 + length;
     }
     if (json === undefined) return [`${name}: .glb file without a JSON chunk`];
@@ -337,7 +401,23 @@ function checkModelBytes(bytes, name, textureLimit) {
   } catch {
     return [`${name}: the glTF JSON can't be read`];
   }
-  const problems = extrasPaths(gltf).map((path) => `${name}: carries metadata: glTF extras at ${path}`);
+  if (!gltf || typeof gltf !== 'object' || Array.isArray(gltf)) return [`${name}: the glTF JSON isn't an object`];
+  const problems = gltfMetadata(gltf).map((finding) => `${name}: carries metadata: ${finding}`);
+  for (const key of Object.keys(gltf.asset ?? {})) {
+    if (key !== 'version' && key !== 'extras' && key !== 'extensions') problems.push(`${name}: carries metadata: glTF asset field ${key}`);
+  }
+  problems.push(...fileProblems);
+  if (isGlb) {
+    const unused = unusedBinBytes(gltf, bin);
+    if (unused > 0) problems.push(`${name}: carries metadata: ${unused.toLocaleString('en-US')} unused bytes in the binary chunk`);
+  }
+  if (bytes.length > byteLimit) {
+    problems.push(`${name}: ${bytes.length.toLocaleString('en-US')} bytes is more than ${byteLimit / 1000} KB (${byteLimit.toLocaleString('en-US')} bytes)`);
+  }
+  const triangles = gltfTriangles(gltf);
+  if (triangles > triangleLimit) {
+    problems.push(`${name}: ${triangles.toLocaleString('en-US')} triangles is more than ${triangleLimit.toLocaleString('en-US')}`);
+  }
   for (const [index, image] of (gltf.images ?? []).entries()) {
     const label = `${name} texture ${index}`;
     let data = null;
@@ -367,7 +447,10 @@ export function checkFile(file, { sizes = true, portrait = false } = {}) {
   const bytes = readFileSync(file);
   const extension = extname(file).toLowerCase();
   const name = basename(file);
-  if (MODEL_TYPES.has(extension)) return checkModelBytes(bytes, name, sizes ? TEXTURE_LIMIT : Infinity);
+  if (MODEL_TYPES.has(extension)) {
+    const limits = sizes ? { textureLimit: TEXTURE_LIMIT, byteLimit: MODEL_BYTES, triangleLimit: MODEL_TRIANGLES } : { textureLimit: Infinity, byteLimit: Infinity, triangleLimit: Infinity };
+    return checkModelBytes(bytes, name, limits);
+  }
   if (!IMAGE_TYPES.has(extension)) return [`${name}: not an allowed type (${[...IMAGE_TYPES, ...MODEL_TYPES].join(', ')})`];
   if (!sizes) return checkImageBytes(bytes, name, Infinity);
   return portrait ? checkImageBytes(bytes, name, PORTRAIT_LIMIT) : checkImageBytes(bytes, name, IMAGE_LIMIT, IMAGE_BYTES);
@@ -505,7 +588,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const isPortrait = portrait !== null && resolve(file) === resolve(PERSONAL_FOLDER, portrait);
     const problems = checkFile(file, { portrait: isPortrait });
     const size = imageSize(bytes);
-    const limits = isPortrait ? `the portrait's: ${PORTRAIT_LIMIT} px` : `${IMAGE_LIMIT} px and ${IMAGE_BYTES / 1000} KB`;
+    const isModel = MODEL_TYPES.has(extname(file).toLowerCase());
+    const limits = isModel
+      ? `a model's: ${MODEL_BYTES / 1000} KB, ${MODEL_TRIANGLES.toLocaleString('en-US')} triangles, textures ${TEXTURE_LIMIT} px`
+      : isPortrait
+        ? `the portrait's: ${PORTRAIT_LIMIT} px`
+        : `${IMAGE_LIMIT} px and ${IMAGE_BYTES / 1000} KB`;
     console.log(`${file}\n  SHA-256: ${sha256(bytes)}\n  bytes: ${statSync(file).size}${size ? `\n  size: ${size.width}×${size.height} px` : ''}\n  limits: ${limits}`);
     for (const problem of problems) console.log(`  problem: ${problem}`);
     if (problems.length === 0) console.log('  no metadata found, within size');
