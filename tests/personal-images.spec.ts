@@ -81,6 +81,12 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
     'extra-chunk.glb': ['extra-chunk.glb: carries metadata: extra chunk "XTRA"'],
     'trailing-data.glb': ['trailing-data.glb: carries metadata: data after its stated length'],
     'unused-bytes.glb': ['unused-bytes.glb: carries metadata: 40 unused bytes in the binary chunk'],
+    'unused-buffer-view.glb': ['unused-buffer-view.glb: carries metadata: 36 unused bytes in the binary chunk'],
+    'stray-bytes.glb': ['stray-bytes.glb: carries metadata: 4 bytes after the last chunk'],
+    'unknown-field.glb': [
+      'unknown-field.glb: carries metadata: glTF attribute not in the glTF standard at meshes[0].primitives[0].attributes._NOTE',
+      'unknown-field.glb: carries metadata: glTF field not in the glTF standard at note',
+    ],
     'over-100-kb.glb': ['over-100-kb.glb: 101,556 bytes is more than 100 KB (100,000 bytes)'],
     'over-8000-triangles.glb': ['over-8000-triangles.glb: 8,001 triangles is more than 8,000'],
     'mpf-extra-picture.jpg': [

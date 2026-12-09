@@ -227,9 +227,11 @@ function glb(texture, mimeType) {
 /**
  * A binary glTF (.glb) model in the head model's own layout: corner positions, colours and triangles. The pyramid's
  * 4 corners are repeated to make `corners`, and its 4 faces to make `triangles`. `unused` adds bytes to the binary chunk
- * that no buffer view covers; `chunks` adds chunks after the binary chunk.
+ * that no buffer view covers, or, with `unusedView`, that a buffer view covers but no accessor reads; `chunks` adds
+ * chunks after the binary chunk; `stray` adds bytes after the last chunk that the stated length includes; `attributes`
+ * and `fields` add to the mesh's attributes and to the top level of its JSON.
  */
-function modelGlb({ corners = 4, triangles = 4, unused = Buffer.alloc(0), chunks = [] } = {}) {
+function modelGlb({ corners = 4, triangles = 4, unused = Buffer.alloc(0), unusedView = false, chunks = [], stray = Buffer.alloc(0), attributes = {}, fields = {} } = {}) {
   const pad = (buffer, fill) => Buffer.concat([buffer, Buffer.alloc((4 - (buffer.length % 4)) % 4, fill)]);
   const pyramid = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1];
   const positions = Buffer.from(new Float32Array(Array.from({ length: corners * 3 }, (_, k) => pyramid[k % 12])).buffer);
@@ -247,16 +249,18 @@ function modelGlb({ corners = 4, triangles = 4, unused = Buffer.alloc(0), chunks
           { buffer: 0, byteOffset: 0, byteLength: positions.length, byteStride: 12, target: 34962 },
           { buffer: 0, byteOffset: positions.length, byteLength: colours.length, byteStride: 4, target: 34962 },
           { buffer: 0, byteOffset: positions.length + colours.length, byteLength: indices.length, target: 34963 },
+          ...(unusedView ? [{ buffer: 0, byteOffset: used.length, byteLength: unused.length }] : []),
         ],
         accessors: [
           { bufferView: 0, componentType: 5126, count: corners, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 1] },
           { bufferView: 1, componentType: 5121, normalized: true, count: corners, type: 'VEC4' },
           { bufferView: 2, componentType: 5123, count: triangles * 3, type: 'SCALAR' },
         ],
-        meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 1 }, indices: 2, mode: 4 }] }],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0, COLOR_0: 1, ...attributes }, indices: 2, mode: 4 }] }],
         nodes: [{ mesh: 0 }],
         scenes: [{ nodes: [0] }],
         scene: 0,
+        ...fields,
       }),
     ),
     0x20,
@@ -267,7 +271,7 @@ function modelGlb({ corners = 4, triangles = 4, unused = Buffer.alloc(0), chunks
     head.write(type, 4, 'latin1');
     return Buffer.concat([head, data]);
   };
-  const body = Buffer.concat([chunk('JSON', json), chunk('BIN\0', bin), ...chunks.map(([type, data]) => chunk(type, pad(data, 0)))]);
+  const body = Buffer.concat([chunk('JSON', json), chunk('BIN\0', bin), ...chunks.map(([type, data]) => chunk(type, pad(data, 0))), stray]);
   const header = Buffer.alloc(12);
   header.write('glTF', 0, 'latin1');
   header.writeUInt32LE(2, 4);
@@ -336,6 +340,12 @@ const files = {
   'extra-chunk.glb': modelGlb({ chunks: [['XTRA', Buffer.from('Made-up extra chunk', 'latin1')]] }),
   'trailing-data.glb': Buffer.concat([modelGlb(), Buffer.from('Made-up hidden data after the end', 'latin1')]),
   'unused-bytes.glb': modelGlb({ unused: Buffer.from('Made-up hidden data in the binary chunk', 'latin1') }),
+  // A buffer view that no accessor reads can hold anything too.
+  'unused-buffer-view.glb': modelGlb({ unused: Buffer.from('Made-up hidden data in a buffer view', 'latin1'), unusedView: true }),
+  // Fewer than 8 bytes after the last chunk, inside the stated length: too few for a chunk, but still hidden data.
+  'stray-bytes.glb': modelGlb({ stray: Buffer.from('Made', 'latin1') }),
+  // A field and an attribute that glTF doesn't define; a viewer ignores them, so they can carry anything.
+  'unknown-field.glb': modelGlb({ attributes: { _NOTE: 1 }, fields: { note: 'Made-up hidden note' } }),
   // Over 100 KB (100,000 bytes) with few triangles: 6,300 corners of 16 bytes each.
   'over-100-kb.glb': modelGlb({ corners: 6300 }),
   // Over 8,000 triangles, within 100 KB.

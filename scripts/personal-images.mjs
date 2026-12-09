@@ -281,16 +281,36 @@ export function imageSize(bytes) {
   return null;
 }
 
+/** Every field name glTF 2.0 itself defines (in any of its objects), besides `name`, `extras` and `extensions`. */
+const GLTF_FIELDS = new Set(
+  (
+    'asset copyright generator version minVersion extensionsUsed extensionsRequired accessors animations buffers ' +
+    'bufferViews cameras images materials meshes nodes samplers scene scenes skins textures bufferView byteOffset ' +
+    'componentType normalized count type max min sparse indices values channels sampler target node path input ' +
+    'interpolation output uri byteLength buffer byteStride orthographic perspective xmag ymag zfar znear aspectRatio ' +
+    'yfov mimeType pbrMetallicRoughness normalTexture occlusionTexture emissiveTexture emissiveFactor alphaMode ' +
+    'alphaCutoff doubleSided baseColorFactor baseColorTexture metallicFactor roughnessFactor metallicRoughnessTexture ' +
+    'index texCoord scale strength primitives weights attributes material mode targets camera children skin matrix mesh ' +
+    'rotation translation magFilter minFilter wrapS wrapT inverseBindMatrices skeleton joints source'
+  ).split(' '),
+);
+/** The names glTF 2.0 gives a mesh's attributes; any other name (such as a custom `_DATA`) can carry anything. */
+const GLTF_ATTRIBUTE = /^(POSITION|NORMAL|TANGENT|(TEXCOORD|COLOR|JOINTS|WEIGHTS)_\d+)$/;
+
 /**
- * The metadata in a glTF JSON value, in the file's order: `extras`, names, and extensions (XMP data, KHR_xmp_json_ld,
- * named as such), each with its key path.
+ * The metadata in a glTF JSON value, in the file's order: `extras`, names, extensions (XMP data, KHR_xmp_json_ld,
+ * named as such), fields glTF itself doesn't define, and attributes it doesn't name, each with its key path.
  */
-function gltfMetadata(value, path = '') {
+function gltfMetadata(value, path = '', inAttributes = false) {
   if (Array.isArray(value)) return value.flatMap((item, index) => gltfMetadata(item, `${path}[${index}]`));
   if (!value || typeof value !== 'object') return [];
   return Object.entries(value).flatMap(([key, item]) => {
     const at = `${path}.${key}`.replace(/^\./, '');
     const found = [];
+    if (inAttributes) {
+      if (!GLTF_ATTRIBUTE.test(key)) found.push(`glTF attribute not in the glTF standard at ${at}`);
+      return found;
+    }
     if (key === 'extras') found.push(`glTF extras at ${at}`);
     else if (key === 'name') found.push(`glTF name at ${at}`);
     else if (key === 'extensions' && item && typeof item === 'object') {
@@ -299,8 +319,13 @@ function gltfMetadata(value, path = '') {
       }
     } else if ((key === 'extensionsUsed' || key === 'extensionsRequired') && Array.isArray(item)) {
       found.push(`glTF extensions listed in ${at}: ${item.join(', ')}`);
+    } else if (!GLTF_FIELDS.has(key)) {
+      found.push(`glTF field not in the glTF standard at ${at}`);
+      return found;
     }
-    return [...found, ...gltfMetadata(item, at)];
+    // Inside extras and extensions everything is already reported; their own fields aren't glTF's.
+    if (key === 'extras' || key === 'extensions') return found;
+    return [...found, ...gltfMetadata(item, at, key === 'attributes')];
   });
 }
 
@@ -319,13 +344,42 @@ function gltfTriangles(gltf) {
   return triangles;
 }
 
-/** The bytes of a .glb file's binary chunk that no buffer view covers, other than padding (fewer than 4 zero bytes). */
+const COMPONENT_BYTES = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+const TYPE_COMPONENTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+
+/**
+ * The bytes of a .glb file's binary chunk that the model doesn't read, other than padding (runs of fewer than 4 zero
+ * bytes): a byte counts as read only if an accessor reads it (element by element, so the gaps of an interleaved buffer
+ * view count too) or an image's buffer view holds it. Bytes in a buffer view that nothing reads count as unread.
+ */
 function unusedBinBytes(gltf, bin) {
   const used = new Uint8Array(bin.length);
-  for (const view of gltf.bufferViews ?? []) {
-    if (view.buffer !== 0) continue;
-    const start = Math.max(0, view.byteOffset ?? 0);
-    used.fill(1, start, Math.min(bin.length, start + (view.byteLength ?? 0)));
+  const viewStart = (index) => {
+    const view = gltf.bufferViews?.[index];
+    return view && view.buffer === 0 ? { start: view.byteOffset ?? 0, length: view.byteLength ?? 0, stride: view.byteStride } : null;
+  };
+  /** Marks `count` elements of `size` bytes, `stride` apart, from `start`. */
+  const mark = (start, count, size, stride) => {
+    for (let element = 0; element < count; element++) {
+      const at = start + element * stride;
+      used.fill(1, Math.max(0, at), Math.min(bin.length, at + size));
+    }
+  };
+  for (const accessor of gltf.accessors ?? []) {
+    const size = (COMPONENT_BYTES[accessor.componentType] ?? 0) * (TYPE_COMPONENTS[accessor.type] ?? 0);
+    const view = viewStart(accessor.bufferView);
+    if (view && size > 0) mark(view.start + (accessor.byteOffset ?? 0), accessor.count ?? 0, size, view.stride ?? size);
+    const sparse = accessor.sparse;
+    if (sparse) {
+      const indices = viewStart(sparse.indices?.bufferView), values = viewStart(sparse.values?.bufferView);
+      const indexSize = COMPONENT_BYTES[sparse.indices?.componentType] ?? 0;
+      if (indices) mark(indices.start + (sparse.indices.byteOffset ?? 0), sparse.count ?? 0, indexSize, indexSize);
+      if (values && size > 0) mark(values.start + (sparse.values.byteOffset ?? 0), sparse.count ?? 0, size, size);
+    }
+  }
+  for (const image of gltf.images ?? []) {
+    const view = viewStart(image.bufferView);
+    if (view) used.fill(1, Math.max(0, view.start), Math.min(bin.length, view.start + view.length));
   }
   let unused = 0;
   for (let at = 0; at < bin.length; ) {
@@ -389,8 +443,10 @@ function checkModelBytes(bytes, name, { textureLimit, byteLimit, triangleLimit }
       if (type === 'JSON' && index === 0) json = body.toString('utf8');
       else if (type === 'BIN\0' && index === 1) bin = body;
       else fileProblems.push(`${name}: carries metadata: extra chunk ${JSON.stringify(type.replace(/\0+$/, ''))}`);
+      if (at + 8 + length > stated) fileProblems.push(`${name}: a chunk runs past the stated length`);
       at += 8 + length;
     }
+    if (at < stated) fileProblems.push(`${name}: carries metadata: ${stated - at} bytes after the last chunk`);
     if (json === undefined) return [`${name}: .glb file without a JSON chunk`];
   } else {
     json = bytes.toString('utf8');
