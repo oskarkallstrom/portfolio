@@ -181,10 +181,10 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
     // Sizes apply to the owner's source files only; the build also holds other, larger images.
     copyFileSync(join(FIXTURES, 'too-large.png'), join(build, '_astro', 'background.png'));
     expect(checkBuiltFiles(build).problems).toEqual([]);
-    copyFileSync(join(FIXTURES, 'texture-exif-gps.glb'), join(build, '_astro', 'head.glb'));
+    copyFileSync(join(FIXTURES, 'texture-exif-gps.glb'), join(build, '_astro', 'model.glb'));
     expect(checkBuiltFiles(build).problems).toEqual([
-      join('_astro', 'head.glb') + ': head.glb texture 0: carries metadata: EXIF',
-      join('_astro', 'head.glb') + ': head.glb texture 0: carries metadata: GPS',
+      join('_astro', 'model.glb') + ': model.glb texture 0: carries metadata: EXIF',
+      join('_astro', 'model.glb') + ': model.glb texture 0: carries metadata: GPS',
     ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });

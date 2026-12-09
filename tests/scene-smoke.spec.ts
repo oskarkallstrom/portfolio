@@ -6,10 +6,11 @@
 // The browser parts of these criteria come with the scene on About in PR 3d.
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { BufferAttribute, BufferGeometry, InstancedMesh, Mesh, PerspectiveCamera, PointLight, Scene, Texture, type Object3D } from 'three';
+import { BufferAttribute, BufferGeometry, InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight, Scene, Texture, type Object3D } from 'three';
 import { createArt, type Art, type ArtRenderer, type EnvironmentBaker, type Pointer } from '../src/scene/art';
 import { DETAIL, detailFor, pixelRatioFor, type Detail } from '../src/scene/detail';
 import { takeBatch, VERTICES_PER_FRAME, weight } from '../src/scene/engine';
+import { FACE_H, FACE_W, layPhoto, type Pixels } from '../src/scene/face';
 import { createFrameTimer, MIN_FRAME_MS } from '../src/scene/frame-timer';
 import { boundingSphereOf, facadeData, facadeGeometry } from '../src/scene/geometry';
 import type { FromWorker, MapData, VertexData } from '../src/scene/protocol';
@@ -31,12 +32,20 @@ const VERTICES_ON_0_187 = DESIGN.vertices - 9 * 30 - 9 * 36 + 24;
 
 // ---------- stand-ins ----------
 
-/** A 2D canvas that draws nothing and records every text it is asked to draw. */
+/** A canvas stand-in's pixels, kept on the canvas object so the tests can read them. */
+type PixelCanvas = HTMLCanvasElement & { pixels: Uint8ClampedArray };
+
+/** A 2D canvas that draws nothing and records every text it is asked to draw. It keeps pixels only for what is put
+ *  there whole: putImageData, and drawImage of a picture that carries its own pixels (the face photo's stand-in). */
 const recordingCanvas = (texts: string[]): MakeCanvas => {
   const record = (text: unknown) => texts.push(String(text));
   return (width, height) => {
+    const canvas = { width, height, pixels: new Uint8ClampedArray(width * height * 4) } as unknown as PixelCanvas;
     const context = new Proxy({} as Record<PropertyKey, unknown>, {
       get(target, key) {
+        if (key === 'getImageData') return (_x: number, _y: number, w: number, h: number): Pixels => ({ width: w, height: h, data: canvas.pixels.slice() });
+        if (key === 'putImageData') return (image: Pixels) => canvas.pixels.set(image.data);
+        if (key === 'drawImage') return (image: Partial<PixelCanvas>) => image.pixels && canvas.pixels.set(image.pixels.subarray(0, canvas.pixels.length));
         if (key === 'fillText' || key === 'strokeText') return record;
         if (key === 'createLinearGradient' || key === 'createRadialGradient' || key === 'createConicGradient') return () => ({ addColorStop() {} });
         if (key === 'createPattern') return () => ({});
@@ -49,7 +58,7 @@ const recordingCanvas = (texts: string[]): MakeCanvas => {
         return true;
       },
     });
-    return { canvas: { width, height } as HTMLCanvasElement, g: context as unknown as CanvasRenderingContext2D } satisfies Canvas2D;
+    return { canvas, g: context as unknown as CanvasRenderingContext2D } satisfies Canvas2D;
   };
 };
 
@@ -514,6 +523,83 @@ test.describe('scene smoke test', () => {
       }
     // The list is the only way in: words the owner approves are what gets drawn.
     expect(approvedText({ screenTitle: 'A', board: ['B', undefined] })).toEqual(['A', 'B']);
+  });
+
+  /** A made-up face photo (not a photo of anyone): one colour, opaque in the middle and transparent at the edges, where
+   *  its pixels are black, as an encoder may leave them. */
+  const neutralPhoto = (width: number, height: number, rgb: [number, number, number]): Pixels => {
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const edge = Math.min(x, y, width - 1 - x, height - 1 - y) / 6;
+        const i = (y * width + x) * 4, alpha = Math.round(Math.min(1, edge) * 255);
+        if (alpha > 0) data.set([...rgb, alpha], i);
+      }
+    return { width, height, data };
+  };
+  /** The head's image filled with one colour. */
+  const headOf = (rgb: [number, number, number]): Pixels => {
+    const data = new Uint8ClampedArray(FACE_W * FACE_H * 4);
+    for (let i = 0; i < data.length; i += 4) data.set([...rgb, 255], i);
+    return { width: FACE_W, height: FACE_H, data };
+  };
+  const at = (image: Pixels, x: number, y: number) => [...image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 3)];
+  const SKIN: [number, number, number] = [226, 185, 154];
+
+  test('face photo is laid on the front of the head only', () => {
+    // The front of the face is at x = FACE_W / 4; eye height is a little above the middle of the image.
+    const head = headOf(SKIN);
+    layPhoto(head, neutralPhoto(40, 50, [200, 40, 60]));
+    expect(at(head, FACE_W / 4, FACE_H / 2), 'the front of the face shows the photo').toEqual([200, 40, 60]);
+    expect(at(head, (FACE_W * 3) / 4, FACE_H / 2), 'the back of the head is untouched').toEqual(SKIN);
+    expect(at(head, 4, FACE_H / 2), 'the side of the head is untouched').toEqual(SKIN);
+    expect(at(head, FACE_W / 4, 2), 'the top of the head, under the hair cap, is untouched').toEqual(SKIN);
+    // The photo's transparent edge blends into the skin; its black, transparent pixels never darken it.
+    const darker: number[] = [];
+    for (let i = 0; i < head.data.length; i += 4) {
+      if (head.data[i]! < 199 || head.data[i + 1]! < 39 || head.data[i + 2]! < 59) darker.push(i / 4);
+    }
+    expect(darker, 'pixels darker than both the photo and the skin').toEqual([]);
+    // A fully transparent photo changes nothing.
+    const clear = headOf(SKIN);
+    layPhoto(clear, { width: 40, height: 50, data: new Uint8ClampedArray(40 * 50 * 4) });
+    expect(clear.data).toEqual(headOf(SKIN).data);
+  });
+
+  test('figure keeps typing with the face photo', () => {
+    const { art, scene } = build({ season: 'autumn', advent: false, light: true }, 'low');
+    const named = (name: string) => {
+      const found: Object3D[] = [];
+      scene.traverse((ob) => { if (ob.name === name) found.push(ob); });
+      return found;
+    };
+    const [head] = named('figure-head');
+    const hands = named('figure-hand');
+    const [cursor] = named('figure-cursor');
+    expect(head && cursor && hands.length === 2, 'the head, both hands and the cursor').toBe(true);
+    const face = ((head!.children[0] as Mesh).material as MeshStandardMaterial).map!;
+    const version = face.version;
+
+    // The photo's stand-in carries its pixels; the canvas stand-in copies them when the photo is drawn on it.
+    const photo = neutralPhoto(48, 60, [40, 160, 150]);
+    art.setFace(Object.assign({ width: photo.width, height: photo.height }, { pixels: photo.data }) as unknown as HTMLCanvasElement);
+    expect(face.version, 'the head\'s image goes to the graphics card again').toBeGreaterThan(version);
+    const image = { width: FACE_W, height: FACE_H, data: (face.image as PixelCanvas).pixels };
+    expect(at(image, FACE_W / 4, FACE_H / 2), 'the photo is on the front of the head').toEqual([40, 160, 150]);
+
+    // At the window, over two seconds: the hands keep typing, the head keeps bobbing and the cursor keeps blinking.
+    const seen = { head: new Set<string>(), hands: new Set<string>(), cursor: new Set<boolean>() };
+    for (let t = 0; t < 2; t += 0.05) {
+      art.update(t, 1, 0.05, NO_MOUSE);
+      seen.head.add(head!.rotation.toArray().join());
+      seen.hands.add(hands.map((hand) => hand.position.toArray().join()).join());
+      seen.cursor.add(cursor!.visible);
+    }
+    expect(seen.head.size, 'the head bobs').toBeGreaterThan(30);
+    expect(seen.hands.size, 'the hands type').toBeGreaterThan(30);
+    expect([...seen.cursor].sort(), 'the cursor blinks').toEqual([false, true]);
+    expect(counts(scene).bad, 'no NaN with the face photo').toBe(0);
+    art.dispose();
   });
 
   test('seasons follow the local date', () => {

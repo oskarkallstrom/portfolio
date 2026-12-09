@@ -4,6 +4,7 @@
 import { Group, Mesh, PerspectiveCamera, PMREMGenerator, Scene, Texture, WebGLRenderer, type BufferGeometry, type Material, type Object3D } from 'three';
 import { createArt, type Art, type Pointer } from './art';
 import { pixelRatioFor, type Detail } from './detail';
+import { ROOM_AT } from './face';
 import { createFrameTimer } from './frame-timer';
 import type { FromWorker, ToWorker, VertexData } from './protocol';
 import { seasonFor, type Season } from './season';
@@ -14,6 +15,8 @@ export interface SceneOptions {
   context?: WebGL2RenderingContext;
   /** The map file, on the site itself. */
   mapUrl: string;
+  /** The face photo, on the site itself (face-url.ts); without it the figure keeps the stand-in face. */
+  faceUrl?: string | null;
   detail: Detail;
   /** Day for the light theme, night for the dark theme. */
   light: boolean;
@@ -39,6 +42,8 @@ export interface FrameInfo {
   /** The season the scene was built for, and whether it has its Christmas decorations. */
   season: Season;
   advent: boolean;
+  /** The face photo is on the figure (false: the stand-in face). */
+  face: boolean;
 }
 
 export interface SceneHandle {
@@ -146,6 +151,38 @@ export function startScene(o: SceneOptions): SceneHandle {
   const timer = createFrameTimer();
   let t0 = 0, lt = 0, prog = 0, eased = 0, raf = 0, last = 0, quality = 1, sum = 0, count = 0, pausedAt = -1;
   let width = 0, height = 0, ratio = 0;
+  /** The face photo: asked for (at most once), and decoded and waiting to be drawn on the head, or drawn there. */
+  let faceAsked = false, faceShown = false;
+  let facePhoto: HTMLImageElement | null = null;
+
+  /** Asks for the face photo once, when the scroll first reaches the room and the first frame is drawn: right after the
+   *  first frame if the page opened past that point. A photo that fails to download or decode isn't asked for again,
+   *  and the stand-in face stays without an error. */
+  const askFace = () => {
+    if (faceAsked || stopped || !firstFrame || !o.faceUrl || prog < ROOM_AT) return;
+    faceAsked = true;
+    const photo = new Image();
+    photo.decoding = 'async';
+    photo.src = o.faceUrl;
+    photo.decode().then(
+      () => {
+        if (!stopped) facePhoto = photo;
+      },
+      () => {},
+    );
+  };
+  /** Draws the decoded photo on the head, before a frame. If that fails the stand-in face stays; the scene goes on. */
+  const showFace = (a: Art) => {
+    if (!facePhoto) return;
+    const photo = facePhoto;
+    facePhoto = null;
+    try {
+      a.setFace(photo);
+      faceShown = true;
+    } catch {
+      // The stand-in face stays.
+    }
+  };
 
   /** Fits the drawing to the canvas's size on the page. The canvas is as tall as the window with its toolbars
    *  hidden (global.css), so a phone's toolbars coming and going don't make it start over at a new size. */
@@ -311,14 +348,16 @@ export function startScene(o: SceneOptions): SceneHandle {
     const dt = firstFrame ? Math.min(0.1, Math.max(0, t - lt)) : 0;
     lt = t;
     eased += (prog - eased) * (firstFrame ? ease : 1);
+    showFace(a);
     a.update(t, eased, dt, ptr);
     renderer.render(scene, camera);
     if (built && !firstFrame) {
       firstFrame = true;
       performance.mark(FIRST_FRAME_MARK);
       o.onFirstFrame?.();
+      askFace();
     }
-    if (firstFrame) o.onFrame?.({ night: a.night, progress: eased, season, advent });
+    if (firstFrame) o.onFrame?.({ night: a.night, progress: eased, season, advent, face: faceShown });
   };
 
   const loop = (now: number) => {
@@ -347,6 +386,7 @@ export function startScene(o: SceneOptions): SceneHandle {
   const onScroll = () => {
     const max = document.documentElement.scrollHeight - window.innerHeight;
     prog = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+    askFace();
   };
   const onMove = (e: PointerEvent) => {
     const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);

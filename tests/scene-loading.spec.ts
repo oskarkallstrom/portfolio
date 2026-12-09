@@ -1,5 +1,6 @@
-// AC-29: the scene's files are requested only after the page's `load` event, and only on a capable device. The test
-// makes the browser report each case (SPEC.md, "The 3D background") rather than relying on the machine it runs on.
+// AC-29: the scene's files (and the face photo) are requested only after the page's `load` event, and only on a capable
+// device. The test makes the browser report each case (SPEC.md, "The 3D background") rather than relying on the
+// machine it runs on.
 import { expect, test, type Browser } from '@playwright/test';
 import {
   HARDWARE,
@@ -105,7 +106,9 @@ test('scene loads after the load event, only on capable devices', async ({ brows
 
   for (const item of NOT_CAPABLE) {
     const { context, page, requests, errors } = await open(browser, baseURL, item);
-    // The loader decides in a task of its own right after `load`; a scene file would be requested at once.
+    // The loader decides in a task of its own right after `load`; a scene file would be requested at once. Scrolled to
+    // the end, where a running scene would ask for the face photo too.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.waitForTimeout(1500);
     expect(requests, `no scene file requested: ${item.label}`).toEqual([]);
     await expect(sceneCanvas(page), `no canvas: ${item.label}`).toHaveCount(0);
