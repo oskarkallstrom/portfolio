@@ -751,6 +751,19 @@ main {
   color: var(--muted);
 }
 
+/* The end of About: an empty band, half the window's height, between the Contact card and the footer (main's own
+   bottom padding included). At the end of the camera's path the figure at the window sits in it (WINDOW_AIM_Y in
+   src/scene/art.ts), so no card covers its head. */
+.about-page {
+  padding-bottom: calc(50vh - 3rem);
+}
+
+@media (min-width: 40rem) {
+  .about-page {
+    padding-bottom: calc(50vh - 4rem);
+  }
+}
+
 .contact {
   display: grid;
   gap: 1.25rem;
@@ -979,6 +992,10 @@ main {
   .wrap {
     max-width: none;
     padding: 0;
+  }
+
+  .about-page {
+    padding-bottom: 0;
   }
 
   .glass,
