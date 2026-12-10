@@ -87,3 +87,60 @@ test('content schema accepts the new fields and rejects invalid ones', async () 
     expect((await problems(cvSchema, { ...validCv, languages: [] }))[0]?.path).toBe('languages');
   });
 });
+
+// The edge case "a role's bullets mix plain bullets and areas, or an area has no name or no bullets" (added on
+// 2026-12-10, when the owner grouped each role's bullets by area).
+test('a role takes an intro line and bullets, plain or grouped under areas', async () => {
+  const job = validCv.experience[0];
+  const withHighlights = (highlights: unknown, extra: Record<string, unknown> = {}) => ({
+    ...validCv,
+    experience: [{ ...job, ...extra, highlights }],
+  });
+  const groupsOf = async (data: unknown) => (await cvSchema.parseAsync(data)).experience[0]?.highlights;
+
+  await test.step('no bullets, plain bullets, and areas are each read as groups', async () => {
+    expect(await groupsOf(validCv)).toEqual([]);
+    expect(await groupsOf(withHighlights(['One.', 'Two.']))).toEqual([{ area: '', items: ['One.', 'Two.'] }]);
+    const areas = [
+      { area: 'Product', items: ['One.'] },
+      { area: 'Stakeholders', items: ['Two.', 'Three.'] },
+    ];
+    expect(await groupsOf(withHighlights(areas))).toEqual(areas);
+  });
+
+  await test.step('the intro is optional', async () => {
+    expect((await cvSchema.parseAsync(validCv)).experience[0]?.intro).toBe('');
+    expect((await cvSchema.parseAsync(withHighlights([], { intro: '  Led the team.  ' }))).experience[0]?.intro).toBe('Led the team.');
+  });
+
+  await test.step('mixing plain bullets and areas in one role is rejected, naming the field', async () => {
+    const found = await problems(cvSchema, withHighlights(['One.', { area: 'Product', items: ['Two.'] }]));
+    expect(found).toEqual([
+      {
+        path: 'experience.0.highlights',
+        message: 'highlights must be a list of bullets, or a list of areas, each with an area name and its items',
+      },
+    ]);
+  });
+
+  await test.step('an area needs a name and at least one bullet, and the message says which', async () => {
+    const cases = [
+      { area: { items: ['One.'] }, path: 'area', message: 'highlights.area is required' },
+      { area: { area: '', items: ['One.'] }, path: 'area', message: 'highlights.area must not be empty' },
+      { area: { area: 'Product' }, path: 'items', message: 'highlights.items must be a list of bullets' },
+      { area: { area: 'Product', items: [] }, path: 'items', message: 'highlights.items must have at least one bullet' },
+    ];
+    for (const { area, path, message } of cases) {
+      // The second area is the wrong one, so the path shows which.
+      const found = await problems(cvSchema, withHighlights([{ area: 'Stakeholders', items: ['One.'] }, area]));
+      expect(found, JSON.stringify(area)).toEqual([{ path: `experience.0.highlights.1.${path}`, message }]);
+    }
+    expect(await problems(cvSchema, withHighlights(['One.', '']))).toEqual([
+      { path: 'experience.0.highlights.1', message: 'Each highlight must not be empty' },
+    ]);
+    expect((await problems(cvSchema, withHighlights('One.')))[0]).toEqual({
+      path: 'experience.0.highlights',
+      message: 'highlights must be a list of bullets, or a list of areas, each with an area name and its items',
+    });
+  });
+});

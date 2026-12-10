@@ -1,5 +1,6 @@
-// AC-6 (name, section headings, every skill, each language with its level), AC-37's PDF part (no image), plus the edge
-// case "PDF generation fails during the build" (the step itself, and a real build).
+// AC-6 (name, section headings, every certification, every area name as whole words, every skill, each language
+// with its level), AC-37's PDF part (no image), plus the edge case "PDF generation fails during the build" (the step
+// itself, and a real build).
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -49,7 +50,8 @@ const squash = (text: string) => text.replace(/\s+/g, '').toLowerCase();
 test('PDF matches the CV page', async ({ page }) => {
   const file = join(process.cwd(), 'dist', 'cv.pdf');
   expect(readFileSync(file).subarray(0, 5).toString('latin1'), 'file starts like a PDF').toBe('%PDF-');
-  const text = squash(await pdfText(file));
+  const raw = await pdfText(file);
+  const text = squash(raw);
 
   await page.goto('/cv/');
   const name = await page.getByRole('heading', { level: 1 }).textContent();
@@ -68,6 +70,21 @@ test('PDF matches the CV page', async ({ page }) => {
   expect(cv.certifications.length).toBeGreaterThan(0);
   for (const cert of cv.certifications) {
     expect(text, `PDF contains the certification "${cert.name}"`).toContain(squash(cert.name));
+  }
+  // Area names keep their letters together: letter spacing would split them ("S TA K E H O L D E R S"), and
+  // CV-reading software reads the PDF's text as written. So spacing counts here, only collapsed and case-free. A name
+  // can also be an ordinary word elsewhere ("key stakeholders"), so each must be in the PDF as words at least as often
+  // as the printed page shows it: one split heading makes the count fall short.
+  const words = (value: string) => value.replace(/\s+/g, ' ').toLowerCase();
+  const count = (haystack: string, needle: string) => haystack.split(needle).length - 1;
+  await page.emulateMedia({ media: 'print' });
+  const printed = words(await page.locator('main').innerText());
+  const areas = [...new Set(cv.experience.flatMap((job) => job.highlights.map((group) => group.area).filter(Boolean)))];
+  expect(areas.length, 'the CV has areas').toBeGreaterThan(0);
+  for (const area of areas) {
+    const name = words(area);
+    expect(count(printed, name), `the printed page shows the area "${area}"`).toBeGreaterThan(0);
+    expect(count(words(raw), name), `PDF has the area "${area}" as words, as often as the page`).toBeGreaterThanOrEqual(count(printed, name));
   }
   const skills = cv.skills.flatMap((group) => group.items);
   expect(skills.length).toBeGreaterThan(0);
