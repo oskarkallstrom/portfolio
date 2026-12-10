@@ -1,6 +1,7 @@
 // AC-4: the About page.
 import { expect, test } from '@playwright/test';
 import { contactLinks } from '../src/lib/contacts';
+import { canDropCap } from '../src/lib/drop-cap';
 import { loadCv, loadProfile, markdownText, plainPunctuation } from './helpers';
 
 const squash = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').trim();
@@ -48,26 +49,31 @@ test('about page shows hero, bio, key skills, roles, certifications and contact'
       await bio.elementHandle(),
     );
     expect(follows, 'the bio comes after the heading').toBe(true);
-    // The first letter is set apart: as an initial letter where the browser has it, otherwise floated and larger.
-    // Only when the first word has two or more letters (see index.astro), which the real bio's has.
-    const firstWord = markdownText(profile.body).split(' ')[0] ?? '';
-    expect([...firstWord].length, 'the bio starts with a word of two or more letters').toBeGreaterThan(1);
+    // The first letter is set apart, as an initial letter where the browser has it, otherwise floated and larger;
+    // unless the bio's first word is a single letter (src/lib/drop-cap.ts, checked in tests/drop-cap.spec.ts).
     const dropCap = await bio.locator('p').first().evaluate((paragraph) => {
       const letter = getComputedStyle(paragraph, '::first-letter');
       const initial = letter.getPropertyValue('initial-letter') || letter.getPropertyValue('-webkit-initial-letter');
       return { initial, float: letter.float, larger: parseFloat(letter.fontSize) > parseFloat(getComputedStyle(paragraph).fontSize) };
     });
-    expect(
-      (dropCap.initial !== '' && dropCap.initial !== 'normal') || (dropCap.float === 'left' && dropCap.larger),
-      `the bio starts with a drop cap (${JSON.stringify(dropCap)})`,
-    ).toBe(true);
+    const shown = (dropCap.initial !== '' && dropCap.initial !== 'normal') || (dropCap.float === 'left' && dropCap.larger);
+    expect(shown, `drop cap shown (${JSON.stringify(dropCap)})`).toBe(canDropCap(profile.body));
   });
 
   await test.step('the three key skills as a bulleted list, not numbered', async () => {
     const items = main.locator('ul.key-skills > li');
     await expect(items).toHaveCount(3);
     await expect(items).toHaveText(profile.keySkills);
-    await expect(main.locator('ol'), 'no numbered list on About').toHaveCount(0);
+    for (const item of await items.all()) {
+      const bullet = await item.evaluate((element) => {
+        const style = getComputedStyle(element, '::before');
+        return { content: style.content, width: parseFloat(style.width), background: style.backgroundColor };
+      });
+      expect(bullet.content, 'each key skill has a bullet').not.toBe('none');
+      expect(bullet.width, 'the bullet has a size').toBeGreaterThan(0);
+      expect(bullet.background, 'the bullet is drawn').not.toBe('rgba(0, 0, 0, 0)');
+    }
+    await expect(page.locator('body ol'), 'no numbered list on About').toHaveCount(0);
   });
 
   await test.step('"Recent roles" and "Certifications" as cards', async () => {
@@ -94,7 +100,7 @@ test('about page shows hero, bio, key skills, roles, certifications and contact'
     }
     // The other certifications are on the CV page only, nowhere on About.
     for (const cert of cv.certifications.slice(3)) {
-      await expect(main, `"${cert.name}" is not on About`).not.toContainText(cert.name);
+      await expect(page.locator('body'), `"${cert.name}" is not on About`).not.toContainText(cert.name);
     }
   });
 
