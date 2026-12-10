@@ -22,7 +22,7 @@ const photoWidth = photo ? Math.min(960, photo.image.width) : 0;
 const photoWidths = [...new Set([320, 640, photoWidth].filter((width) => width <= photoWidth))];
 ---
 <Base title={`${name} – ${headline}`} description={summary} current="about" width="wide" headCredit>
-  <div class="stack">
+  <div class="stack about-page">
     <div class="hero card glass">
       <hgroup>
         <h1>{name}</h1>
