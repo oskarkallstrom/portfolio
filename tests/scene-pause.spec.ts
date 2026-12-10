@@ -102,7 +102,8 @@ test('no drawing while hidden or off screen', async ({ page }) => {
 });
 
 for (const hz of [60, 120]) {
-  test(`frame rate is capped at 30 (${hz} Hz screen)`, async ({ page }) => {
+  // @timing: runs on its own, after the other tests (playwright.config.ts).
+  test(`frame rate is capped at 30 (${hz} Hz screen)`, { tag: '@timing' }, async ({ page }) => {
     // The software renderer draws only a few frames a second, which would pass this test without the cap doing
     // anything. So here the scene's WebGL draw calls are counted but not carried out: the scene runs as fast as the
     // browser offers frames, and only the cap holds it back. At 60 Hz the browser's own frames are used; for 120 Hz
