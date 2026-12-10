@@ -5,6 +5,7 @@ import { Group, Mesh, PerspectiveCamera, PMREMGenerator, Scene, Texture, WebGLRe
 import { createArt, type Art, type Pointer } from './art';
 import { pixelRatioFor, type Detail } from './detail';
 import { ROOM_AT } from './face';
+import { createPaceWatch } from './frame-pace';
 import { createFrameTimer } from './frame-timer';
 import { readHead, type HeadModel } from './head';
 import type { FromWorker, ToWorker, VertexData } from './protocol';
@@ -63,11 +64,19 @@ export const VERTICES_PER_FRAME = 150_000;
 
 /** Most new materials whose shaders are compiled in one step (AC-39). */
 const MATERIALS_PER_COMPILE = 3;
-/** Setup steps carry on within a frame until this much time has gone: a fast device does many in one frame, a slow
- *  one does a single step a frame, so no frame gets long (AC-39) and fast devices don't wait for no reason. */
-const STEP_BUDGET_MS = 8;
-/** Frames a shader's settings wait for the graphics driver to finish it before they are read anyway. */
-const MAX_SHADER_WAIT = 60;
+/** Setup steps carry on within a frame until this much time has gone: a fast device does several in one frame, a slow
+ *  one does a single step a frame, so no frame gets long (AC-39) and fast devices don't wait for no reason. 4 ms rather
+ *  than 8: Lighthouse's mobile run on a laptop (AC-13, AC-39) times each task at the laptop's own speed and counts it
+ *  4 times as long, so a task adds to Total Blocking Time from 12.5 ms on, and 8 ms of steps plus the step that ends
+ *  past the budget often came to 10–20 ms. Until the first frame, setup runs in every frame the browser offers, so it
+ *  goes as fast as before. */
+const STEP_BUDGET_MS = 4;
+/** A shader's settings wait for the graphics driver to finish it for at least this many setup frames and this much time
+ *  before they are read anyway. Setup ran only in frames the scene could draw in, at most 30 a second, so 60 frames were
+ *  at least 2 seconds; both limits keep the wait at least as long as before, on fast and slow devices, and frames don't
+ *  count while the scene is paused or the tab is hidden. */
+const MAX_SHADER_WAIT_FRAMES = 60;
+const MAX_SHADER_WAIT_MS = 2000;
 /** Most vertices whose bounding sphere is worked out in one setup step. */
 const SPHERE_VERTICES_PER_STEP = 50_000;
 
@@ -150,7 +159,10 @@ export function startScene(o: SceneOptions): SceneHandle {
 
   const ptr: Pointer = { has: false, nx: 0, ny: 0 };
   const timer = createFrameTimer();
-  let t0 = 0, lt = 0, prog = 0, eased = 0, raf = 0, last = 0, quality = 1, sum = 0, count = 0, pausedAt = -1;
+  const pace = createPaceWatch();
+  let t0 = 0, lt = 0, prog = 0, eased = 0, raf = 0, quality = 1, pausedAt = -1;
+  /** The pixel ratio is to drop before the next frame drawn. */
+  let shrink = false;
   let width = 0, height = 0, ratio = 0;
   /** The head model: asked for (at most once), and read and waiting to go on the figure, or on it. */
   let headAsked = false, headShown = false;
@@ -165,7 +177,10 @@ export function startScene(o: SceneOptions): SceneHandle {
     fetch(o.headUrl)
       .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(`HTTP ${response.status}`))))
       .then((file) => {
-        if (!stopped) headModel = readHead(file);
+        if (stopped) return;
+        headModel = readHead(file);
+        // Reading the model held up the page: the frame after it isn't the pace of drawing.
+        pace.skip();
       })
       .catch(() => {
         // The stand-in head stays.
@@ -194,6 +209,9 @@ export function startScene(o: SceneOptions): SceneHandle {
     width = w;
     height = h;
     ratio = r;
+    // A new drawing size makes extra work for the page and the graphics card in the next frame drawn and the one after:
+    // neither is the pace of drawing.
+    pace.skip(2);
     renderer.setPixelRatio(r);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -226,12 +244,16 @@ export function startScene(o: SceneOptions): SceneHandle {
     for (const program of renderer.info.programs ?? []) {
       if (read.has(program)) continue;
       read.add(program);
-      let since = -1;
+      let since = -1, sinceMs = 0;
       const step = () => {
         // A shader three.js has let go of in the meantime is skipped.
         if (!renderer.info.programs?.includes(program)) return;
-        if (since < 0) since = frame;
-        if (finished(program) || frame - since >= MAX_SHADER_WAIT) return void program.getUniforms();
+        if (since < 0) {
+          since = frame;
+          sinceMs = performance.now();
+        }
+        const waited = frame - since >= MAX_SHADER_WAIT_FRAMES && performance.now() - sinceMs >= MAX_SHADER_WAIT_MS;
+        if (finished(program) || waited) return void program.getUniforms();
         warm.push(step);
         return false;
       };
@@ -362,25 +384,43 @@ export function startScene(o: SceneOptions): SceneHandle {
 
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop);
-    if (!timer.due(now)) return;
+    pace.offered(now);
+    // Until the first frame with the whole city, setup work runs in every frame the browser offers, so its steps can stay
+    // short without making the scene take longer to appear (AC-39); drawing keeps to at most 30 frames a second (AC-42).
+    if (firstFrame && !timer.due(now)) return;
+    let headPut = false;
     try {
       const a = work(art);
-      if (!a) return;
+      if (!a) {
+        // A frame spent on setup steps isn't the pace of drawing.
+        pace.skip();
+        return;
+      }
+      if (!firstFrame && !timer.due(now)) {
+        // Not a frame to draw in: what work() would have drawn waits for the next one, before any more setup work.
+        added = true;
+        return;
+      }
+      if (shrink) {
+        // Set right before drawing: a new size clears the canvas, so set after a frame it would hide that frame.
+        shrink = false;
+        size();
+      }
+      const head = headShown;
       draw(a, now);
+      headPut = headShown !== head;
     } catch (error) {
       fail(error);
       return;
     }
-    // Lower the pixel ratio when frames come too slowly, as the design does: when 45 frames came
-    // over 50 ms apart on average, by 0.15 of the screen's ratio, while that factor is above 0.5.
-    const iv = now - last;
-    last = now;
-    if (!firstFrame) return;
-    if (iv < 500) { sum += iv; count++; }
-    if (count >= 45) {
-      if (sum / count > 50 && quality > 0.5) { quality -= 0.15; size(); }
-      sum = count = 0;
+    // Lower the pixel ratio when frames come too slowly for the screen (frame-pace.ts): by 0.15 of the screen's ratio,
+    // while that factor is above 0.5, as the design does.
+    if (firstFrame && pace.drawn(now) && quality > 0.5) {
+      quality -= 0.15;
+      shrink = true;
     }
+    // The frame that put the head model on the figure also compiled its shaders: the frame after it doesn't count.
+    if (headPut) pace.skip();
   };
 
   const onScroll = () => {
@@ -425,10 +465,10 @@ export function startScene(o: SceneOptions): SceneHandle {
       pausedAt = performance.now();
       return;
     }
-    // The clock stood still while stopped: move its start on by the time it stood, and the frame timing with it.
+    // The clock stood still while stopped: move its start on by the time it stood. The pause doesn't count as a slow frame.
     const gap = pausedAt >= 0 ? performance.now() - pausedAt : 0;
     if (firstFrame) t0 += gap;
-    last += gap;
+    pace.skip();
     pausedAt = -1;
     size();
     raf = requestAnimationFrame(loop);

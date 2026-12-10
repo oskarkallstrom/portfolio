@@ -419,6 +419,13 @@ main:focus,
   display: none;
 }
 
+/* With JavaScript, shown from the first paint (ThemeScript.astro marks <html> with data-js before the page is drawn, and
+   drops the hidden attribute once the page is parsed). Appearing later would push the header onto a second row on
+   narrow screens and shift the page. */
+:root[data-js] .theme-toggle[hidden] {
+  display: inline-grid;
+}
+
 .theme-toggle__track {
   position: relative;
   display: block;
@@ -440,7 +447,15 @@ main:focus,
   transition: transform 0.3s;
 }
 
-.theme-toggle[aria-pressed='true'] .theme-toggle__knob {
+/* The knob sits on the right in the dark theme, under the same conditions as the dark colours above, so it is in place
+   from the first paint, before the script sets aria-pressed. */
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .theme-toggle__knob {
+    transform: translateX(1.375rem);
+  }
+}
+
+:root[data-theme='dark'] .theme-toggle__knob {
   transform: translateX(1.375rem);
 }
 
@@ -467,6 +482,18 @@ main:focus,
 
 .scene-pause[hidden] {
   display: none;
+}
+
+/* Its space is held from the first paint wherever the scene may start (ThemeScript.astro marks <html> with
+   data-scene-may-start: JavaScript on, no reduced motion, no request to save data), so nothing in the header moves when
+   it shows at the scene's first frame: on phones the header's second row starts at the left, and on wider screens its
+   one row ends at the right. Decided once, as the page loads, so a setting changed during a visit moves nothing. Where
+   the scene then can't start or stops, the space stays empty. */
+@media screen {
+  :root[data-scene-may-start] .scene-pause[hidden] {
+    display: inline-grid;
+    visibility: hidden;
+  }
 }
 
 .scene-pause__icon {

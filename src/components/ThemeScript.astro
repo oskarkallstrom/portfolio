@@ -3,10 +3,27 @@
 // theme shows without a flash. Without JavaScript the page follows the device setting and the
 // switch stays hidden. The choice is saved under "theme" in localStorage, and only after the
 // visitor uses the switch.
+//
+// The switch shows and works from the first paint: the script marks <html> with data-js, which
+// global.css uses to show it, and it listens for clicks on the whole document. Waiting for
+// DOMContentLoaded was too late: the browser can draw the page before it has read all of the
+// HTML (and a deferred script, such as the analytics beacon, holds that event back further), and
+// the switch appearing then pushed the header onto a second row on narrow screens and the page
+// down with it (tests/header-shift.spec.ts).
+//
+// It also marks <html> with data-scene-may-start when the live scene on About may start (no reduced motion, no request
+// to save data: the checks in SceneLoader.astro that need no graphics card). global.css then holds the scene's pause
+// button's space from the first paint, so nothing moves when it shows. Decided once, as the scene's start is, so a
+// setting changed during a visit moves nothing either.
 ---
 <script is:inline data-theme-script>
   (function () {
     var root = document.documentElement;
+    root.setAttribute('data-js', '');
+    var connection = navigator.connection;
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && !(connection && connection.saveData)) {
+      root.setAttribute('data-scene-may-start', '');
+    }
     var media = window.matchMedia('(prefers-color-scheme: dark)');
     var saved = null;
     try {
@@ -27,21 +44,29 @@
       }
     }
 
-    document.addEventListener('DOMContentLoaded', function () {
-      var buttons = document.querySelectorAll('[data-theme-toggle]');
-      for (var i = 0; i < buttons.length; i++) {
-        buttons[i].hidden = false;
-        buttons[i].addEventListener('click', function () {
-          var next = current() === 'dark' ? 'light' : 'dark';
-          root.setAttribute('data-theme', next);
-          try {
-            window.localStorage.setItem('theme', next);
-          } catch (error) {}
-          sync();
-        });
-      }
+    document.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!(target instanceof Element) || !target.closest('[data-theme-toggle]')) return;
+      var next = current() === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      try {
+        window.localStorage.setItem('theme', next);
+      } catch (error) {}
       sync();
     });
+
+    // Once the page is parsed, before deferred scripts run: drop the hidden attribute that keeps
+    // the switch hidden without JavaScript, and set its state for screen readers. The knob's place
+    // already follows the theme in global.css.
+    document.addEventListener(
+      'readystatechange',
+      function () {
+        var buttons = document.querySelectorAll('[data-theme-toggle]');
+        for (var i = 0; i < buttons.length; i++) buttons[i].hidden = false;
+        sync();
+      },
+      { once: true },
+    );
     media.addEventListener('change', sync);
   })();
 </script>
