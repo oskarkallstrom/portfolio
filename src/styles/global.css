@@ -690,7 +690,7 @@ main {
 }
 
 /* The end of About: an empty band, half the window's height, between the Contact card and the footer (main's own
-   bottom padding included). At the end of the camera's path the figure at the window sits in it (WINDOW_HEAD_Y in
+   bottom padding included). At the end of the camera's path the figure at the window sits in it (WINDOW_AIM_Y in
    src/scene/art.ts), so no card covers its head. */
 .about-page {
   padding-bottom: calc(50vh - 3rem);

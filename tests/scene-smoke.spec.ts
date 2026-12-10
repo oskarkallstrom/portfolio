@@ -19,6 +19,7 @@ import { SEASONS, seasonFor, type Season } from '../src/scene/season';
 import { approvedText } from '../src/scene/text';
 import type { Canvas2D, MakeCanvas } from '../src/scene/textures';
 import { buildWorld, PIECE } from '../src/scene/world';
+import { FIRST_FRAME_TIMEOUT, SCENE_PAGE, logFrames, sceneCanvas } from './scene-helpers';
 
 const MAP_TEXT = readFileSync(new URL('../public/map/vasastan.json', import.meta.url), 'utf8');
 const map = (): MapData => JSON.parse(MAP_TEXT) as MapData;
@@ -706,8 +707,9 @@ test.describe('scene smoke test', () => {
   });
 
   test("the figure's head is in view at the bottom of About", async ({ page }) => {
-    // Where the head model is on the canvas at the end of the camera's path, from the top of the canvas as shares of
-    // its height: over four seconds of the head's bob, with no mouse and with the mouse lean at its extremes.
+    // Where the head model is on the canvas at the end of the camera's path, as shares of the canvas's width and height:
+    // over the head's whole bob (its turn and tilt repeat every 21 s), with no mouse and with the mouse lean at its
+    // extremes. A box around the model in the world, so a little larger than the head itself.
     const { art, scene, camera } = build({ season: 'winter', advent: false, light: true }, 'low');
     art.setHead(readHead(headFile()));
     const shown = figureOf(scene).model()!;
@@ -715,9 +717,9 @@ test.describe('scene smoke test', () => {
     const headOnCanvas = (width: number, height: number) => {
       art.fit(width, height);
       camera.aspect = width / height;
-      let top = 1, bottom = 0;
+      const on = { left: 1, right: 0, top: 1, bottom: 0 };
       for (const ptr of POINTERS)
-        for (let t = 0; t < 4; t += 0.1) {
+        for (let t = 0; t < 21; t += 0.15) {
           art.update(t, 1, 0, ptr);
           scene.updateMatrixWorld(true);
           camera.updateMatrixWorld(true);
@@ -725,17 +727,23 @@ test.describe('scene smoke test', () => {
           for (const x of [box.min.x, box.max.x])
             for (const y of [box.min.y, box.max.y])
               for (const z of [box.min.z, box.max.z]) {
-                const down = (1 - corner.set(x, y, z).project(camera).y) / 2;
-                top = Math.min(top, down);
-                bottom = Math.max(bottom, down);
+                corner.set(x, y, z).project(camera);
+                const across = (corner.x + 1) / 2, down = (1 - corner.y) / 2;
+                on.left = Math.min(on.left, across);
+                on.right = Math.max(on.right, across);
+                on.top = Math.min(on.top, down);
+                on.bottom = Math.max(on.bottom, down);
               }
         }
-      return { top, bottom };
+      return on;
     };
 
-    // At the bottom of About the canvas (as tall as the window) shows the head between the Contact card and the footer,
-    // in the empty band About leaves there, at least CLEAR_PX from each: on phones, a tablet, laptops and a large screen.
+    // At the bottom of About, with the scene forced on (its drawing skipped: only the canvas's place counts), the head is
+    // on screen between the Contact card and the footer, in the empty band About leaves there, at least CLEAR_PX from
+    // each: on phones, a tablet, laptops and a large screen. Not phones turned sideways: their window is so short that
+    // the head ends just above the footer (SPEC.md, decision log, PR 5).
     const CLEAR_PX = 24;
+    await logFrames(page, { draw: false });
     for (const size of [
       { width: 360, height: 800 },
       { width: 390, height: 844 },
@@ -746,22 +754,32 @@ test.describe('scene smoke test', () => {
     ]) {
       const what = `${size.width}×${size.height}`;
       await page.setViewportSize(size);
-      await page.goto('/');
+      await page.goto(SCENE_PAGE);
+      await expect(sceneCanvas(page), `${what}: the scene's canvas`).toHaveCount(1, { timeout: FIRST_FRAME_TIMEOUT });
       const at = await page.evaluate(() => {
         window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+        const canvas = document.querySelector('canvas.scene-canvas')!.getBoundingClientRect();
         return {
           bottom: Math.round(window.scrollY) === document.documentElement.scrollHeight - window.innerHeight,
+          width: document.documentElement.clientWidth,
           height: window.innerHeight,
+          canvas: { left: canvas.left, top: canvas.top, width: canvas.width, height: canvas.height },
           contact: document.querySelector('section.contact')!.getBoundingClientRect().bottom,
           footer: document.querySelector('.site-footer__inner')!.getBoundingClientRect().top,
         };
       });
       expect(at.bottom, `${what}: scrolled to the bottom`).toBe(true);
-      const head = headOnCanvas(size.width, size.height);
-      const top = head.top * at.height, bottom = head.bottom * at.height;
-      const where = `${what}: head ${top.toFixed(0)}–${bottom.toFixed(0)} px, band ${at.contact.toFixed(0)}–${at.footer.toFixed(0)} px`;
-      expect(top - at.contact, `${where}: the head clear of the Contact card`).toBeGreaterThanOrEqual(CLEAR_PX);
-      expect(at.footer - bottom, `${where}: the head clear of the footer`).toBeGreaterThanOrEqual(CLEAR_PX);
+      const on = headOnCanvas(at.canvas.width, at.canvas.height);
+      const head = {
+        left: at.canvas.left + on.left * at.canvas.width,
+        right: at.canvas.left + on.right * at.canvas.width,
+        top: at.canvas.top + on.top * at.canvas.height,
+        bottom: at.canvas.top + on.bottom * at.canvas.height,
+      };
+      const where = `${what}: head ${head.top.toFixed(0)}–${head.bottom.toFixed(0)} px down, ${head.left.toFixed(0)}–${head.right.toFixed(0)} px across; band ${at.contact.toFixed(0)}–${at.footer.toFixed(0)} px`;
+      expect(head.top - at.contact, `${where}: the head clear of the Contact card`).toBeGreaterThanOrEqual(CLEAR_PX);
+      expect(at.footer - head.bottom, `${where}: the head clear of the footer`).toBeGreaterThanOrEqual(CLEAR_PX);
+      expect(head.left >= 0 && head.right <= at.width, `${where}: the head across the window`).toBe(true);
     }
     art.dispose();
   });
