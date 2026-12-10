@@ -553,6 +553,58 @@ main {
   color: var(--accent);
 }
 
+/* Raised glass (option C, chosen on 2026-12-10): Read my CV, LinkedIn and GitHub. On hover it lifts and gets an
+   accent edge; the colours stay, so the text keeps its contrast. */
+.button--raised,
+.cta a.button--raised {
+  background: var(--glass-raised);
+  color: var(--text);
+  border: 1px solid var(--line);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 6px 16px -6px rgb(0 0 0 / 0.35);
+}
+
+.button--raised:hover,
+.cta a.button--raised:hover {
+  background: var(--glass-raised);
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow:
+    0 2px 4px rgb(0 0 0 / 0.14),
+    0 12px 24px -8px rgb(0 0 0 / 0.4);
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button--raised {
+    transition:
+      transform 0.15s ease,
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+}
+
+.button--raised .icon {
+  flex: none;
+  width: 1.125em;
+  height: 1.125em;
+}
+
+.icon--logo {
+  fill: var(--accent);
+}
+
+.icon--arrow {
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* A heading over the background sits on its own glass pill. */
 .section-title {
   justify-self: start;
@@ -607,6 +659,28 @@ main {
   line-height: 1.75;
 }
 
+/* The bio's first letter as a drop cap, three lines tall (2026-12-10). Browsers without initial-letter
+   (Firefox) get a floated letter of about the same size. */
+.drop-cap > p:first-child::first-letter {
+  float: left;
+  margin: 0.08em 0.1em 0 0;
+  font-family: var(--serif);
+  font-size: 4.4em;
+  line-height: 0.8;
+  color: var(--accent);
+}
+
+@supports (initial-letter: 3) or (-webkit-initial-letter: 3) {
+  .drop-cap > p:first-child::first-letter {
+    float: none;
+    margin: 0 0.35rem 0 0;
+    font-size: inherit;
+    line-height: inherit;
+    -webkit-initial-letter: 3;
+    initial-letter: 3;
+  }
+}
+
 @media (min-width: 60rem) {
   .grid--about {
     grid-template-columns: 2fr 1fr;
@@ -633,30 +707,37 @@ main {
   color: var(--muted);
 }
 
-.principles {
+/* Key skills: a plain bulleted list, no numbers, since the order is no ranking. */
+/* Key skills: a plain bulleted list, no numbers, since the order is no ranking. The card is as tall as the bio
+   next to it, so its content keeps to the top. */
+.key-skills-card {
+  align-content: start;
+}
+
+.key-skills {
   display: grid;
   gap: 0.875rem;
   padding: 0;
   list-style: none;
-  counter-reset: principle;
   font-family: var(--serif);
   font-size: 1.1875rem;
   line-height: 1.35;
 }
 
-.principles li {
+.key-skills li {
   display: grid;
-  grid-template-columns: 1.75rem minmax(0, 1fr);
-  gap: 0.75rem;
-  counter-increment: principle;
+  grid-template-columns: 0.5rem minmax(0, 1fr);
+  gap: 0.875rem;
 }
 
-.principles li::before {
-  content: counter(principle, decimal-leading-zero);
-  padding-top: 0.3rem;
-  font-family: var(--sans);
-  font-size: 0.8125rem;
-  color: var(--accent);
+.key-skills li::before {
+  content: '';
+  align-self: start;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin-top: 0.5em;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .card-list {

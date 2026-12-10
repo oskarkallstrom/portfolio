@@ -18,10 +18,10 @@ npm run dev
 
 All text lives in two files:
 
-- `src/content/profile.md`: name, headline, summary, tagline, three principles, an optional portrait, contact links and the About page bio.
+- `src/content/profile.md`: name, headline, summary, three key skills, an optional portrait, contact links and the About page bio.
 - `src/content/cv.md`: experience, education, certifications, skills and languages. The CV page, the CV PDF and the role list on the About page are all built from it.
 
-Each file starts with comments that explain the fields. Replace every `[PLACEHOLDER]` before publishing; `npm run check:content` lists any that are left and fails until none are. A field that breaks a rule (for example two principles instead of three) stops the build with a message that names the field.
+Each file starts with comments that explain the fields. Replace every `[PLACEHOLDER]` before publishing; `npm run check:content` lists any that are left and fails until none are. A field that breaks a rule (for example two key skills instead of three) stops the build with a message that names the field.
 
 ### Your photo
 

@@ -5,7 +5,7 @@ import { loadCv, loadProfile, markdownText, plainPunctuation } from './helpers';
 
 const squash = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').trim();
 
-test('about page shows hero, tagline, bio, principles, roles, certifications and contact', async ({ page }) => {
+test('about page shows hero, bio, key skills, roles, certifications and contact', async ({ page }) => {
   const profile = loadProfile();
   const cv = loadCv();
   await page.goto('/');
@@ -24,6 +24,7 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
     const cvLink = page.getByRole('link', { name: 'Read my CV', exact: true });
     await expect(cvLink).toHaveCount(1);
     await expect(cvLink).toHaveAttribute('href', '/cv/');
+    await expect(cvLink, 'Read my CV is not underlined').toHaveCSS('text-decoration-line', 'none');
 
     // The headline is the line right under the name, outside the heading (the heading is the name alone).
     const role = hero.locator('hgroup > h1 + p.role');
@@ -36,23 +37,34 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
     expect(squash(await hero.innerText()), 'the hero shows no other text').toBe(squash(heroText.join(' ')));
   });
 
-  await test.step('the tagline as a level-2 heading, followed by the bio', async () => {
-    const tagline = page.getByRole('heading', { level: 2, name: profile.tagline, exact: true });
-    await expect(tagline).toBeVisible();
+  await test.step('"About" as a level-2 heading, followed by the bio, which starts with a drop cap', async () => {
+    const heading = page.getByRole('heading', { level: 2, name: 'About', exact: true });
+    await expect(heading).toBeVisible();
     const bio = main.locator('.bio');
     await expect(bio).toBeVisible();
     expect(plainPunctuation(squash(await bio.innerText()))).toBe(markdownText(profile.body));
-    const follows = await tagline.evaluate(
+    const follows = await heading.evaluate(
       (heading, bioElement) => Boolean(heading.compareDocumentPosition(bioElement as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
       await bio.elementHandle(),
     );
-    expect(follows, 'the bio comes after the tagline').toBe(true);
+    expect(follows, 'the bio comes after the heading').toBe(true);
+    // The first letter is set apart: as an initial letter where the browser has it, otherwise floated and larger.
+    const dropCap = await bio.locator('p').first().evaluate((paragraph) => {
+      const letter = getComputedStyle(paragraph, '::first-letter');
+      const initial = letter.getPropertyValue('initial-letter') || letter.getPropertyValue('-webkit-initial-letter');
+      return { initial, float: letter.float, larger: parseFloat(letter.fontSize) > parseFloat(getComputedStyle(paragraph).fontSize) };
+    });
+    expect(
+      (dropCap.initial !== '' && dropCap.initial !== 'normal') || (dropCap.float === 'left' && dropCap.larger),
+      `the bio starts with a drop cap (${JSON.stringify(dropCap)})`,
+    ).toBe(true);
   });
 
-  await test.step('the three principles as a numbered list', async () => {
-    const items = main.locator('ol.principles > li');
+  await test.step('the three key skills as a bulleted list, not numbered', async () => {
+    const items = main.locator('ul.key-skills > li');
     await expect(items).toHaveCount(3);
-    await expect(items).toHaveText(profile.principles);
+    await expect(items).toHaveText(profile.keySkills);
+    await expect(main.locator('ol'), 'no numbered list on About').toHaveCount(0);
   });
 
   await test.step('"Recent roles" and "Certifications" as cards', async () => {
@@ -92,6 +104,7 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
       await expect(link, `contact link starting with ${prefix}`).toHaveCount(1);
       await expect(link).toBeVisible();
       await expect(contact.locator(`a[href^="${prefix}"]`), `${prefix} link is in Contact`).toHaveCount(1);
+      await expect(link, `${prefix} link is not underlined`).toHaveCSS('text-decoration-line', 'none');
       const href = (await link.getAttribute('href')) ?? '';
       expect(href.length, `${prefix} link has an address after the prefix`).toBeGreaterThan(prefix.length);
     }

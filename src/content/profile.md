@@ -11,14 +11,11 @@ location: "Stockholm, Sweden"
 # One sentence, at most 160 characters. Shown in search results.
 summary: "I like to lead and manage teams who build smart, digital products that solve problems irresistibly well."
 
-# The heading of the About section, above the bio. One short line.
-tagline: "Clear priorities, visible work, steady improvement."
-
-# Exactly three short principles, shown as a numbered list.
-principles:
-  - "Prioritize by value: customer needs, business goals and technical reality, weighed together."
-  - "Make work visible, so teams and stakeholders decide from the same picture."
-  - "Improve the way we work a little every sprint."
+# Exactly three key skills, shown as a bulleted list under "Key skills" on About.
+keySkills:
+  - "Leadership"
+  - "Product Management"
+  - "Agile Methods"
 
 # Optional portrait next to the bio. It stays hidden while `image` is empty.
 # To add one: put the processed photo in src/assets/personal/ (see SPEC.md, "Personal images and models"),

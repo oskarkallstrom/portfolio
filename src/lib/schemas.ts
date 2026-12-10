@@ -50,10 +50,9 @@ export function profileSchema<T extends z.ZodType>(image: ImageHelper<T>) {
     headline: requiredText('headline'),
     location: optionalText,
     summary: requiredText('summary').max(160, 'summary must be at most 160 characters'),
-    tagline: requiredText('tagline'),
-    principles: z
-      .array(requiredText('Each principle'), { error: 'principles must be a list of three items' })
-      .length(3, 'principles must have exactly three items'),
+    keySkills: z
+      .array(requiredText('Each key skill'), { error: 'keySkills must be a list of three items' })
+      .length(3, 'keySkills must have exactly three items'),
     // Optional. Leave `image` empty to hide the portrait; delete the block if you don't want one.
     portrait: z
       .object({

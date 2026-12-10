@@ -74,7 +74,7 @@ test('long names and titles wrap without horizontal scroll', async ({ page }) =>
     await page.evaluate((text) => {
       const selector = [
         '.site-name, h1, h2, .role, .headline, h3, .entry-head p, .plain-list li, .cv-contact a, .site-footer p',
-        '.summary, .principles li, .company, .pill, .contact-email, .contact-other a, .chips li, .languages dt, .languages dd',
+        '.summary, .key-skills li, .company, .pill, .contact-email, .contact-other a, .chips li, .languages dt, .languages dd',
       ].join(', ');
       document.querySelectorAll(selector).forEach((element) => {
         element.textContent = text;
