@@ -27,7 +27,7 @@
 
 # Verifying your work
 - SPEC.md, when the repo has one, is the definition of done. Each acceptance criterion names the check that proves it.
-- More commands: one test file `npx playwright test <path>`, typecheck `npm run check`, evals none. Also: performance `npm run test:perf` (Lighthouse), analytics build test `npm run test:analytics`, content release check `npm run check:content`, scene still images `npm run scene:still` (by hand, after a scene change), scene colours for the contrast test `npm run scene:colours` (after a build).
+- More commands: one test file `npx playwright test <path>` (it also runs the three `@timing` tests afterwards, about 20 s; add `--no-deps` to skip them, except for `tests/scene-pause.spec.ts`, where `--no-deps` would run its timing tests beside its other tests), typecheck `npm run check`, evals none. Also: performance `npm run test:perf` (Lighthouse), analytics build test `npm run test:analytics`, content release check `npm run check:content`, scene still images `npm run scene:still` (by hand, after a scene change), scene colours for the contrast test `npm run scene:colours` (after a build).
 - Before you call a task done, run the checks that cover the change, then the full test suite. Paste the commands you ran and their output.
 - If a check fails, fix the code, not the test. Never skip, delete or loosen a test, an eval threshold or a labelled answer to get green. If you think one is wrong, stop and tell me why.
 - For work against SPEC.md, run the spec-reviewer subagent on the diff and fix the correctness gaps it reports.
