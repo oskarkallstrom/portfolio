@@ -6,9 +6,10 @@
 //
 // The switch shows and works from the first paint: the script marks <html> with data-js, which
 // global.css uses to show it, and it listens for clicks on the whole document. Waiting for
-// DOMContentLoaded was too late: a deferred script (the analytics beacon) holds that event back
-// while the page is already drawn, and the switch appearing then pushed the header onto a second
-// row on narrow screens and the page down with it (tests/header-shift.spec.ts).
+// DOMContentLoaded was too late: the browser can draw the page before it has read all of the
+// HTML (and a deferred script, such as the analytics beacon, holds that event back further), and
+// the switch appearing then pushed the header onto a second row on narrow screens and the page
+// down with it (tests/header-shift.spec.ts).
 ---
 <script is:inline data-theme-script>
   (function () {
