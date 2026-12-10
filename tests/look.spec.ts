@@ -4,8 +4,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { PAGES } from './helpers';
 
 const PALETTE = {
-  light: { bg: '#f1f3ef', panel: '#e7ebe5', raised: '#dce2db', text: '#0e1712', muted: '#56635b', accent: '#0a6e4c', line: '#c9d1ca' },
-  dark: { bg: '#0a0e13', panel: '#0f151c', raised: '#16202a', text: '#d9e2ea', muted: '#7f8d9b', accent: '#5fe3b5', line: '#1e2833' },
+  light: { bg: '#f1f3ef', panel: '#e7ebe5', raised: '#dce2db', text: '#0e1712', muted: '#3b4640', accent: '#0c4d36', line: '#c9d1ca' },
+  dark: { bg: '#0a0e13', panel: '#0f151c', raised: '#16202a', text: '#d9e2ea', muted: '#bcc3cb', accent: '#5fe3b5', line: '#1e2833' },
 } as const;
 
 const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
