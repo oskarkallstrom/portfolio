@@ -70,8 +70,11 @@ const MATERIALS_PER_COMPILE = 3;
  *  past the budget often came to 10–20 ms. Until the first frame, setup runs in every frame the browser offers, so it
  *  goes as fast as before. */
 const STEP_BUDGET_MS = 4;
-/** How long a shader's settings wait for the graphics driver to finish it before they are read anyway (60 frames at
- *  30 a second, as when setup ran only in frames the scene could draw in). */
+/** A shader's settings wait for the graphics driver to finish it for at least this many setup frames and this much time
+ *  before they are read anyway. Setup ran only in frames the scene could draw in, at most 30 a second, so 60 frames were
+ *  at least 2 seconds; both limits keep the wait at least as long as before, on fast and slow devices, and frames don't
+ *  count while the scene is paused or the tab is hidden. */
+const MAX_SHADER_WAIT_FRAMES = 60;
 const MAX_SHADER_WAIT_MS = 2000;
 /** Most vertices whose bounding sphere is worked out in one setup step. */
 const SPHERE_VERTICES_PER_STEP = 50_000;
@@ -222,6 +225,8 @@ export function startScene(o: SceneOptions): SceneHandle {
   const uploaded = new WeakSet<Texture>();
   const read = new WeakSet<object>();
   const sphered = new WeakSet<object>();
+  /** Counts the frames that do setup work, so a shader's wait is counted in frames. */
+  let frame = 0;
   /** Shaders three.js has made and not used yet: reading their settings now spares the frame that first uses them.
    *  One shader per step, once the graphics driver has finished it (asking before then would make the page wait for
    *  it); until then the other steps go first. */
@@ -229,12 +234,16 @@ export function startScene(o: SceneOptions): SceneHandle {
     for (const program of renderer.info.programs ?? []) {
       if (read.has(program)) continue;
       read.add(program);
-      let since = -1;
+      let since = -1, sinceMs = 0;
       const step = () => {
         // A shader three.js has let go of in the meantime is skipped.
         if (!renderer.info.programs?.includes(program)) return;
-        if (since < 0) since = performance.now();
-        if (finished(program) || performance.now() - since >= MAX_SHADER_WAIT_MS) return void program.getUniforms();
+        if (since < 0) {
+          since = frame;
+          sinceMs = performance.now();
+        }
+        const waited = frame - since >= MAX_SHADER_WAIT_FRAMES && performance.now() - sinceMs >= MAX_SHADER_WAIT_MS;
+        if (finished(program) || waited) return void program.getUniforms();
         warm.push(step);
         return false;
       };
@@ -300,6 +309,7 @@ export function startScene(o: SceneOptions): SceneHandle {
   /** A frame's setup work, step after step until the time budget is spent: first the page's own part of the scene,
    *  then the city's pieces. Returns the scene when the frame should be drawn. */
   const work = (a: Art | null): Art | null => {
+    frame++;
     const start = performance.now();
     const quick = () => performance.now() - start < STEP_BUDGET_MS;
     if (!a) {
