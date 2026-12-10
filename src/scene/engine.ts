@@ -161,6 +161,8 @@ export function startScene(o: SceneOptions): SceneHandle {
   const timer = createFrameTimer();
   const pace = createPaceWatch();
   let t0 = 0, lt = 0, prog = 0, eased = 0, raf = 0, quality = 1, pausedAt = -1;
+  /** The pixel ratio is to drop before the next frame drawn. */
+  let shrink = false;
   let width = 0, height = 0, ratio = 0;
   /** The head model: asked for (at most once), and read and waiting to go on the figure, or on it. */
   let headAsked = false, headShown = false;
@@ -207,8 +209,9 @@ export function startScene(o: SceneOptions): SceneHandle {
     width = w;
     height = h;
     ratio = r;
-    // A new drawing size takes the graphics card extra work: the frame after it isn't the pace of drawing.
-    pace.skip();
+    // A new drawing size makes extra work for the page and the graphics card in the next frame drawn and the one after:
+    // neither is the pace of drawing.
+    pace.skip(2);
     renderer.setPixelRatio(r);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -398,6 +401,11 @@ export function startScene(o: SceneOptions): SceneHandle {
         added = true;
         return;
       }
+      if (shrink) {
+        // Set right before drawing: a new size clears the canvas, so set after a frame it would hide that frame.
+        shrink = false;
+        size();
+      }
       const head = headShown;
       draw(a, now);
       headPut = headShown !== head;
@@ -409,7 +417,7 @@ export function startScene(o: SceneOptions): SceneHandle {
     // while that factor is above 0.5, as the design does.
     if (firstFrame && pace.drawn(now) && quality > 0.5) {
       quality -= 0.15;
-      size();
+      shrink = true;
     }
     // The frame that put the head model on the figure also compiled its shaders: the frame after it doesn't count.
     if (headPut) pace.skip();
