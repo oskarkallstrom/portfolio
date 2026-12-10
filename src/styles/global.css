@@ -480,11 +480,13 @@ main:focus,
   display: none;
 }
 
-/* Its space is held from the first paint wherever the scene may start (JavaScript on, no reduced motion), so nothing in
-   the header moves when it shows at the scene's first frame: on phones the header's second row starts at the left, and
-   on wider screens its one row ends at the right. Where the scene then can't start, the space stays empty. */
-@media screen and (prefers-reduced-motion: no-preference) {
-  :root[data-js] .scene-pause[hidden] {
+/* Its space is held from the first paint wherever the scene may start (ThemeScript.astro marks <html> with
+   data-scene-may-start: JavaScript on, no reduced motion, no request to save data), so nothing in the header moves when
+   it shows at the scene's first frame: on phones the header's second row starts at the left, and on wider screens its
+   one row ends at the right. Decided once, as the page loads, so a setting changed during a visit moves nothing. Where
+   the scene then can't start or stops, the space stays empty. */
+@media screen {
+  :root[data-scene-may-start] .scene-pause[hidden] {
     display: inline-grid;
     visibility: hidden;
   }

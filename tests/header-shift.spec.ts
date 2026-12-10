@@ -178,6 +178,10 @@ test('nothing in the header moves when the pause button appears', async ({ page 
     await page.setViewportSize({ width, height: 823 });
     await page.goto('/');
     const parts = ['.site-header', '.nav-list', '[data-theme-toggle]'];
+    // Before the scene starts: hidden, with its space held.
+    await expect(page.locator('[data-scene-pause]'), `${width} px: hidden until the scene starts`).toBeHidden();
+    const held = await box(page, '[data-scene-pause]');
+    expect(held.width, `${width} px: its space is held`).toBeGreaterThan(40);
     const before = await Promise.all(parts.map((part) => box(page, part)));
     await page.locator('[data-scene-pause]').evaluate((button: HTMLElement) => (button.hidden = false));
     await expect(page.locator('[data-scene-pause]')).toBeVisible();
@@ -185,20 +189,78 @@ test('nothing in the header moves when the pause button appears', async ({ page 
     parts.forEach((part, i) => expect.soft(after[i], `${width} px: ${part} doesn't move`).toEqual(before[i]));
     const toggle = await box(page, '[data-theme-toggle]');
     const pause = await box(page, '[data-scene-pause]');
+    expect.soft(pause, `${width} px: the pause button shows in the space held for it`).toEqual(held);
     expect.soft(pause.x, `${width} px: the pause button is right of the theme switch`).toBeGreaterThan(toggle.x + toggle.width - 1);
     expect.soft(pause.y, `${width} px: on the same row`).toBe(toggle.y + (toggle.height - pause.height) / 2);
   }
 });
 
+test('the held space is out of reach for the keyboard, screen readers and the mouse', async ({ page }) => {
+  // AC-32: while the scene doesn't run, the pause button can't be reached, though its space is held.
+  await page.goto('/');
+  await expect(page.locator('[data-scene-pause]')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Pause background' }), 'not in the accessibility tree').toHaveCount(0);
+  expect(await page.locator('header').ariaSnapshot(), 'not in the accessibility tree').not.toContain('Pause background');
+  let passedSwitch = false;
+  for (let presses = 0; presses < 12; presses++) {
+    await page.keyboard.press('Tab');
+    const focused = await page.evaluate(() => {
+      const element = document.activeElement;
+      return { pause: !!element?.closest('[data-scene-pause]'), toggle: !!element?.closest('[data-theme-toggle]') };
+    });
+    expect(focused.pause, 'Tab never lands on the hidden pause button').toBe(false);
+    passedSwitch ||= focused.toggle;
+  }
+  expect(passedSwitch, 'Tab went past the theme switch, where the pause button would come next').toBe(true);
+  const space = await box(page, '[data-scene-pause]');
+  const hit = await page.evaluate(
+    ({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-scene-pause]'),
+    { x: space.x + space.width / 2, y: space.y + space.height / 2 },
+  );
+  expect(hit, 'a click on the space reaches no button').toBe(false);
+  // Shown, it is found by the same checks.
+  await page.locator('[data-scene-pause]').evaluate((button: HTMLElement) => (button.hidden = false));
+  await expect(page.getByRole('button', { name: 'Pause background' })).toHaveCount(1);
+});
+
 test('no space is held for the pause button where the scene never starts', async ({ browser, baseURL }) => {
-  // With reduced motion or JavaScript off there is no scene, so the theme switch ends the header, as on the CV page.
-  for (const options of [{ reducedMotion: 'reduce' as const }, { javaScriptEnabled: false }]) {
+  // With reduced motion, a request to save data or JavaScript off there is no scene (SceneLoader.astro), so the theme
+  // switch ends the header, as on the CV page.
+  const saveData = () => Object.defineProperty(navigator, 'connection', { value: { saveData: true } });
+  for (const [name, options, init] of [
+    ['reduced motion', { reducedMotion: 'reduce' as const }, null],
+    ['save data', {}, saveData],
+    ['JavaScript off', { javaScriptEnabled: false }, null],
+  ] as const) {
     const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 823 }, ...options });
+    if (init) await context.addInitScript(init);
     const page = await context.newPage();
     await page.goto('/');
     const space = await page.locator('[data-scene-pause]').evaluate((button) => button.getBoundingClientRect().width);
-    expect(space, `no space held: ${JSON.stringify(options)}`).toBe(0);
+    expect.soft(space, `no space held: ${name}`).toBe(0);
     await context.close();
+  }
+});
+
+test('nothing in the header moves when reduced motion changes during a visit', async ({ browser, baseURL }) => {
+  // Whether the space is held is decided once, as the page loads, as the scene's start is (SceneLoader.astro). Turned on
+  // during a visit, reduced motion stops the scene and hides its button (src/scene/main.ts), and the space stays, as
+  // when the scene stops for good another way. Turned off, it starts no scene, so no space appears.
+  for (const [atLoad, later] of [
+    ['no-preference', 'reduce'],
+    ['reduce', 'no-preference'],
+  ] as const) {
+    for (const width of [480, 1280]) {
+      const context = await browser.newContext({ baseURL, viewport: { width, height: 823 }, reducedMotion: atLoad });
+      const page = await context.newPage();
+      await page.goto('/');
+      const parts = ['.site-header', '.nav-list', '[data-theme-toggle]'];
+      const before = await Promise.all(parts.map((part) => box(page, part)));
+      await page.emulateMedia({ reducedMotion: later });
+      const after = await Promise.all(parts.map((part) => box(page, part)));
+      parts.forEach((part, i) => expect.soft(after[i], `${width} px, ${atLoad} then ${later}: ${part} doesn't move`).toEqual(before[i]));
+      await context.close();
+    }
   }
 });
 

@@ -10,11 +10,20 @@
 // HTML (and a deferred script, such as the analytics beacon, holds that event back further), and
 // the switch appearing then pushed the header onto a second row on narrow screens and the page
 // down with it (tests/header-shift.spec.ts).
+//
+// It also marks <html> with data-scene-may-start when the live scene on About may start (no reduced motion, no request
+// to save data: the checks in SceneLoader.astro that need no graphics card). global.css then holds the scene's pause
+// button's space from the first paint, so nothing moves when it shows. Decided once, as the scene's start is, so a
+// setting changed during a visit moves nothing either.
 ---
 <script is:inline data-theme-script>
   (function () {
     var root = document.documentElement;
     root.setAttribute('data-js', '');
+    var connection = navigator.connection;
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && !(connection && connection.saveData)) {
+      root.setAttribute('data-scene-may-start', '');
+    }
     var media = window.matchMedia('(prefers-color-scheme: dark)');
     var saved = null;
     try {
