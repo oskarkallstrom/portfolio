@@ -16,11 +16,12 @@
 
   /* Frosted glass: a see-through panel colour with the background blurred and its colours deepened behind it. At 76%
      (light) and 75% (dark), every text on it reaches 4.5:1 over any colour, even pure black or white, so no part of
-     the scene can fail it (AC-38; tests/scene-contrast.spec.ts). The lowest is 4.61:1 (Slate over white). */
+     the scene can fail it (AC-38; tests/scene-contrast.spec.ts). The lowest is 4.61:1 (Slate over white). The blur
+     doesn't change that worst case, so it is 8px (16px when first chosen on 2026-12-10), which shows more of the scene. */
   --glass-opacity: 76%;
   --glass: color-mix(in srgb, var(--panel) var(--glass-opacity), transparent);
   --glass-raised: color-mix(in srgb, var(--raised) var(--glass-opacity), transparent);
-  --blur: blur(16px) saturate(1.7);
+  --blur: blur(8px) saturate(1.7);
 
   /* The glass's light (see .glass): a rim brightest at the top left, a highlight along the top edge, a sheen in the
      top-left corner and a shadow under the card. Inside the glass, only the light theme adds light layers, which can
