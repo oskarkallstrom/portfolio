@@ -30,7 +30,7 @@ test('drop cap only where it keeps every space', async ({ page }) => {
       `<style>p { width: 30em; font: 17px/1.75 sans-serif } p::first-letter { initial-letter: 3; margin-right: 0.35rem }</style>` +
         `<p>${text} and enough words to wrap onto several lines, so the drop cap spans three lines of text here.</p>`,
     );
-    const shown = await page.locator('p').evaluate((paragraph) => paragraph.innerText);
+    const shown = await page.locator('p').evaluate((paragraph: HTMLElement) => paragraph.innerText);
     expect(shown.startsWith(`${text} and`), `${JSON.stringify(text)} keeps its spaces under a drop cap`).toBe(expected);
   }
 });
