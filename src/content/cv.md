@@ -8,63 +8,94 @@
 
 experience:
   # Newest first. Leave out `end` for your current role ("Present" is shown).
+  # `intro` (optional) is one line under the role, shown before its bullets. `highlights` is either a plain list of
+  # bullets (as for VMware) or a list of areas, each with an `area` name and its `items`, shown as bullets under the
+  # area's name. Don't mix the two in one role.
   - role: "Senior Consultant | Agile Delivery"
     company: "Capgemini"
     location: "Stockholm, Sweden"
     start: "Apr 2025"
+    intro: "Leading enterprise-scale agile delivery for Capgemini’s Package Based Solutions practice, supporting clients across multiple industries through adaptable project leadership, product ownership, and business analysis."
     highlights:
-      - "Leading enterprise-scale agile delivery for Capgemini’s Package Based Solutions practice, supporting clients across multiple industries through adaptable project leadership, product ownership, and business analysis."
-      - "Led complex enterprise projects based on client and delivery needs."
-      - "Served in roles such as Product Owner, Scrum Master, Team Lead, Project Manager, PMO, and Business Analyst."
-      - "Managed cross-functional teams and coordinated agile delivery activities."
-      - "Aligned project objectives, business requirements, and stakeholder expectations."
-      - "Supported effective decision-making through structured analysis and communication."
-      - "Adapted delivery methods and responsibilities to meet project-specific challenges."
-      - "Drove collaboration, transparency, and continuous improvement across teams."
-      - "Current assignment: Team Lead & Scrum Master for a public-sector client."
-      - "Received the PBS North Award."
+      - area: "Delivery & leadership"
+        items:
+          - "Led complex enterprise projects based on client and delivery needs."
+          - "Served in roles such as Product Owner, Scrum Master, Team Lead, Project Manager, PMO, and Business Analyst."
+          - "Managed cross-functional teams and coordinated agile delivery activities."
+          - "Adapted delivery methods and responsibilities to meet project-specific challenges."
+          - "Current assignment: Team Lead & Scrum Master for a public-sector client."
+      - area: "Stakeholders"
+        items:
+          - "Aligned project objectives, business requirements, and stakeholder expectations."
+          - "Supported effective decision-making through structured analysis and communication."
+      - area: "Improvement"
+        items:
+          - "Drove collaboration, transparency, and continuous improvement across teams."
+      - area: "Recognition"
+        items:
+          - "Received the PBS North Award."
   - role: "Product Owner | Digital Commerce"
     company: "Cramo Group"
     location: "Stockholm, Sweden"
     start: "Aug 2024"
     end: "Apr 2025"
+    intro: "Owned and developed Cramo’s e-commerce store across five markets, leading a cross-functional development team through product management, agile delivery, and continuous process improvement."
     highlights:
-      - "Owned and developed Cramo’s e-commerce store across five markets, leading a cross-functional development team through product management, agile delivery, and continuous process improvement."
-      - "Assisted in developing and maintaining the product roadmap across five markets."
-      - "Prioritized the product backlog based on business value, customer needs, and technical requirements."
-      - "Led the development team using agile Scrum methodologies."
-      - "Managed incidents and coordinated timely resolutions."
-      - "Communicated product progress, priorities, and challenges to key stakeholders."
-      - "Mapped user insights to identify opportunities for product improvements."
-      - "Drove process improvements across product development and delivery."
+      - area: "Product"
+        items:
+          - "Assisted in developing and maintaining the product roadmap across five markets."
+          - "Prioritized the product backlog based on business value, customer needs, and technical requirements."
+          - "Mapped user insights to identify opportunities for product improvements."
+      - area: "Delivery & leadership"
+        items:
+          - "Led the development team using agile Scrum methodologies."
+          - "Managed incidents and coordinated timely resolutions."
+      - area: "Stakeholders"
+        items:
+          - "Communicated product progress, priorities, and challenges to key stakeholders."
+      - area: "Improvement"
+        items:
+          - "Drove process improvements across product development and delivery."
   - role: "Sales Engineer | Product & Operations"
     company: "Bannerflow"
     location: "Stockholm, Sweden"
     start: "Jun 2021"
     end: "Aug 2024"
+    intro: "Drove product delivery and customer success at Bannerflow, a leading European SaaS company helping global brands create, manage, and scale digital advertising campaigns."
     highlights:
-      - "Drove product delivery and customer success at Bannerflow, a leading European SaaS company helping global brands create, manage, and scale digital advertising campaigns."
-      - "Demonstrated the platform’s capabilities and business value to customers and prospects."
-      - "Delivered in-depth product training and tailored sales demonstrations."
-      - "Led customer projects in collaboration with Customer Success Managers and Account Executives."
-      - "Provided technical support and resolved complex software-related issues."
-      - "Advised customers on optimal account configurations and network integrations."
-      - "Supported product development by translating customer feedback into actionable insights."
-      - "Drove process improvements across teams and the wider organization."
-      - "Applied a strong understanding of network destinations, including DSPs, to enable seamless integrations and effective ad placements."
+      - area: "Customers & sales"
+        items:
+          - "Demonstrated the platform’s capabilities and business value to customers and prospects."
+          - "Delivered in-depth product training and tailored sales demonstrations."
+          - "Led customer projects in collaboration with Customer Success Managers and Account Executives."
+      - area: "Technical"
+        items:
+          - "Provided technical support and resolved complex software-related issues."
+          - "Advised customers on optimal account configurations and network integrations."
+          - "Applied a strong understanding of network destinations, including DSPs, to enable seamless integrations and effective ad placements."
+      - area: "Product"
+        items:
+          - "Supported product development by translating customer feedback into actionable insights."
+      - area: "Improvement"
+        items:
+          - "Drove process improvements across teams and the wider organization."
   - role: "Campaign Coordinator | E-commerce"
     company: "Boozt"
     location: "Malmö, Sweden"
     start: "Jan 2021"
     end: "May 2021"
+    intro: "Managed e-commerce campaign execution and digital merchandising, ensuring products, pricing, content, and creative assets were accurately aligned across the customer experience."
     highlights:
-      - "Managed e-commerce campaign execution and digital merchandising, ensuring products, pricing, content, and creative assets were accurately aligned across the customer experience."
-      - "Set up and maintained e-commerce campaigns."
-      - "Aligned products, pricing, content, and creative assets."
-      - "Built and structured product categories to support navigation and discoverability."
-      - "Created and maintained linkages between product structures and the content management system."
-      - "Ensured campaign information was accurate, consistent, and ready for publication."
-      - "Coordinated campaign components to support a seamless digital customer experience."
+      - area: "Campaigns"
+        items:
+          - "Set up and maintained e-commerce campaigns."
+          - "Aligned products, pricing, content, and creative assets."
+          - "Ensured campaign information was accurate, consistent, and ready for publication."
+          - "Coordinated campaign components to support a seamless digital customer experience."
+      - area: "Merchandising & content"
+        items:
+          - "Built and structured product categories to support navigation and discoverability."
+          - "Created and maintained linkages between product structures and the content management system."
   - role: "Sales Associate Intern | Inside Sales"
     company: "VMware"
     location: "Cork, Ireland"

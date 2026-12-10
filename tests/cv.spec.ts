@@ -51,16 +51,27 @@ test('CV page has all sections and a working PDF link', async ({ page, request }
     }
   });
 
-  await test.step('Experience: each role with its highlight bullets', async () => {
+  await test.step('Experience: each role with its intro line and its bullets, under their area names', async () => {
     const entries = section('Experience').locator('.entry');
     await expect(entries).toHaveCount(cv.experience.length);
     for (const [index, job] of cv.experience.entries()) {
       const entry = entries.nth(index);
+      const label = `role ${index + 1}`;
       await expect(entry.getByRole('heading', { level: 3 })).toHaveText(job.role);
       await expect(entry).toContainText(job.company);
-      const bullets = entry.locator('ul > li');
-      if (job.highlights.length === 0) await expect(bullets).toHaveCount(0);
-      else await expect(bullets, `highlights of role ${index + 1}`).toHaveText(job.highlights);
+      const intro = entry.locator('p.intro');
+      if (job.intro) await expect(intro, `intro of ${label}`).toHaveText(job.intro);
+      else await expect(intro, `${label} has no intro`).toHaveCount(0);
+      // Every area name is a level-4 heading, and each list follows its own heading: the page's order of headings
+      // and lists, read in turn, matches the content file.
+      const order = await entry.evaluate((el) =>
+        [...el.querySelectorAll(':scope > h4, :scope > ul')].map((node) =>
+          node.tagName === 'H4' ? `area: ${node.textContent?.trim()}` : [...node.querySelectorAll(':scope > li')].map((li) => li.textContent?.trim()),
+        ),
+      );
+      const expected = job.highlights.flatMap((group) => (group.area ? [`area: ${group.area}`, group.items] : [group.items]));
+      expect(order, `areas and bullets of ${label}`).toEqual(expected);
+      await expect(entry.getByRole('heading', { level: 4 })).toHaveText(job.highlights.filter((group) => group.area).map((group) => group.area));
     }
   });
 

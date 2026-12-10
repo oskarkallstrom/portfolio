@@ -77,6 +77,23 @@ export function profileSchema<T extends z.ZodType>(image: ImageHelper<T>) {
   });
 }
 
+// One bullet under a role.
+const highlight = z.string().trim().min(1);
+
+// Bullets under an area's name, such as "Stakeholders".
+const highlightArea = z.object({
+  area: requiredText('highlights.area'),
+  items: z
+    .array(highlight, { error: 'highlights.items must be a list of bullets' })
+    .min(1, 'highlights.items must have at least one bullet'),
+});
+
+/** A role's bullets, read as groups: an area's name (empty for a role whose bullets have no areas) and its bullets. */
+export interface HighlightGroup {
+  area: string;
+  items: string[];
+}
+
 export const cvSchema = z.object({
   experience: z
     .array(
@@ -86,7 +103,20 @@ export const cvSchema = z.object({
         location: optionalText,
         start: dateText,
         end: dateText.default('Present'),
-        highlights: z.array(z.string().trim().min(1)).default([]),
+        // Optional: one line under the role, before its bullets.
+        intro: optionalText,
+        // Either plain bullets, or areas, each with a name and its bullets; not both in one role. Plain bullets
+        // become one group without a name, so the pages and the tests handle a single shape.
+        highlights: z
+          .union([z.array(highlight), z.array(highlightArea)], {
+            error: 'highlights must be a list of bullets, or a list of areas, each with an area name and its items',
+          })
+          .default([])
+          .transform((list): HighlightGroup[] => {
+            const plain = list.filter((item): item is string => typeof item === 'string');
+            if (plain.length === list.length) return plain.length > 0 ? [{ area: '', items: plain }] : [];
+            return list.filter((item): item is HighlightGroup => typeof item !== 'string');
+          }),
       }),
     )
     .min(1),

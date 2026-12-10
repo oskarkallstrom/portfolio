@@ -94,3 +94,47 @@ test('content schema accepts the new fields and rejects invalid ones', async () 
     expect((await problems(cvSchema, { ...validCv, languages: [] }))[0]?.path).toBe('languages');
   });
 });
+
+// The edge case "a role's bullets mix plain bullets and areas, or an area has no name or no bullets" (added on
+// 2026-12-10, when the owner grouped each role's bullets by area).
+test('a role takes an intro line and bullets, plain or grouped under areas', async () => {
+  const job = validCv.experience[0];
+  const withHighlights = (highlights: unknown, extra: Record<string, unknown> = {}) => ({
+    ...validCv,
+    experience: [{ ...job, ...extra, highlights }],
+  });
+  const groupsOf = async (data: unknown) => (await cvSchema.parseAsync(data)).experience[0]?.highlights;
+
+  await test.step('no bullets, plain bullets, and areas are each read as groups', async () => {
+    expect(await groupsOf(validCv)).toEqual([]);
+    expect(await groupsOf(withHighlights(['One.', 'Two.']))).toEqual([{ area: '', items: ['One.', 'Two.'] }]);
+    const areas = [
+      { area: 'Product', items: ['One.'] },
+      { area: 'Stakeholders', items: ['Two.', 'Three.'] },
+    ];
+    expect(await groupsOf(withHighlights(areas))).toEqual(areas);
+  });
+
+  await test.step('the intro is optional', async () => {
+    expect((await cvSchema.parseAsync(validCv)).experience[0]?.intro).toBe('');
+    expect((await cvSchema.parseAsync(withHighlights([], { intro: '  Led the team.  ' }))).experience[0]?.intro).toBe('Led the team.');
+  });
+
+  await test.step('mixing plain bullets and areas in one role is rejected, naming the field', async () => {
+    const found = await problems(cvSchema, withHighlights(['One.', { area: 'Product', items: ['Two.'] }]));
+    expect(found).toEqual([
+      {
+        path: 'experience.0.highlights',
+        message: 'highlights must be a list of bullets, or a list of areas, each with an area name and its items',
+      },
+    ]);
+  });
+
+  await test.step('an area needs a name and at least one bullet', async () => {
+    for (const area of [{ items: ['One.'] }, { area: '', items: ['One.'] }, { area: 'Product', items: [] }, { area: 'Product' }]) {
+      const found = await problems(cvSchema, withHighlights([area]));
+      expect(found.length, JSON.stringify(area)).toBeGreaterThan(0);
+      expect(found.every((problem) => problem.path.startsWith('experience.0.highlights')), JSON.stringify(found)).toBe(true);
+    }
+  });
+});

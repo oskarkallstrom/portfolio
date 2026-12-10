@@ -802,6 +802,16 @@ main {
   padding-left: 1.125rem;
 }
 
+/* A role's intro line, then its bullets grouped under the names of their areas (2026-12-10). */
+.entry .intro {
+  margin-top: 0.375rem;
+}
+
+.entry .area {
+  margin-top: 0.625rem;
+  color: var(--accent);
+}
+
 .skills,
 .languages {
   display: grid;
@@ -993,7 +1003,8 @@ main {
   }
 
   h2,
-  h3 {
+  h3,
+  h4 {
     break-after: avoid;
   }
 
