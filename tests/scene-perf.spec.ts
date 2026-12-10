@@ -66,7 +66,8 @@ function outermost(slices: Slice[]): Slice[] {
   return kept;
 }
 
-test('setup never blocks the page for long', async ({ page }) => {
+// @timing: runs on its own, after the other tests (playwright.config.ts).
+test('setup never blocks the page for long', { tag: '@timing' }, async ({ page }) => {
   test.setTimeout(180_000);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWDOWN });
