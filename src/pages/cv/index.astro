@@ -66,13 +66,17 @@ const dates = (start: string | undefined, end: string) => (start ? `${start} –
                 </p>
                 <p class="meta when">{dates(job.start, job.end)}</p>
               </div>
-              {job.highlights.length > 0 && (
-                <ul class="highlights">
-                  {job.highlights.map((item) => (
-                    <li>{item}</li>
-                  ))}
-                </ul>
-              )}
+              {job.intro && <p class="intro">{job.intro}</p>}
+              {job.highlights.map((group) => (
+                <>
+                  {group.area && <h4 class="label area">{group.area}</h4>}
+                  <ul class="highlights">
+                    {group.items.map((item) => (
+                      <li>{item}</li>
+                    ))}
+                  </ul>
+                </>
+              ))}
             </div>
           ))
         }
