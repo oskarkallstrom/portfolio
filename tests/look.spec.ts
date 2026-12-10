@@ -14,7 +14,7 @@ const GLASS = { light: 0.76, dark: 0.75, filter: 'blur(16px) saturate(1.7)' } as
 const SERIF ='"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
 const SANS = 'system-ui, sans-serif';
 /** Headings and the design's display lines, set in the serif stack (see SPEC.md, "The look"). */
-const SERIF_LINES = 'h1, h2, h3, h4, h5, h6, .role, .monogram, .principles, .company, .languages dd, figcaption';
+const SERIF_LINES = 'h1, h2, h3, h4, h5, h6, .role, .monogram, .key-skills, .company, .languages dd, figcaption';
 
 // Dark is checked twice: set by the device, and chosen with the switch on a light device (separate CSS rules).
 const THEMES = [

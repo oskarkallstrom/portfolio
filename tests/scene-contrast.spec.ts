@@ -122,7 +122,7 @@ async function collect(page: Page): Promise<Item[]> {
       range.selectNodeContents(node);
       items.push(describe(element, `"${text.slice(0, 40)}"`, getComputedStyle(element), range.getBoundingClientRect()));
     }
-    // Text drawn by CSS, such as the principles' numbers.
+    // Text drawn by CSS, if any (the principles' numbers were, until 2026-12-10).
     for (const element of document.body.querySelectorAll('*')) {
       for (const pseudo of ['::before', '::after']) {
         const style = getComputedStyle(element, pseudo);

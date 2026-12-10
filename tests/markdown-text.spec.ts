@@ -69,6 +69,8 @@ test('bio and CV profile match their Markdown, with smart punctuation', async ({
         expect(shown).toContain('“hello” and ‘hi’');
         expect(shown).toContain('so on…');
         expect(plainPunctuation(shown)).toBe(markdownText(SAMPLE));
+        // The sample starts with a one-letter word, so About shows it without a drop cap, which would hide the space.
+        if (path === '/') await expect(page.locator(selector)).not.toHaveClass(/\bdrop-cap\b/);
       });
     }
   } finally {

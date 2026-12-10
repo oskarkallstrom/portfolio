@@ -5,6 +5,11 @@
       "file": "head.glb",
       "sha256": "d1994b3b673e4048c142d5a7b5f3e957bcf35f2211b9ca1e7398f1e948410415",
       "approved": "2026-12-09"
+    },
+    {
+      "file": "portrait.jpg",
+      "sha256": "c3b9db1db1d9c753c598181a643025fdde4c35e3831ae5049194e3fc99e56839",
+      "approved": "2026-12-10"
     }
   ]
 }

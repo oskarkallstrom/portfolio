@@ -18,14 +18,16 @@ npm run dev
 
 All text lives in two files:
 
-- `src/content/profile.md`: name, headline, summary, tagline, three principles, an optional portrait, contact links and the About page bio.
+- `src/content/profile.md`: name, headline, summary, three key skills, an optional portrait, contact links and the About page bio.
 - `src/content/cv.md`: experience (each role with an optional intro line and its bullets, plain or grouped under area names), education, certifications, skills and languages. The CV page, the CV PDF and the role list on the About page are all built from it.
 
-Each file starts with comments that explain the fields. Replace every `[PLACEHOLDER]` before publishing; `npm run check:content` lists any that are left and fails until none are. A field that breaks a rule (for example two principles instead of three) stops the build with a message that names the field.
+Each file starts with comments that explain the fields. Replace every `[PLACEHOLDER]` before publishing; `npm run check:content` lists any that are left and fails until none are. A field that breaks a rule (for example two key skills instead of three) stops the build with a message that names the field.
 
 ### Your photo
 
-The portrait stays hidden until you add one. Photos and other images of you go only in `src/assets/personal/`, and each one must be listed in `src/assets/personal/approved.json` with its fingerprint:
+Your portrait is `src/assets/personal/portrait.jpg` (added 2026-12-10). Set `portrait.image` to `""` in `profile.md` to hide it. On a wide screen the photo is scaled to fill its card and cut at the sides, so a replacement works best upright (about 4:5) with the face near the middle.
+
+To use another photo: photos and other images of you go only in `src/assets/personal/`, and each one must be listed in `src/assets/personal/approved.json` with its fingerprint:
 
 1. Remove the photo's metadata (EXIF, GPS and the like) and make it at most 1600 px on its long side.
 2. Put it in `src/assets/personal/` and run `node scripts/personal-images.mjs src/assets/personal/<file>`. It prints the file's SHA-256 fingerprint and any problem it finds.
