@@ -13,7 +13,8 @@ const links = contactLinks(profile.data);
 const email = links.find((link) => link.kind === 'email');
 const otherLinks = links.filter((link) => link.kind !== 'email');
 const roles = cv.data.experience.slice(0, 3);
-const certifications = cv.data.certifications;
+// About shows the first three certifications; the CV page and the PDF show them all.
+const certifications = cv.data.certifications.slice(0, 3);
 // The portrait stays hidden until profile.md names an image (with alt text, which the schema requires).
 const photo = portrait?.image ? { image: portrait.image, alt: portrait.alt, caption: portrait.caption } : undefined;
 // At most three sizes, none wider than the photo itself, and the largest one doubles as the plain `src`.

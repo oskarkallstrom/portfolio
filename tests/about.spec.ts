@@ -58,7 +58,8 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
   await test.step('"Recent roles" and "Certifications" as cards', async () => {
     const expected = {
       'Recent roles': cv.experience.slice(0, 3).map((job) => job.role),
-      Certifications: cv.certifications.map((cert) => cert.name),
+      // The first three certifications only; the rest are on the CV page.
+      Certifications: cv.certifications.slice(0, 3).map((cert) => cert.name),
     };
     for (const [name, titles] of Object.entries(expected)) {
       const section = main.locator('section', { has: page.getByRole('heading', { level: 2, name, exact: true }) });

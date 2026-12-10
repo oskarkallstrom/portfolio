@@ -102,12 +102,23 @@ education:
     end: "Jun 2013"
 
 certifications:
+  # About shows the first three; the rest are on the CV page and in the PDF only.
   - name: "SAFe 6 AI-Enabled Product Owner/Product Manager"
     issuer: "Scaled Agile"
   - name: "Professional Scrum Product Owner I (PSPO I)"
     issuer: "Scrum.org"
   - name: "Professional Scrum Master I (PSM I)"
     issuer: "Scrum.org"
+  - name: "Learn SQL Course"
+    issuer: "Codecademy"
+  - name: "Learn HTML Course"
+    issuer: "Codecademy"
+  - name: "Jira Fundamentals Badge"
+    issuer: "Atlassian"
+  - name: "SAP Certified Associate - Project Manager - SAP Activate"
+    issuer: "SAP"
+  - name: "SAP Certified - SAP SuccessFactors Employee Central Core and Position Management"
+    issuer: "SAP"
 
 skills:
   - group: "Product"
