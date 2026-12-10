@@ -740,10 +740,45 @@ main {
   }
 }
 
+/* With a portrait, on a middle-sized screen: the bio across the full width, then the portrait beside the key
+   skills, so the photo keeps its shape and no card is left with empty space beside it (2026-12-10). */
+@media (min-width: 40rem) {
+  .grid--portrait {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid--portrait > .card:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (min-width: 60rem) {
   .grid--about {
     grid-template-columns: 2fr 1fr;
   }
+
+  /* On a wide screen the portrait spans the bio and the key skills, and its photo fills the card (cropped, never
+     stretched), so no empty space is left beside either card (2026-12-10). The crop keeps the upper part, where a
+     face usually is. */
+  .grid--portrait > .card:first-child {
+    grid-column: auto;
+  }
+
+  .grid--portrait > .portrait {
+    grid-row: span 2;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .grid--portrait > .portrait img {
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 30%;
+  }
+}
+
+/* The bio keeps to the top of its card when the portrait beside it is the taller of the two. */
+.grid--about > .card:first-child {
+  align-content: start;
 }
 
 .portrait {
@@ -766,7 +801,6 @@ main {
   color: var(--muted);
 }
 
-/* Key skills: a plain bulleted list, no numbers, since the order is no ranking. */
 /* Key skills: a plain bulleted list, no numbers, since the order is no ranking. The card is as tall as the bio
    next to it, so its content keeps to the top. */
 .key-skills-card {

@@ -1,4 +1,4 @@
-// AC-25: the portrait stays hidden without a photo, and is shown optimized with one.
+// AC-25: the portrait stays hidden without a photo, and is shown optimized with one, placed by the window's width.
 // The second case builds a copy of the site with a neutral test image (never a photo of the owner) that carries
 // made-up metadata, and checks that the built copies carry none (AC-48).
 import { expect, test } from '@playwright/test';
@@ -156,6 +156,89 @@ test('portrait hidden without a photo, optimized with one', async ({ page }) => 
       }
     });
 
+    /** The About grid's cards and the portrait's photo, as laid out in the current window. */
+    const aboutLayout = () =>
+      page.evaluate(() => {
+        const box = (element: Element) => {
+          const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
+          return { left, top, right, bottom, width, height };
+        };
+        const grid = document.querySelector('.grid--about') as HTMLElement;
+        const bio = grid.firstElementChild as HTMLElement;
+        const figure = grid.querySelector('figure.portrait') as HTMLElement;
+        const skills = grid.querySelector('.key-skills-card') as HTMLElement;
+        const img = figure.querySelector('img') as HTMLImageElement;
+        const caption = figure.querySelector('figcaption');
+        const inside = getComputedStyle(figure);
+        // Where each card's first lines start, measured from the card's top. A card stretched taller than its text
+        // keeps these the same only if its text stays at the top.
+        const offsets = (card: HTMLElement, selectors: string[]) =>
+          selectors.map((selector) => Math.round(card.querySelector(selector)!.getBoundingClientRect().top - card.getBoundingClientRect().top));
+        return {
+          grid: box(grid),
+          bio: box(bio),
+          figure: box(figure),
+          skills: box(skills),
+          img: box(img),
+          caption: caption ? box(caption) : null,
+          padding: {
+            left: parseFloat(inside.paddingLeft),
+            right: parseFloat(inside.paddingRight),
+            top: parseFloat(inside.paddingTop),
+            bottom: parseFloat(inside.paddingBottom),
+            gap: parseFloat(inside.rowGap),
+          },
+          // The photo's own shape, from the width and height the build sets (it may not have loaded yet below the fold).
+          shape: Number(img.getAttribute('height')) / Number(img.getAttribute('width')),
+          fit: getComputedStyle(img).objectFit,
+          text: { bio: offsets(bio, ['h2', '.bio p']), skills: offsets(skills, ['h3', 'li']) },
+        };
+      });
+    const near = (actual: number, expected: number, what: string) =>
+      expect(Math.abs(actual - expected), `${what}: ${actual} against ${expected}`).toBeLessThanOrEqual(1);
+    const keepsShape = (layout: Awaited<ReturnType<typeof aboutLayout>>) =>
+      expect(Math.abs(layout.img.height / layout.img.width / layout.shape - 1), 'the photo keeps its own shape').toBeLessThan(0.01);
+    let wide: Awaited<ReturnType<typeof aboutLayout>> | undefined;
+
+    await test.step('the portrait sits beside the bio and the key skills, its photo never stretched', async () => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto(`${origin}/`);
+      wide = await aboutLayout();
+      // Wide: the bio with the key skills under it, and the portrait to their right, as tall as both together.
+      expect(wide.figure.left, 'portrait right of the bio').toBeGreaterThan(wide.bio.right);
+      near(wide.skills.left, wide.bio.left, 'key skills under the bio');
+      expect(wide.skills.top, 'key skills under the bio').toBeGreaterThan(wide.bio.bottom);
+      near(wide.figure.top, wide.bio.top, 'portrait top at the bio top');
+      near(wide.figure.bottom, wide.skills.bottom, 'portrait bottom at the key skills bottom');
+      // The photo fills the card inside its padding, above the caption: cropped to fit, not stretched.
+      near(wide.img.left, wide.figure.left + wide.padding.left, 'photo left');
+      near(wide.img.right, wide.figure.right - wide.padding.right, 'photo right');
+      near(wide.img.top, wide.figure.top + wide.padding.top, 'photo top');
+      const below = wide.caption ? wide.caption.top - wide.padding.gap : wide.figure.bottom - wide.padding.bottom;
+      near(wide.img.bottom, below, 'photo bottom');
+      expect(wide.fit, 'the photo is cropped to fill, not stretched').toBe('cover');
+
+      // Middle: the bio across the full width, then the portrait beside the key skills.
+      await page.setViewportSize({ width: 700, height: 900 });
+      await page.goto(`${origin}/`);
+      const middle = await aboutLayout();
+      near(middle.bio.width, middle.grid.width, 'bio across the full width');
+      expect(middle.figure.top, 'portrait under the bio').toBeGreaterThan(middle.bio.bottom);
+      near(middle.skills.top, middle.figure.top, 'key skills beside the portrait');
+      expect(middle.skills.left, 'key skills right of the portrait').toBeGreaterThan(middle.figure.right);
+      keepsShape(middle);
+
+      // Phone: one column, with the bio, the portrait and the key skills in that order.
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.goto(`${origin}/`);
+      const phone = await aboutLayout();
+      near(phone.figure.left, phone.bio.left, 'portrait in the bio column');
+      near(phone.figure.width, phone.bio.width, 'portrait as wide as the bio');
+      expect(phone.figure.top, 'portrait under the bio').toBeGreaterThan(phone.bio.bottom);
+      expect(phone.skills.top, 'key skills under the portrait').toBeGreaterThan(phone.figure.bottom);
+      keepsShape(phone);
+    });
+
     await test.step('the built copies carry no metadata', async () => {
       const built = checkBuiltFiles(dist);
       expect(built.files.length, 'images in the build').toBeGreaterThan(0);
@@ -168,6 +251,17 @@ test('portrait hidden without a photo, optimized with one', async ({ page }) => 
           entry.isDirectory() ? shipped(join(dir, entry.name)) : [join(dir, entry.name)],
         );
       expect(shipped(dist).filter((file) => /neutral-test.*\.png$/.test(file))).toEqual([]);
+    });
+
+    await test.step('the bio and the key skills keep to the top of their cards when the portrait is taller', async () => {
+      writeFileSync(join(root, 'src/assets/personal/neutral-tall.png'), neutralPng(600, 1500));
+      buildWith(['portrait:', '  image: "../assets/personal/neutral-tall.png"', '  alt: "A tall neutral grey-green test gradient"']);
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.goto(`${origin}/`);
+      const tall = await aboutLayout();
+      expect(tall.bio.height, 'the bio card is stretched beside the tall portrait').toBeGreaterThan(wide!.bio.height + 50);
+      expect(tall.skills.height, 'the key skills card is stretched too').toBeGreaterThan(wide!.skills.height + 50);
+      expect(tall.text, 'the text starts where it does in cards that fit it').toEqual(wide!.text);
     });
   } finally {
     rmSync(root, { recursive: true, force: true });

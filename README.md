@@ -25,7 +25,9 @@ Each file starts with comments that explain the fields. Replace every `[PLACEHOL
 
 ### Your photo
 
-The portrait stays hidden until you add one. Photos and other images of you go only in `src/assets/personal/`, and each one must be listed in `src/assets/personal/approved.json` with its fingerprint:
+Your portrait is `src/assets/personal/portrait.jpg` (added 2026-12-10). Set `portrait.image` to `""` in `profile.md` to hide it. On a wide screen the photo is cropped to fill its card, keeping its top third, so a replacement works best upright (about 4:5) with the face in the upper half.
+
+To use another photo: photos and other images of you go only in `src/assets/personal/`, and each one must be listed in `src/assets/personal/approved.json` with its fingerprint:
 
 1. Remove the photo's metadata (EXIF, GPS and the like) and make it at most 1600 px on its long side.
 2. Put it in `src/assets/personal/` and run `node scripts/personal-images.mjs src/assets/personal/<file>`. It prints the file's SHA-256 fingerprint and any problem it finds.

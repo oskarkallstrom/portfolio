@@ -48,7 +48,7 @@ const photoWidths = [...new Set([320, 640, photoWidth].filter((width) => width <
     </div>
 
     <section class="about stack" aria-labelledby="about-heading">
-      <div class="grid grid--about">
+      <div class:list={['grid', 'grid--about', { 'grid--portrait': photo }]}>
         <div class="card glass stack">
           <h2 id="about-heading" class="eyebrow">About</h2>
           <div class:list={['prose', 'bio', { 'drop-cap': dropCap }]}>

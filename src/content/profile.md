@@ -22,7 +22,7 @@ keySkills:
 # set image to "../assets/personal/<file>", and describe the photo in alt.
 # Delete the whole block if you don't want a portrait.
 portrait:
-  image: ""
+  image: "../assets/personal/portrait.jpg"
   alt: "Portrait of Oskar Källström."
   caption: ""
 
