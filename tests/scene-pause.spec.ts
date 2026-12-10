@@ -104,8 +104,9 @@ test('no drawing while hidden or off screen', async ({ page }) => {
 test('frame rate is capped at 30 while the scene sets up too (120 Hz screen)', async ({ page }) => {
   // Until its first frame the scene does its setup work in every frame the browser offers, and draws only in some of
   // them. Counted here: the tasks that draw to the canvas itself (not to the scene's off-screen images, such as the
-  // shadows and the light bake), from the start until a second after the first frame. As in the test below, the draw
-  // calls are counted but not carried out, and the browser offers a frame every 1/120 s.
+  // shadows and the light bake), from the start until a second after the first frame, each at the time of the frame it
+  // was drawn in (the time the scene's frame timer goes by). As in the test below, the draw calls are counted but not
+  // carried out, and the browser offers a frame every 1/120 s.
   await page.addInitScript(() => {
     const log: number[] = [];
     (window as unknown as { __canvasFrames: number[] }).__canvasFrames = log;
@@ -118,17 +119,27 @@ test('frame rate is capped at 30 while the scene sets up too (120 Hz screen)', a
       return bind.call(this, target, framebuffer);
     };
     let inTask = false;
+    /** The time of the animation frame being run, as the scene gets it. */
+    let frameTime: number | null = null;
     for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) {
       gl[name] = function (this: object) {
         if (!inTask && toCanvas.get(this) !== false) {
           inTask = true;
-          log.push(performance.now());
+          log.push(frameTime ?? performance.now());
           setTimeout(() => (inTask = false), 0);
         }
         return undefined;
       };
     }
-    window.requestAnimationFrame = (callback) => window.setTimeout(() => callback(performance.now()), 1000 / 120);
+    window.requestAnimationFrame = (callback) =>
+      window.setTimeout(() => {
+        frameTime = performance.now();
+        try {
+          callback(frameTime);
+        } finally {
+          frameTime = null;
+        }
+      }, 1000 / 120);
     window.cancelAnimationFrame = (id) => window.clearTimeout(id);
   });
   await page.goto(SCENE_PAGE);
@@ -139,8 +150,8 @@ test('frame rate is capped at 30 while the scene sets up too (120 Hz screen)', a
   const before = frames.filter((at) => at < firstFrame - 1);
   expect(before.length, 'the scene draws to the canvas while it sets up').toBeGreaterThan(2);
   const gaps = frames.filter((at) => at <= firstFrame + 1000).slice(1).map((at, i) => at - frames[i]!);
-  // The frame timer keeps frames at least 33.3 ms apart, less up to 4 ms (src/scene/frame-timer.ts).
-  expect(Math.min(...gaps), `shortest time between frames drawn to the canvas (${frames.length} frames)`).toBeGreaterThanOrEqual(29);
+  // The frame timer draws a frame only when at least 32 ms have passed since the last one (src/scene/frame-timer.ts).
+  expect(Math.min(...gaps), `shortest time between frames drawn to the canvas (${frames.length} frames)`).toBeGreaterThanOrEqual(31.99);
 });
 
 for (const hz of [60, 120]) {
