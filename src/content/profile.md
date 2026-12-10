@@ -14,8 +14,8 @@ summary: "I like to lead and manage teams who build smart, digital products that
 # Exactly three key skills, shown as a bulleted list under "Key skills" on About.
 keySkills:
   - "Leadership"
-  - "Product Management"
-  - "Agile Methods"
+  - "Product management"
+  - "Agile methods"
 
 # Optional portrait beside the bio and the key skills. It stays hidden while `image` is empty.
 # To add one: put the processed photo in src/assets/personal/ (see SPEC.md, "Personal images and models"),
