@@ -159,7 +159,8 @@ test('theme switch works before the page has loaded', async ({ page }) => {
 
 test("the pause button doesn't push the header onto another row in Lighthouse's window", async ({ page }) => {
   // The pause button appears at the scene's first frame (src/scene/main.ts). At 412 px the header already has two rows,
-  // so it only moves the navigation sideways. Shown here by hand, so the test needs no scene.
+  // and the button's space is held (see the next test), so it adds no row. Shown here by hand, so the test needs no
+  // scene.
   await page.setViewportSize({ width: 412, height: 823 });
   await page.goto('/');
   const header = await box(page, '.site-header');
@@ -167,3 +168,37 @@ test("the pause button doesn't push the header onto another row in Lighthouse's 
   await expect(page.locator('[data-scene-pause]')).toBeVisible();
   expect((await box(page, '.site-header')).height).toBe(header.height);
 });
+
+// The pause button sits right of the theme switch, and its space is held from the first paint (decided 2026-12-10).
+// Left of the switch, it pushed the switch right on phones, where the header has two rows (the switch moved 48 px);
+// right of it with no space held, it would push the switch and the links left on wider screens, where the header is one
+// row aligned to its right edge. Shown here by hand, so the test needs no scene.
+test('nothing in the header moves when the pause button appears', async ({ page }) => {
+  for (const width of [360, 412, 430, 480, 768, 1280]) {
+    await page.setViewportSize({ width, height: 823 });
+    await page.goto('/');
+    const parts = ['.site-header', '.nav-list', '[data-theme-toggle]'];
+    const before = await Promise.all(parts.map((part) => box(page, part)));
+    await page.locator('[data-scene-pause]').evaluate((button: HTMLElement) => (button.hidden = false));
+    await expect(page.locator('[data-scene-pause]')).toBeVisible();
+    const after = await Promise.all(parts.map((part) => box(page, part)));
+    parts.forEach((part, i) => expect.soft(after[i], `${width} px: ${part} doesn't move`).toEqual(before[i]));
+    const toggle = await box(page, '[data-theme-toggle]');
+    const pause = await box(page, '[data-scene-pause]');
+    expect.soft(pause.x, `${width} px: the pause button is right of the theme switch`).toBeGreaterThan(toggle.x + toggle.width - 1);
+    expect.soft(pause.y, `${width} px: on the same row`).toBe(toggle.y + (toggle.height - pause.height) / 2);
+  }
+});
+
+test('no space is held for the pause button where the scene never starts', async ({ browser, baseURL }) => {
+  // With reduced motion or JavaScript off there is no scene, so the theme switch ends the header, as on the CV page.
+  for (const options of [{ reducedMotion: 'reduce' as const }, { javaScriptEnabled: false }]) {
+    const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 823 }, ...options });
+    const page = await context.newPage();
+    await page.goto('/');
+    const space = await page.locator('[data-scene-pause]').evaluate((button) => button.getBoundingClientRect().width);
+    expect(space, `no space held: ${JSON.stringify(options)}`).toBe(0);
+    await context.close();
+  }
+});
+
