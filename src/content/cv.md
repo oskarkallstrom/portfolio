@@ -181,10 +181,7 @@ skills:
     items:
       - "Jira"
       - "Confluence"
-      - "Microsoft 365"
-      - "Microsoft Excel"
-      - "Microsoft PowerPoint"
-      - "Microsoft Word"
+      - "Microsoft 365 (Excel, PowerPoint, Word)"
       - "Claude Code"
       - "Claude Cowork"
       - "Lovable"
