@@ -5,6 +5,7 @@ import { Group, Mesh, PerspectiveCamera, PMREMGenerator, Scene, Texture, WebGLRe
 import { createArt, type Art, type Pointer } from './art';
 import { pixelRatioFor, type Detail } from './detail';
 import { ROOM_AT } from './face';
+import { createPaceWatch } from './frame-pace';
 import { createFrameTimer } from './frame-timer';
 import { readHead, type HeadModel } from './head';
 import type { FromWorker, ToWorker, VertexData } from './protocol';
@@ -158,7 +159,8 @@ export function startScene(o: SceneOptions): SceneHandle {
 
   const ptr: Pointer = { has: false, nx: 0, ny: 0 };
   const timer = createFrameTimer();
-  let t0 = 0, lt = 0, prog = 0, eased = 0, raf = 0, last = 0, quality = 1, sum = 0, count = 0, pausedAt = -1;
+  const pace = createPaceWatch();
+  let t0 = 0, lt = 0, prog = 0, eased = 0, raf = 0, quality = 1, pausedAt = -1;
   let width = 0, height = 0, ratio = 0;
   /** The head model: asked for (at most once), and read and waiting to go on the figure, or on it. */
   let headAsked = false, headShown = false;
@@ -374,12 +376,17 @@ export function startScene(o: SceneOptions): SceneHandle {
 
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop);
+    pace.offered(now);
     // Until the first frame with the whole city, setup work runs in every frame the browser offers, so its steps can stay
     // short without making the scene take longer to appear (AC-39); drawing keeps to at most 30 frames a second (AC-42).
     if (firstFrame && !timer.due(now)) return;
     try {
       const a = work(art);
-      if (!a) return;
+      if (!a) {
+        // A frame spent on setup (the head model, say) isn't the pace of drawing.
+        pace.skip();
+        return;
+      }
       if (!firstFrame && !timer.due(now)) {
         // Not a frame to draw in: what work() would have drawn waits for the next one, before any more setup work.
         added = true;
@@ -390,15 +397,11 @@ export function startScene(o: SceneOptions): SceneHandle {
       fail(error);
       return;
     }
-    // Lower the pixel ratio when frames come too slowly, as the design does: when 45 frames came
-    // over 50 ms apart on average, by 0.15 of the screen's ratio, while that factor is above 0.5.
-    const iv = now - last;
-    last = now;
-    if (!firstFrame) return;
-    if (iv < 500) { sum += iv; count++; }
-    if (count >= 45) {
-      if (sum / count > 50 && quality > 0.5) { quality -= 0.15; size(); }
-      sum = count = 0;
+    // Lower the pixel ratio when frames come too slowly for the screen (frame-pace.ts): by 0.15 of the screen's ratio,
+    // while that factor is above 0.5, as the design does.
+    if (firstFrame && pace.drawn(now) && quality > 0.5) {
+      quality -= 0.15;
+      size();
     }
   };
 
@@ -444,10 +447,10 @@ export function startScene(o: SceneOptions): SceneHandle {
       pausedAt = performance.now();
       return;
     }
-    // The clock stood still while stopped: move its start on by the time it stood, and the frame timing with it.
+    // The clock stood still while stopped: move its start on by the time it stood. The pause doesn't count as a slow frame.
     const gap = pausedAt >= 0 ? performance.now() - pausedAt : 0;
     if (firstFrame) t0 += gap;
-    last += gap;
+    pace.skip();
     pausedAt = -1;
     size();
     raf = requestAnimationFrame(loop);
