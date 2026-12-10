@@ -55,12 +55,11 @@ test('release check catches the new placeholder fields', () => {
   const dir = mkdtempSync(join(tmpdir(), 'content-check-'));
   try {
     let profile = readFileSync(join('src', 'content', 'profile.md'), 'utf8');
-    profile = setField(profile, 'tagline', ['tagline: "[PLACEHOLDER] test tagline"']);
-    profile = setField(profile, 'principles', [
-      'principles:',
-      '  - "[PLACEHOLDER] test principle 1"',
-      '  - "[PLACEHOLDER] test principle 2"',
-      '  - "[PLACEHOLDER] test principle 3"',
+    profile = setField(profile, 'keySkills', [
+      'keySkills:',
+      '  - "[PLACEHOLDER] test key skill 1"',
+      '  - "[PLACEHOLDER] test key skill 2"',
+      '  - "[PLACEHOLDER] test key skill 3"',
     ]);
     profile = setField(profile, 'portrait', ['portrait:', '  image: ""', '  alt: "[PLACEHOLDER] test alt"', '  caption: ""']);
     let cv = readFileSync(join('src', 'content', 'cv.md'), 'utf8');
@@ -77,13 +76,12 @@ test('release check catches the new placeholder fields', () => {
       text.split('\n').flatMap((line, index) => (line.includes(marker) ? [index + 1] : []));
     const expected = {
       'profile.md': [
-        ...linesOf(profile, '[PLACEHOLDER] test tagline'),
-        ...linesOf(profile, '[PLACEHOLDER] test principle'),
+        ...linesOf(profile, '[PLACEHOLDER] test key skill'),
         ...linesOf(profile, '[PLACEHOLDER] test alt'),
       ],
       'cv.md': [...linesOf(cv, '[PLACEHOLDER] test language'), ...linesOf(cv, '[PLACEHOLDER] test level')],
     };
-    expect(expected['profile.md'], 'tagline, three principles and the portrait alt text').toHaveLength(5);
+    expect(expected['profile.md'], 'three key skills and the portrait alt text').toHaveLength(4);
     expect(expected['cv.md'], 'one language and its level').toHaveLength(2);
 
     const result = runCheck(dir);

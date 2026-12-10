@@ -1,6 +1,6 @@
-// AC-6 (name, section headings, every area name as whole words, every skill, each language with its level),
-// AC-37's PDF part (no image), plus the edge case "PDF generation fails during the build" (the step itself, and a
-// real build).
+// AC-6 (name, section headings, every certification, every area name as whole words, every skill, each language
+// with its level), AC-37's PDF part (no image), plus the edge case "PDF generation fails during the build" (the step
+// itself, and a real build).
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -67,6 +67,10 @@ test('PDF matches the CV page', async ({ page }) => {
   expect(headings, 'the Languages section is on the page').toContain('Languages');
 
   const cv = loadCv();
+  expect(cv.certifications.length).toBeGreaterThan(0);
+  for (const cert of cv.certifications) {
+    expect(text, `PDF contains the certification "${cert.name}"`).toContain(squash(cert.name));
+  }
   // Area names keep their letters together: letter spacing would split them ("S TA K E H O L D E R S"), and
   // CV-reading software reads the PDF's text as written. So spacing counts here, only collapsed and case-free. A name
   // can also be an ordinary word elsewhere ("key stakeholders"), so each must be in the PDF as words at least as often

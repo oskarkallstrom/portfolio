@@ -1,4 +1,4 @@
-// AC-24 and the edge case "principles doesn't have exactly three items, a language has no level, or a portrait
+// AC-24 and the edge case "keySkills doesn't have exactly three items, a language has no level, or a portrait
 // image is set without alt text": the content schema takes the new fields and names the field it rejects.
 import { expect, test } from '@playwright/test';
 import { z } from 'astro/zod';
@@ -12,8 +12,7 @@ const validProfile = {
   headline: 'Product Manager',
   location: 'Stockholm, Sweden',
   summary: 'One sentence.',
-  tagline: 'A line about how I work.',
-  principles: ['First.', 'Second.', 'Third.'],
+  keySkills: ['First.', 'Second.', 'Third.'],
   portrait: { image: '../assets/personal/portrait.jpg', alt: 'A person by a window.', caption: 'At home' },
   email: 'hello@example.com',
   linkedin: 'https://www.linkedin.com/in/example',
@@ -43,8 +42,7 @@ test('content schema accepts the new fields and rejects invalid ones', async () 
     expect(await problems(cvSchema, validCv)).toEqual([]);
 
     const parsed = await profile.parseAsync(validProfile);
-    expect(parsed.tagline).toBe('A line about how I work.');
-    expect(parsed.principles).toHaveLength(3);
+    expect(parsed.keySkills).toHaveLength(3);
     expect(parsed.portrait).toEqual({ image: { src: '../assets/personal/portrait.jpg' }, alt: 'A person by a window.', caption: 'At home' });
     expect((await cvSchema.parseAsync(validCv)).languages).toEqual(validCv.languages);
   });
@@ -53,24 +51,19 @@ test('content schema accepts the new fields and rejects invalid ones', async () 
     const { portrait: _portrait, ...withoutPortrait } = validProfile;
     expect(await problems(profile, withoutPortrait)).toEqual([]);
 
-    // The state the real profile.md ships in: no image, alt text still a placeholder.
+    // No image yet, as the real profile.md ships until the photo is added; the alt text doesn't matter then.
     const empty = await profile.parseAsync({ ...validProfile, portrait: { image: '', alt: '[PLACEHOLDER] Alt text', caption: '' } });
     expect(empty.portrait?.image).toBeUndefined();
   });
 
-  await test.step('principles must be exactly three', async () => {
-    for (const principles of [['One.', 'Two.'], ['One.', 'Two.', 'Three.', 'Four.'], []]) {
-      const found = await problems(profile, { ...validProfile, principles });
-      expect(found, `${principles.length} principles`).toEqual([{ path: 'principles', message: 'principles must have exactly three items' }]);
+  await test.step('key skills must be exactly three', async () => {
+    for (const keySkills of [['One.', 'Two.'], ['One.', 'Two.', 'Three.', 'Four.'], []]) {
+      const found = await problems(profile, { ...validProfile, keySkills });
+      expect(found, `${keySkills.length} key skills`).toEqual([{ path: 'keySkills', message: 'keySkills must have exactly three items' }]);
     }
-    expect((await problems(profile, { ...validProfile, principles: ['One.', '', 'Three.'] }))[0]?.path).toBe('principles.1');
-    const { principles: _principles, ...withoutPrinciples } = validProfile;
-    expect((await problems(profile, withoutPrinciples))[0]?.path).toBe('principles');
-  });
-
-  await test.step('the tagline is required', async () => {
-    const found = await problems(profile, { ...validProfile, tagline: '  ' });
-    expect(found).toEqual([{ path: 'tagline', message: 'tagline must not be empty' }]);
+    expect((await problems(profile, { ...validProfile, keySkills: ['One.', '', 'Three.'] }))[0]?.path).toBe('keySkills.1');
+    const { keySkills: _keySkills, ...withoutKeySkills } = validProfile;
+    expect((await problems(profile, withoutKeySkills))[0]?.path).toBe('keySkills');
   });
 
   await test.step('a portrait image needs alt text', async () => {
