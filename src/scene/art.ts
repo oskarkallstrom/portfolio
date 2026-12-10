@@ -129,6 +129,11 @@ const GROUND_LAYERS: readonly string[] = ['water', 'grass', 'sand', 'pave', 'roa
  *  is timed, not stepped per frame, so slow frames can't stretch it; the design eased by frame, which took about 2.6 s. */
 export const FADE_S = 1.2;
 
+/** At the window (the end of the camera's path), where the figure's head sits on the canvas: this share of its height
+ *  from the top, below the middle, so it lands in the empty band About leaves between the Contact card and the footer
+ *  (global.css, `.about-page`) and no card covers it. */
+export const WINDOW_HEAD_Y = 0.6;
+
 const SKY_FRAGMENT = [
   'uniform vec3 uSun, uMoon, uDZen, uDHor, uNZen, uNHor; uniform float uNight, uTime, uCloud, uStars;',
   'varying vec3 vDir;',
@@ -889,6 +894,10 @@ export function* createArt(o: ArtOptions): Generator<void | false, Art> {
   const lp: [number, number] = [0, 0];
   let asp = 1.6, lift = 0;
   const cenS = V3(0, 4, 0);
+  // A lens shift, as filmOffset is sideways: it moves the picture down on the canvas without turning the view, so the
+  // head (where the camera looks at the end) lands at WINDOW_HEAD_Y. A whole-canvas view, so the shape stays the same.
+  const lens = { enabled: true, fullWidth: 1, fullHeight: 1, offsetX: 0, offsetY: 0, width: 1, height: 1 };
+  camera.view = lens;
   const place = (im: InstancedMesh, i: number, x: number, y: number, z: number, ry: number) => {
     Qq.setFromEuler(Eq.set(0, ry, 0));
     Mq.compose(Vq.set(x, y, z), Qq, Sq);
@@ -985,6 +994,7 @@ export function* createArt(o: ArtOptions): Generator<void | false, Art> {
       const base = Math.min(80, Math.max(42, ((2 * Math.atan(Math.tan(0.5) / asp)) * 180) / Math.PI));
       camera.fov = base - 6 * sm(0.86, 1, s);
       camera.filmOffset = asp > 1.15 ? -(4 + 4 * sm(0.86, 1, s)) : 0;
+      lens.offsetY = -(WINDOW_HEAD_Y - 0.5) * sm(0.86, 1, s);
       camera.near = Math.min(2, Math.max(0.03, d * 0.02));
       camera.far = 6000;
       camera.updateProjectionMatrix();

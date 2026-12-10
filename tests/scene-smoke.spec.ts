@@ -705,6 +705,67 @@ test.describe('scene smoke test', () => {
     art.dispose();
   });
 
+  test("the figure's head is in view at the bottom of About", async ({ page }) => {
+    // Where the head model is on the canvas at the end of the camera's path, from the top of the canvas as shares of
+    // its height: over four seconds of the head's bob, with no mouse and with the mouse lean at its extremes.
+    const { art, scene, camera } = build({ season: 'winter', advent: false, light: true }, 'low');
+    art.setHead(readHead(headFile()));
+    const shown = figureOf(scene).model()!;
+    const corner = new Vector3();
+    const headOnCanvas = (width: number, height: number) => {
+      art.fit(width, height);
+      camera.aspect = width / height;
+      let top = 1, bottom = 0;
+      for (const ptr of POINTERS)
+        for (let t = 0; t < 4; t += 0.1) {
+          art.update(t, 1, 0, ptr);
+          scene.updateMatrixWorld(true);
+          camera.updateMatrixWorld(true);
+          const box = new Box3().setFromObject(shown);
+          for (const x of [box.min.x, box.max.x])
+            for (const y of [box.min.y, box.max.y])
+              for (const z of [box.min.z, box.max.z]) {
+                const down = (1 - corner.set(x, y, z).project(camera).y) / 2;
+                top = Math.min(top, down);
+                bottom = Math.max(bottom, down);
+              }
+        }
+      return { top, bottom };
+    };
+
+    // At the bottom of About the canvas (as tall as the window) shows the head between the Contact card and the footer,
+    // in the empty band About leaves there, at least CLEAR_PX from each: on phones, a tablet, laptops and a large screen.
+    const CLEAR_PX = 24;
+    for (const size of [
+      { width: 360, height: 800 },
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1280, height: 720 },
+      { width: 1280, height: 800 },
+      { width: 1920, height: 1080 },
+    ]) {
+      const what = `${size.width}×${size.height}`;
+      await page.setViewportSize(size);
+      await page.goto('/');
+      const at = await page.evaluate(() => {
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+        return {
+          bottom: Math.round(window.scrollY) === document.documentElement.scrollHeight - window.innerHeight,
+          height: window.innerHeight,
+          contact: document.querySelector('section.contact')!.getBoundingClientRect().bottom,
+          footer: document.querySelector('.site-footer__inner')!.getBoundingClientRect().top,
+        };
+      });
+      expect(at.bottom, `${what}: scrolled to the bottom`).toBe(true);
+      const head = headOnCanvas(size.width, size.height);
+      const top = head.top * at.height, bottom = head.bottom * at.height;
+      const where = `${what}: head ${top.toFixed(0)}–${bottom.toFixed(0)} px, band ${at.contact.toFixed(0)}–${at.footer.toFixed(0)} px`;
+      expect(top - at.contact, `${where}: the head clear of the Contact card`).toBeGreaterThanOrEqual(CLEAR_PX);
+      expect(at.footer - bottom, `${where}: the head clear of the footer`).toBeGreaterThanOrEqual(CLEAR_PX);
+    }
+    art.dispose();
+  });
+
   test('seasons follow the local date', () => {
     const at = (month: number, day: number) => seasonFor(new Date(2026, month - 1, day));
     expect(at(12, 1)).toEqual({ season: 'winter', advent: true });
