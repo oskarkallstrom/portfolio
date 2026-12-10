@@ -126,7 +126,8 @@ async function collect(page: Page): Promise<Item[]> {
     for (const element of document.body.querySelectorAll('*')) {
       for (const pseudo of ['::before', '::after']) {
         const style = getComputedStyle(element, pseudo);
-        if (!/^(counter|"[^"]*\S)/.test(style.content) || style.display === 'none' || !shown(element)) continue;
+        // Text only: an empty `content: ''` (the glass's rim and sheen, the pause icon's bars) is a shape, not text.
+        if (!/^(counter|"\s*[^"\s])/.test(style.content) || style.display === 'none' || !shown(element)) continue;
         items.push(describe(element, `${pseudo} ${style.content} of "${element.textContent?.trim().slice(0, 30)}"`, style, element.getBoundingClientRect()));
       }
     }
@@ -204,7 +205,11 @@ async function collect(page: Page): Promise<Item[]> {
         }
       }
       const on = surfaceElement?.getBoundingClientRect();
-      const inside = !!on && box.left >= on.left - 0.5 && box.top >= on.top - 0.5 && box.right <= on.right + 0.5 && box.bottom <= on.bottom + 0.5;
+      // On glass, the ring must also stay inside the border, where the glass's lit rim is drawn (SPEC.md, "The look").
+      const edge = surface === 'glass' && surfaceElement ? getComputedStyle(surfaceElement) : null;
+      const [left, top, right, bottom] = edge ? [edge.borderLeftWidth, edge.borderTopWidth, edge.borderRightWidth, edge.borderBottomWidth].map(parseFloat) : [0, 0, 0, 0];
+      const inside =
+        !!on && box.left >= on.left + left - 0.5 && box.top >= on.top + top - 0.5 && box.right <= on.right - right + 0.5 && box.bottom <= on.bottom - bottom + 0.5;
       const name = (element.textContent?.trim() || element.getAttribute('aria-label') || element.tagName).slice(0, 40);
       return {
         what: `focus ring of "${name}"`,
@@ -231,6 +236,95 @@ test('scene colours are up to date', () => {
   expect(fixture.still.fingerprint, 'the measured colours match the still image and the glass blur').toEqual(stillFingerprint());
   expect(fixture.live?.fingerprint, 'the measured colours match the live scene and the glass blur').toEqual(liveFingerprint());
 });
+
+// The glass's light inside it (SPEC.md, "The look"): the highlight along its top edge and the sheen are painted over the
+// glass's own colour, which the checks below read. They can't lower contrast when each is white or clear and everything
+// drawn on that glass is darker than the glass over black, since a lighter background only raises the contrast of
+// darker text. Checked in each theme, the dark theme chosen with the switch included (separate CSS rules).
+for (const theme of [
+  { label: 'light', device: 'light', saved: null },
+  { label: 'dark', device: 'dark', saved: null },
+  { label: 'chosen dark', device: 'light', saved: 'dark' },
+] as const) {
+  test(`the light inside the glass can only raise contrast (${theme.label} theme)`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme.device });
+    if (theme.saved) await page.addInitScript((value) => localStorage.setItem('theme', value), theme.saved);
+    const failures: string[] = [];
+    let lit = 0;
+    let glass = 0;
+    for (const { name, path } of PAGES) {
+      await page.goto(path);
+      const found = await page.evaluate(() => {
+        const parse = (css: string): [number, number, number, number] => {
+          const hex = css.match(/^#([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i);
+          if (hex) return [parseInt(hex[1]!, 16), parseInt(hex[2]!, 16), parseInt(hex[3]!, 16), 1];
+          const srgb = css.match(/^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)$/);
+          if (srgb) return [Number(srgb[1]) * 255, Number(srgb[2]) * 255, Number(srgb[3]) * 255, srgb[4] === undefined ? 1 : Number(srgb[4])];
+          const rgb = css.match(/^rgba?\(([\d.]+),? ([\d.]+),? ([\d.]+)(?:[,/] ?([\d.]+))?\)$/);
+          if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), rgb[4] === undefined ? 1 : Number(rgb[4])];
+          throw new Error(`can't read the colour ${css}`);
+        };
+        const colours = (css: string) => [...css.matchAll(/rgba?\([^)]*\)|color\(srgb [^)]*\)/g)].map((match) => parse(match[0]));
+        const channel = (value: number) => {
+          const c = value / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        };
+        const luminance = ([r, g, b]: number[]) => 0.2126 * channel(r!) + 0.7152 * channel(g!) + 0.0722 * channel(b!);
+        /** Layers of colour over black, from the outermost in. */
+        const overBlack = (layers: [number, number, number, number][]) =>
+          layers.reduce((under, [r, g, b, a]) => [r * a + under[0]! * (1 - a), g * a + under[1]! * (1 - a), b * a + under[2]! * (1 - a)], [0, 0, 0]);
+        const root = getComputedStyle(document.documentElement);
+        const tokens = ['--text', '--muted', '--accent'].map((name) => ({ name, colour: parse(root.getPropertyValue(name).trim()) }));
+
+        const failures: string[] = [];
+        let lit = 0;
+        const all = [...document.querySelectorAll('.glass')];
+        for (const [index, glass] of all.entries()) {
+          const style = getComputedStyle(glass);
+          const inset = style.boxShadow.split(/,(?![^(]*\))/).filter((shadow) => /\binset\b/.test(shadow));
+          const light = [...colours(getComputedStyle(glass, '::after').backgroundImage), ...inset.flatMap(colours)].filter(([, , , a]) => a > 0);
+          if (light.length === 0) continue;
+          lit++;
+          const where = `glass ${index + 1} (${glass.className})`;
+          for (const [r, g, b, a] of light) {
+            if (Math.min(r, g, b) < 254.5) failures.push(`${where}: its light rgba(${r}, ${g}, ${b}, ${a}) isn't white`);
+          }
+          const glassColour = parse(style.backgroundColor);
+          const floor = luminance(overBlack([glassColour]));
+          for (const { name, colour } of tokens) {
+            if (luminance(colour) >= floor) failures.push(`${where}: ${name} isn't darker than the glass over black`);
+          }
+          // Every text on this glass, unless it sits on a solid surface inside it (a solid button covers the light).
+          const walker = document.createTreeWalker(glass, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const element = node.parentElement;
+            if (!element || !node.textContent?.trim() || element.closest('.glass') !== glass) continue;
+            const layers: [number, number, number, number][] = [];
+            let solid = false;
+            for (let at: Element | null = element; at && at !== glass; at = at.parentElement) {
+              const background = parse(getComputedStyle(at).backgroundColor);
+              if (background[3] >= 1) solid = true;
+              if (background[3] > 0) layers.unshift(background);
+            }
+            if (solid) continue;
+            const text = parse(getComputedStyle(element).color);
+            if (luminance(text) >= luminance(overBlack([glassColour, ...layers]))) {
+              failures.push(`${where}: "${node.textContent.trim().slice(0, 30)}" isn't darker than its glass over black`);
+            }
+          }
+        }
+        return { failures, lit, glass: all.length };
+      });
+      failures.push(...found.failures.map((failure) => `${name}: ${failure}`));
+      lit += found.lit;
+      glass += found.glass;
+    }
+    expect(glass, 'glass checked').toBeGreaterThan(10);
+    // The light theme lights the inside of its glass; the dark theme keeps it clear (SPEC.md, "The look").
+    expect(lit, 'glass with light inside').toBe(theme.label === 'light' ? glass : 0);
+    expect(failures, `${failures.length} failures`).toEqual([]);
+  });
+}
 
 /** Checks every item on the page against the colours behind its glass; returns what fails. */
 async function check(page: Page, name: string, colours: string[]) {

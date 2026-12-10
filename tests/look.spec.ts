@@ -8,16 +8,19 @@ const PALETTE = {
   dark: { bg: '#0a0e13', panel: '#0f151c', raised: '#16202a', text: '#d9e2ea', muted: '#bcc3cb', accent: '#5fe3b5', line: '#1e2833' },
 } as const;
 
-const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
+/** The frosted glass the owner chose on 2026-12-10 (SPEC.md, "The look"): how opaque it is, and its backdrop filter. */
+const GLASS = { light: 0.76, dark: 0.75, filter: 'blur(16px) saturate(1.7)' } as const;
+
+const SERIF ='"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
 const SANS = 'system-ui, sans-serif';
 /** Headings and the design's display lines, set in the serif stack (see SPEC.md, "The look"). */
 const SERIF_LINES = 'h1, h2, h3, h4, h5, h6, .role, .monogram, .principles, .company, .languages dd, figcaption';
 
 // Dark is checked twice: set by the device, and chosen with the switch on a light device (separate CSS rules).
 const THEMES = [
-  { label: 'light', device: 'light', saved: null, palette: PALETTE.light },
-  { label: 'dark', device: 'dark', saved: null, palette: PALETTE.dark },
-  { label: 'chosen dark', device: 'light', saved: 'dark', palette: PALETTE.dark },
+  { label: 'light', device: 'light', saved: null, palette: PALETTE.light, opacity: GLASS.light },
+  { label: 'dark', device: 'dark', saved: null, palette: PALETTE.dark, opacity: GLASS.dark },
+  { label: 'chosen dark', device: 'light', saved: 'dark', palette: PALETTE.dark, opacity: GLASS.dark },
 ] as const;
 
 interface Rgba {
@@ -104,7 +107,13 @@ for (const theme of THEMES) {
         const cards = await page.locator('.glass').evaluateAll((elements) =>
           elements.map((element) => {
             const style = getComputedStyle(element);
-            return { background: style.backgroundColor, filter: style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter') };
+            const rim = getComputedStyle(element, '::before');
+            return {
+              background: style.backgroundColor,
+              filter: style.backdropFilter || style.getPropertyValue('-webkit-backdrop-filter'),
+              shadow: style.boxShadow,
+              rim: rim.display === 'none' ? 'none' : rim.backgroundImage,
+            };
           }),
         );
         expect(cards.length, `cards on ${name}`).toBeGreaterThan(1);
@@ -114,6 +123,11 @@ for (const theme of THEMES) {
           expect(colour.a, `card ${index + 1} on ${name} is see-through`).toBeLessThan(1);
           expect(colour.a, `card ${index + 1} on ${name} is not invisible`).toBeGreaterThan(0);
           expect(card.filter, `card ${index + 1} on ${name} blurs what's behind it`).toMatch(/blur\(\s*[1-9]/);
+          // The glass the owner chose: its opacity in this theme, its filter, and its light (a rim and a shadow).
+          expect(colour.a, `card ${index + 1} on ${name} is ${theme.opacity * 100}% opaque`).toBeCloseTo(theme.opacity, 2);
+          expect(card.filter, `card ${index + 1} on ${name} has the chosen filter`).toBe(GLASS.filter);
+          expect(card.rim, `card ${index + 1} on ${name} has a lit rim`).toMatch(/^linear-gradient\(/);
+          expect(card.shadow, `card ${index + 1} on ${name} has a shadow`).not.toBe('none');
         }
       });
 
@@ -156,3 +170,32 @@ for (const theme of THEMES) {
     expect(fontRequests, 'no font file is requested').toEqual([]);
   });
 }
+
+// The glass's light is for the screen: print and the PDF have no glass at all, and high-contrast modes (forced colours)
+// draw their own colours, so the rim, the sheen and the shadow are off there (SPEC.md, "The look").
+test('the glass has no light in print or in high-contrast mode', async ({ page }) => {
+  const light = () =>
+    page.locator('.glass').evaluateAll((elements) =>
+      elements.map((element) => ({
+        shadow: getComputedStyle(element).boxShadow,
+        rim: getComputedStyle(element, '::before').display,
+        sheen: getComputedStyle(element, '::after').display,
+      })),
+    );
+  for (const { name, path } of PAGES) {
+    await page.emulateMedia({ media: 'screen', forcedColors: 'none' });
+    await page.goto(path);
+    const onScreen = await light();
+    expect(onScreen.length, `glass on ${name}`).toBeGreaterThan(1);
+    expect(onScreen.every((card) => card.shadow !== 'none' && card.rim !== 'none' && card.sheen !== 'none'), `${name} has the light on screen`).toBe(true);
+    for (const [label, media] of [
+      ['print', { media: 'print', forcedColors: 'none' }],
+      ['high-contrast mode', { media: 'screen', forcedColors: 'active' }],
+    ] as const) {
+      await page.emulateMedia(media);
+      for (const [index, card] of (await light()).entries()) {
+        expect(card, `card ${index + 1} on ${name} in ${label}`).toEqual({ shadow: 'none', rim: 'none', sheen: 'none' });
+      }
+    }
+  }
+});
