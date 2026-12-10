@@ -1,6 +1,7 @@
 // Measures the colours text can sit on over the scene (AC-38), for tests/scene-contrast.spec.ts: `npm run
 // scene:colours` after `npm run build`. Everything is measured in each theme's mode (day for light, night for dark),
-// under a full-window layer blurred like the glass, and every distinct colour is kept, rounded to 32 levels per channel.
+// under a full-window layer filtered like the glass (its whole `--blur`: blur and colour boost), and every distinct
+// colour is kept, rounded to 32 levels per channel.
 // - The still image: the built page with only the still image, at each window size. Since the image is fixed while the
 //   page scrolls, any part of it can end up behind any glass.
 // - The live scene: the scene's own code, served with Vite (which Astro brings) and run in headless Chromium on the
@@ -307,7 +308,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const live = await measureLive();
   const fixture = {
     about:
-      'AC-38: every distinct colour behind the glass, blurred like the glass, in each theme\'s mode: of the still image by window size, and of the live scene by window width (its four seasons and Christmas at 10 scroll positions). Each is the darker corner of its cell, 8 levels wide per channel; the test takes the worse of both corners. Made by `npm run scene:colours`; the fingerprints name what the colours depend on.',
+      'AC-38: every distinct colour behind the glass, filtered like the glass (blur and colour boost), in each theme\'s mode: of the still image by window size, and of the live scene by window width (its four seasons and Christmas at 10 scroll positions). Each is the darker corner of its cell, 8 levels wide per channel; the test takes the worse of both corners. Made by `npm run scene:colours`; the fingerprints name what the colours depend on.',
     still: { fingerprint: stillFingerprint(), colours: still },
     live: { fingerprint: liveFingerprint(), colours: live },
   };
