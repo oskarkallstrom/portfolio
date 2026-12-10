@@ -1,5 +1,6 @@
-// AC-6 (name, section headings, every skill, each language with its level), AC-37's PDF part (no image), plus the edge
-// case "PDF generation fails during the build" (the step itself, and a real build).
+// AC-6 (name, section headings, each role's intro line and area names, every skill, each language with its level),
+// AC-37's PDF part (no image), plus the edge case "PDF generation fails during the build" (the step itself, and a
+// real build).
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -49,7 +50,8 @@ const squash = (text: string) => text.replace(/\s+/g, '').toLowerCase();
 test('PDF matches the CV page', async ({ page }) => {
   const file = join(process.cwd(), 'dist', 'cv.pdf');
   expect(readFileSync(file).subarray(0, 5).toString('latin1'), 'file starts like a PDF').toBe('%PDF-');
-  const text = squash(await pdfText(file));
+  const raw = await pdfText(file);
+  const text = squash(raw);
 
   await page.goto('/cv/');
   const name = await page.getByRole('heading', { level: 1 }).textContent();
@@ -65,6 +67,19 @@ test('PDF matches the CV page', async ({ page }) => {
   expect(headings, 'the Languages section is on the page').toContain('Languages');
 
   const cv = loadCv();
+  // Area names keep their letters together: letter spacing would split them ("S TA K E H O L D E R S"), and
+  // CV-reading software reads the PDF's text as written. So spacing counts here, only collapsed and case-free.
+  const words = raw.replace(/\s+/g, ' ').toLowerCase();
+  const areas = cv.experience.flatMap((job) => job.highlights.map((group) => group.area).filter(Boolean));
+  expect(areas.length, 'the CV has areas').toBeGreaterThan(0);
+  for (const area of areas) {
+    expect(words, `PDF contains the area "${area}" as words`).toContain(area.replace(/\s+/g, ' ').toLowerCase());
+  }
+  // The PDF's text writes the typographic apostrophe (’) as the look-alike modifier letter (ʼ).
+  const apostrophes = (value: string) => value.replace(/[’ʼ]/g, "'");
+  for (const job of cv.experience.filter((job) => job.intro)) {
+    expect(apostrophes(text), `PDF contains the intro of "${job.role}"`).toContain(apostrophes(squash(job.intro)));
+  }
   const skills = cv.skills.flatMap((group) => group.items);
   expect(skills.length).toBeGreaterThan(0);
   for (const skill of skills) {
