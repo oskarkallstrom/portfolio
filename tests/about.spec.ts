@@ -77,6 +77,10 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
         expect(style.border, `${name} card ${index + 1} has a border`).toBeGreaterThan(0);
       }
     }
+    // The other certifications are on the CV page only, nowhere on About.
+    for (const cert of cv.certifications.slice(3)) {
+      await expect(main, `"${cert.name}" is not on About`).not.toContainText(cert.name);
+    }
   });
 
   await test.step('Contact: one link of each kind, and the email shown large', async () => {

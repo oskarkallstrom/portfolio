@@ -53,7 +53,7 @@ test('content schema accepts the new fields and rejects invalid ones', async () 
     const { portrait: _portrait, ...withoutPortrait } = validProfile;
     expect(await problems(profile, withoutPortrait)).toEqual([]);
 
-    // The state the real profile.md ships in: no image, alt text still a placeholder.
+    // No image yet, as the real profile.md ships until the photo is added; the alt text doesn't matter then.
     const empty = await profile.parseAsync({ ...validProfile, portrait: { image: '', alt: '[PLACEHOLDER] Alt text', caption: '' } });
     expect(empty.portrait?.image).toBeUndefined();
   });

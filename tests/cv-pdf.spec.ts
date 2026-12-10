@@ -65,6 +65,10 @@ test('PDF matches the CV page', async ({ page }) => {
   expect(headings, 'the Languages section is on the page').toContain('Languages');
 
   const cv = loadCv();
+  expect(cv.certifications.length).toBeGreaterThan(0);
+  for (const cert of cv.certifications) {
+    expect(text, `PDF contains the certification "${cert.name}"`).toContain(squash(cert.name));
+  }
   const skills = cv.skills.flatMap((group) => group.items);
   expect(skills.length).toBeGreaterThan(0);
   for (const skill of skills) {
