@@ -175,7 +175,10 @@ export function startScene(o: SceneOptions): SceneHandle {
     fetch(o.headUrl)
       .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(`HTTP ${response.status}`))))
       .then((file) => {
-        if (!stopped) headModel = readHead(file);
+        if (stopped) return;
+        headModel = readHead(file);
+        // Reading the model held up the page: the frame after it isn't the pace of drawing.
+        pace.skip();
       })
       .catch(() => {
         // The stand-in head stays.
@@ -204,6 +207,8 @@ export function startScene(o: SceneOptions): SceneHandle {
     width = w;
     height = h;
     ratio = r;
+    // A new drawing size takes the graphics card extra work: the frame after it isn't the pace of drawing.
+    pace.skip();
     renderer.setPixelRatio(r);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -380,10 +385,11 @@ export function startScene(o: SceneOptions): SceneHandle {
     // Until the first frame with the whole city, setup work runs in every frame the browser offers, so its steps can stay
     // short without making the scene take longer to appear (AC-39); drawing keeps to at most 30 frames a second (AC-42).
     if (firstFrame && !timer.due(now)) return;
+    let headPut = false;
     try {
       const a = work(art);
       if (!a) {
-        // A frame spent on setup (the head model, say) isn't the pace of drawing.
+        // A frame spent on setup steps isn't the pace of drawing.
         pace.skip();
         return;
       }
@@ -392,7 +398,9 @@ export function startScene(o: SceneOptions): SceneHandle {
         added = true;
         return;
       }
+      const head = headShown;
       draw(a, now);
+      headPut = headShown !== head;
     } catch (error) {
       fail(error);
       return;
@@ -403,6 +411,8 @@ export function startScene(o: SceneOptions): SceneHandle {
       quality -= 0.15;
       size();
     }
+    // The frame that put the head model on the figure also compiled its shaders: the frame after it doesn't count.
+    if (headPut) pace.skip();
   };
 
   const onScroll = () => {
