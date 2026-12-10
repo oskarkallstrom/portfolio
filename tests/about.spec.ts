@@ -49,6 +49,9 @@ test('about page shows hero, bio, key skills, roles, certifications and contact'
     );
     expect(follows, 'the bio comes after the heading').toBe(true);
     // The first letter is set apart: as an initial letter where the browser has it, otherwise floated and larger.
+    // Only when the first word has two or more letters (see index.astro), which the real bio's has.
+    const firstWord = markdownText(profile.body).split(' ')[0] ?? '';
+    expect([...firstWord].length, 'the bio starts with a word of two or more letters').toBeGreaterThan(1);
     const dropCap = await bio.locator('p').first().evaluate((paragraph) => {
       const letter = getComputedStyle(paragraph, '::first-letter');
       const initial = letter.getPropertyValue('initial-letter') || letter.getPropertyValue('-webkit-initial-letter');
