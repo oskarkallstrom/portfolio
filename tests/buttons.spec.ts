@@ -26,9 +26,28 @@ async function open(page: Page, path: string, theme: (typeof THEMES)[number]) {
   await page.goto(path);
 }
 
-async function expectLiftOnHover(page: Page, button: Locator, label: string) {
+/** The computed value of a CSS property on a probe element styled with `value`, such as `var(--glass-raised)`. */
+async function computed(page: Page, property: 'background-color' | 'color' | 'border-top-color', value: string) {
+  return page.evaluate(
+    ([name, css]) => {
+      const probe = document.createElement('div');
+      probe.style.setProperty(name, css);
+      if (name === 'border-top-color') probe.style.setProperty('border-top-style', 'solid');
+      document.body.append(probe);
+      const result = getComputedStyle(probe).getPropertyValue(name);
+      probe.remove();
+      return result;
+    },
+    [property, value] as const,
+  );
+}
+
+/** Hovers the button: it lifts 2 px and keeps its fill and text colour, then settles when the pointer leaves. */
+async function expectLiftOnHover(page: Page, button: Locator, label: string, colours: { background: string; text: string }) {
   await button.hover();
   await expect(button, `${label} lifts 2 px on hover`).toHaveCSS('transform', LIFTED);
+  await expect(button, `${label} keeps its fill on hover`).toHaveCSS('background-color', colours.background);
+  await expect(button, `${label} keeps its text colour on hover`).toHaveCSS('color', colours.text);
   await page.mouse.move(0, 0);
   await expect(button, `${label} settles when the pointer leaves`).toHaveCSS('transform', 'none');
 }
@@ -38,16 +57,23 @@ for (const theme of THEMES) {
     for (const { path, names } of RAISED) {
       await test.step(`raised buttons on ${path}`, async () => {
         await open(page, path, theme);
+        // Raised glass: the raised panel colour (see-through, as glass) with Ink or Fog text and a line-coloured border.
+        const colours = { background: await computed(page, 'background-color', 'var(--glass-raised)'), text: await computed(page, 'color', 'var(--text)') };
+        const line = await computed(page, 'border-top-color', 'var(--line)');
         for (const name of names) {
           const button = page.getByRole('main').getByRole('link', { name, exact: true });
           await expect(button).toHaveCount(1);
           await expect(button, `${name} is not underlined`).toHaveCSS('text-decoration-line', 'none');
+          await expect(button, `${name} has the raised panel colour`).toHaveCSS('background-color', colours.background);
+          await expect(button, `${name} has Ink or Fog text`).toHaveCSS('color', colours.text);
           await expect(button, `${name} has a thin border`).toHaveCSS('border-top-width', '1px');
+          await expect(button, `${name} has a line-coloured border`).toHaveCSS('border-top-color', line);
           expect(await button.evaluate((el) => getComputedStyle(el).boxShadow), `${name} casts a shadow`).not.toBe('none');
-          await expectLiftOnHover(page, button, name);
+          await expectLiftOnHover(page, button, name, colours);
           await button.hover();
           await expect(button, `${name} gets an accent border on hover`).toHaveCSS('border-top-color', theme.accent);
           await page.mouse.move(0, 0);
+          await expect(button, `${name} gets its line-coloured border back`).toHaveCSS('border-top-color', line);
         }
       });
     }
@@ -56,19 +82,19 @@ for (const theme of THEMES) {
       await open(page, '/', theme);
       const email = page.getByRole('main').locator('a[href^="mailto:"]');
       await expect(email).toHaveCount(1);
-      await expect(email).toHaveCSS('background-color', theme.accent);
+      const colours = { background: theme.accent, text: await computed(page, 'color', 'var(--bg)') };
+      await expect(email).toHaveCSS('background-color', colours.background);
+      await expect(email).toHaveCSS('color', colours.text);
       expect(await email.evaluate((el) => getComputedStyle(el).boxShadow), 'the email button casts a shadow').not.toBe('none');
-      await expectLiftOnHover(page, email, 'The email button');
-      await email.hover();
-      await expect(email, 'the email button keeps its fill on hover').toHaveCSS('background-color', theme.accent);
-      await page.mouse.move(0, 0);
+      await expectLiftOnHover(page, email, 'The email button', colours);
     });
 
     await test.step('LinkedIn and GitHub logos are black or white and at least 21 px tall', async () => {
       const logos = page.locator('.contact-other a svg.icon--logo');
       await expect(logos).toHaveCount(2);
       for (const logo of await logos.all()) {
-        await expect(logo).toHaveCSS('fill', theme.logo);
+        // The painted shape, not just the svg: a fill set on the path itself would win.
+        await expect(logo.locator('path')).toHaveCSS('fill', theme.logo);
         const box = await logo.boundingBox();
         expect(box?.height ?? 0, 'logo height').toBeGreaterThanOrEqual(21);
       }
