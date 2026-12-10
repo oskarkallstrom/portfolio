@@ -142,7 +142,7 @@ certifications:
 
 skills:
 # Names of products, methods and companies, abbreviations and established industry terms keep their own
-# spelling (Jira, SAFe, SQL, AdTech/MarTech, Microsoft PowerPoint); everything else starts with a capital
+# spelling (Jira, SAFe, SQL, AdTech/MarTech, Microsoft 365); everything else starts with a capital
 # letter on the first word only.
   - group: "Methods & practices"
     items:
