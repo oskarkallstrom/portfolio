@@ -10,11 +10,12 @@ const RAISED = [
   { path: NOT_FOUND, names: ['Go to the home page'] },
 ] as const;
 
-// Dark is checked twice: set by the device, and chosen with the switch on a light device (separate CSS rules).
+// Dark is checked twice: set by the device, and chosen with the switch on a light device (separate CSS rules). The
+// accent colour is read from the page (its exact value is AC-26's check, in tests/look.spec.ts).
 const THEMES = [
-  { label: 'light', device: 'light', saved: null, accent: 'rgb(10, 110, 76)', logo: 'rgb(0, 0, 0)' },
-  { label: 'dark', device: 'dark', saved: null, accent: 'rgb(95, 227, 181)', logo: 'rgb(255, 255, 255)' },
-  { label: 'chosen dark', device: 'light', saved: 'dark', accent: 'rgb(95, 227, 181)', logo: 'rgb(255, 255, 255)' },
+  { label: 'light', device: 'light', saved: null, logo: 'rgb(0, 0, 0)' },
+  { label: 'dark', device: 'dark', saved: null, logo: 'rgb(255, 255, 255)' },
+  { label: 'chosen dark', device: 'light', saved: 'dark', logo: 'rgb(255, 255, 255)' },
 ] as const;
 
 /** A 2 px lift and nothing else. */
@@ -60,6 +61,7 @@ for (const theme of THEMES) {
         // Raised glass: the raised panel colour (see-through, as glass) with Ink or Fog text and a line-coloured border.
         const colours = { background: await computed(page, 'background-color', 'var(--glass-raised)'), text: await computed(page, 'color', 'var(--text)') };
         const line = await computed(page, 'border-top-color', 'var(--line)');
+        const accent = await computed(page, 'border-top-color', 'var(--accent)');
         for (const name of names) {
           const button = page.getByRole('main').getByRole('link', { name, exact: true });
           await expect(button).toHaveCount(1);
@@ -71,7 +73,7 @@ for (const theme of THEMES) {
           expect(await button.evaluate((el) => getComputedStyle(el).boxShadow), `${name} casts a shadow`).not.toBe('none');
           await expectLiftOnHover(page, button, name, colours);
           await button.hover();
-          await expect(button, `${name} gets an accent border on hover`).toHaveCSS('border-top-color', theme.accent);
+          await expect(button, `${name} gets an accent border on hover`).toHaveCSS('border-top-color', accent);
           await page.mouse.move(0, 0);
           await expect(button, `${name} gets its line-coloured border back`).toHaveCSS('border-top-color', line);
         }
@@ -82,7 +84,7 @@ for (const theme of THEMES) {
       await open(page, '/', theme);
       const email = page.getByRole('main').locator('a[href^="mailto:"]');
       await expect(email).toHaveCount(1);
-      const colours = { background: theme.accent, text: await computed(page, 'color', 'var(--bg)') };
+      const colours = { background: await computed(page, 'background-color', 'var(--accent)'), text: await computed(page, 'color', 'var(--bg)') };
       await expect(email).toHaveCSS('background-color', colours.background);
       await expect(email).toHaveCSS('color', colours.text);
       expect(await email.evaluate((el) => getComputedStyle(el).boxShadow), 'the email button casts a shadow').not.toBe('none');
