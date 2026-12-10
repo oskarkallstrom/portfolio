@@ -30,7 +30,9 @@ const DESIGN = { trees: 2636, vehicles: 128, pedestrians: 280, vertices: 722537 
 // out the zero-size triangles at the tip of every cone (30 vertices on each of the 9 café
 // umbrellas, 36 on the small cone on top of each of the 9 domes), and it fills one roof around a
 // courtyard that 0.158 left partly open (24 more).
-const VERTICES_ON_0_187 = DESIGN.vertices - 9 * 30 - 9 * 36 + 24;
+// The slimmer figure (2026-12-10, SPEC.md's decision log) drops the hood on its back, a sphere of 14 by 10 segments,
+// (14 + 1) × (10 + 1) vertices, and adds the sweater's collar, a ring of 8 by 20 segments, (8 + 1) × (20 + 1) vertices.
+const VERTICES_ON_0_187 = DESIGN.vertices - 9 * 30 - 9 * 36 + 24 - 15 * 11 + 9 * 21;
 
 // ---------- stand-ins ----------
 
