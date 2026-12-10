@@ -130,11 +130,24 @@ test('a role takes an intro line and bullets, plain or grouped under areas', asy
     ]);
   });
 
-  await test.step('an area needs a name and at least one bullet', async () => {
-    for (const area of [{ items: ['One.'] }, { area: '', items: ['One.'] }, { area: 'Product', items: [] }, { area: 'Product' }]) {
-      const found = await problems(cvSchema, withHighlights([area]));
-      expect(found.length, JSON.stringify(area)).toBeGreaterThan(0);
-      expect(found.every((problem) => problem.path.startsWith('experience.0.highlights')), JSON.stringify(found)).toBe(true);
+  await test.step('an area needs a name and at least one bullet, and the message says which', async () => {
+    const cases = [
+      { area: { items: ['One.'] }, path: 'area', message: 'highlights.area is required' },
+      { area: { area: '', items: ['One.'] }, path: 'area', message: 'highlights.area must not be empty' },
+      { area: { area: 'Product' }, path: 'items', message: 'highlights.items must be a list of bullets' },
+      { area: { area: 'Product', items: [] }, path: 'items', message: 'highlights.items must have at least one bullet' },
+    ];
+    for (const { area, path, message } of cases) {
+      // The second area is the wrong one, so the path shows which.
+      const found = await problems(cvSchema, withHighlights([{ area: 'Stakeholders', items: ['One.'] }, area]));
+      expect(found, JSON.stringify(area)).toEqual([{ path: `experience.0.highlights.1.${path}`, message }]);
     }
+    expect(await problems(cvSchema, withHighlights(['One.', '']))).toEqual([
+      { path: 'experience.0.highlights.1', message: 'Each highlight must not be empty' },
+    ]);
+    expect((await problems(cvSchema, withHighlights('One.')))[0]).toEqual({
+      path: 'experience.0.highlights',
+      message: 'highlights must be a list of bullets, or a list of areas, each with an area name and its items',
+    });
   });
 });

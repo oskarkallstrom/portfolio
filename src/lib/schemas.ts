@@ -78,7 +78,7 @@ export function profileSchema<T extends z.ZodType>(image: ImageHelper<T>) {
 }
 
 // One bullet under a role.
-const highlight = z.string().trim().min(1);
+const highlight = z.string({ error: 'Each highlight must be text' }).trim().min(1, 'Each highlight must not be empty');
 
 // Bullets under an area's name, such as "Stakeholders".
 const highlightArea = z.object({
@@ -94,6 +94,8 @@ export interface HighlightGroup {
   items: string[];
 }
 
+const HIGHLIGHTS_SHAPE = 'highlights must be a list of bullets, or a list of areas, each with an area name and its items';
+
 export const cvSchema = z.object({
   experience: z
     .array(
@@ -108,14 +110,25 @@ export const cvSchema = z.object({
         // Either plain bullets, or areas, each with a name and its bullets; not both in one role. Plain bullets
         // become one group without a name, so the pages and the tests handle a single shape.
         highlights: z
-          .union([z.array(highlight), z.array(highlightArea)], {
-            error: 'highlights must be a list of bullets, or a list of areas, each with an area name and its items',
-          })
+          .array(z.unknown(), { error: HIGHLIGHTS_SHAPE })
           .default([])
-          .transform((list): HighlightGroup[] => {
-            const plain = list.filter((item): item is string => typeof item === 'string');
-            if (plain.length === list.length) return plain.length > 0 ? [{ area: '', items: plain }] : [];
-            return list.filter((item): item is HighlightGroup => typeof item !== 'string');
+          .transform((list, context): HighlightGroup[] => {
+            const plain = list.filter((item) => typeof item === 'string').length;
+            if (plain > 0 && plain < list.length) {
+              context.addIssue({ code: 'custom', message: HIGHLIGHTS_SHAPE, input: list });
+              return z.NEVER;
+            }
+            // Read the list in the shape it has, so an error points at the area or bullet that is wrong.
+            const result = plain === list.length ? z.array(highlight).safeParse(list) : z.array(highlightArea).safeParse(list);
+            if (!result.success) {
+              for (const issue of result.error.issues) {
+                context.addIssue({ code: 'custom', message: issue.message, path: issue.path, input: list });
+              }
+              return z.NEVER;
+            }
+            const groups = result.data;
+            if (groups.length === 0) return [];
+            return groups.every((item) => typeof item === 'string') ? [{ area: '', items: groups }] : (groups as HighlightGroup[]);
           }),
       }),
     )
