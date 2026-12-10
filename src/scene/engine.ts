@@ -63,11 +63,16 @@ export const VERTICES_PER_FRAME = 150_000;
 
 /** Most new materials whose shaders are compiled in one step (AC-39). */
 const MATERIALS_PER_COMPILE = 3;
-/** Setup steps carry on within a frame until this much time has gone: a fast device does many in one frame, a slow
- *  one does a single step a frame, so no frame gets long (AC-39) and fast devices don't wait for no reason. */
-const STEP_BUDGET_MS = 8;
-/** Frames a shader's settings wait for the graphics driver to finish it before they are read anyway. */
-const MAX_SHADER_WAIT = 60;
+/** Setup steps carry on within a frame until this much time has gone: a fast device does several in one frame, a slow
+ *  one does a single step a frame, so no frame gets long (AC-39) and fast devices don't wait for no reason. 4 ms rather
+ *  than 8: Lighthouse's mobile run on a laptop (AC-13, AC-39) times each task at the laptop's own speed and counts it
+ *  4 times as long, so a task adds to Total Blocking Time from 12.5 ms on, and 8 ms of steps plus the step that ends
+ *  past the budget often came to 10–20 ms. Until the first frame, setup runs in every frame the browser offers, so it
+ *  goes as fast as before. */
+const STEP_BUDGET_MS = 4;
+/** How long a shader's settings wait for the graphics driver to finish it before they are read anyway (60 frames at
+ *  30 a second, as when setup ran only in frames the scene could draw in). */
+const MAX_SHADER_WAIT_MS = 2000;
 /** Most vertices whose bounding sphere is worked out in one setup step. */
 const SPHERE_VERTICES_PER_STEP = 50_000;
 
@@ -217,8 +222,6 @@ export function startScene(o: SceneOptions): SceneHandle {
   const uploaded = new WeakSet<Texture>();
   const read = new WeakSet<object>();
   const sphered = new WeakSet<object>();
-  /** Counts the frames that do setup work, so a shader's wait is counted in frames. */
-  let frame = 0;
   /** Shaders three.js has made and not used yet: reading their settings now spares the frame that first uses them.
    *  One shader per step, once the graphics driver has finished it (asking before then would make the page wait for
    *  it); until then the other steps go first. */
@@ -230,8 +233,8 @@ export function startScene(o: SceneOptions): SceneHandle {
       const step = () => {
         // A shader three.js has let go of in the meantime is skipped.
         if (!renderer.info.programs?.includes(program)) return;
-        if (since < 0) since = frame;
-        if (finished(program) || frame - since >= MAX_SHADER_WAIT) return void program.getUniforms();
+        if (since < 0) since = performance.now();
+        if (finished(program) || performance.now() - since >= MAX_SHADER_WAIT_MS) return void program.getUniforms();
         warm.push(step);
         return false;
       };
@@ -297,7 +300,6 @@ export function startScene(o: SceneOptions): SceneHandle {
   /** A frame's setup work, step after step until the time budget is spent: first the page's own part of the scene,
    *  then the city's pieces. Returns the scene when the frame should be drawn. */
   const work = (a: Art | null): Art | null => {
-    frame++;
     const start = performance.now();
     const quick = () => performance.now() - start < STEP_BUDGET_MS;
     if (!a) {
@@ -362,10 +364,17 @@ export function startScene(o: SceneOptions): SceneHandle {
 
   const loop = (now: number) => {
     raf = requestAnimationFrame(loop);
-    if (!timer.due(now)) return;
+    // Until the first frame with the whole city, setup work runs in every frame the browser offers, so its steps can stay
+    // short without making the scene take longer to appear (AC-39); drawing keeps to at most 30 frames a second (AC-42).
+    if (firstFrame && !timer.due(now)) return;
     try {
       const a = work(art);
       if (!a) return;
+      if (!firstFrame && !timer.due(now)) {
+        // Not a frame to draw in: what work() would have drawn waits for the next one, before any more setup work.
+        added = true;
+        return;
+      }
       draw(a, now);
     } catch (error) {
       fail(error);
