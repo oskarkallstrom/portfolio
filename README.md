@@ -53,7 +53,7 @@ The About page draws a live 3D scene of Vasastan behind the content; every other
 | `npm run dev` | Local preview while editing |
 | `npm run build` | Builds the site into `dist/`, including `dist/cv.pdf` |
 | `npm run check` | Type check |
-| `npm test` | Builds, then runs the browser tests (pages, links, accessibility, layout, themes, privacy, PDF, the still image, the map credit, the live scene and contrast over both). The tests that time the scene (tagged `@timing`) run last, one at a time, so no other test takes the processor they measure |
+| `npm test` | Builds, then runs the browser tests (pages, links, accessibility, layout, themes, privacy, PDF, the still image, the map credit, the live scene and contrast over both). The tests of the scene's frame rate and longest tasks (tagged `@timing`) run last, one at a time, so no other test takes the processor they measure. A run of any other test file runs these three after it too; add `--no-deps` to leave them out |
 | `npm run test:analytics` | Builds with a test analytics token into `build/analytics/` and checks the beacon |
 | `npm run test:perf` | Builds, then runs Lighthouse on every page and on About with the scene forced on (each score must be at least 90; the forced runs' performance score and Total Blocking Time are only warnings, because this browser has no graphics card), then checks that each forced run really drew the scene (`scripts/lighthouse-scene-ran.mjs`) |
 | `npm run check:content` | Release check: fails while any `[PLACEHOLDER]` text is left |

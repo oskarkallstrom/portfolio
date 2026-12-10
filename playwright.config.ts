@@ -38,7 +38,9 @@ export default defineConfig({
       // The tests tagged @timing run last, one at a time, with no other test beside them: another test's browser drawing
       // the scene on the processor takes the CPU they time. Beside one, CI's browser offered 45 frames a second instead
       // of 60 and AC-39 measured 202 ms (2026-12-10); see SPEC's decision log. Running one of them on its own
-      // (`npx playwright test tests/scene-perf.spec.ts`) doesn't start the other tests.
+      // (`npx playwright test tests/scene-perf.spec.ts`) doesn't start the other tests. The other way round, any run
+      // that includes a test of the `chromium` project (one file, `-g`) runs all three of these after it; `--no-deps`
+      // leaves them out for a file that has none of them.
       name: 'chromium-timing',
       grep: TIMING,
       workers: 1,
