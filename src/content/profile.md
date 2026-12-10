@@ -17,7 +17,7 @@ keySkills:
   - "Product Management"
   - "Agile Methods"
 
-# Optional portrait next to the bio. It stays hidden while `image` is empty.
+# Optional portrait beside the bio and the key skills. It stays hidden while `image` is empty.
 # To add one: put the processed photo in src/assets/personal/ (see SPEC.md, "Personal images and models"),
 # set image to "../assets/personal/<file>", and describe the photo in alt.
 # Delete the whole block if you don't want a portrait.

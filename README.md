@@ -25,7 +25,7 @@ Each file starts with comments that explain the fields. Replace every `[PLACEHOL
 
 ### Your photo
 
-Your portrait is `src/assets/personal/portrait.jpg` (added 2026-12-10). Set `portrait.image` to `""` in `profile.md` to hide it. On a wide screen the photo is cropped to fill its card, keeping its top third, so a replacement works best upright (about 4:5) with the face in the upper half.
+Your portrait is `src/assets/personal/portrait.jpg` (added 2026-12-10). Set `portrait.image` to `""` in `profile.md` to hide it. On a wide screen the photo is scaled to fill its card and cut at the sides, so a replacement works best upright (about 4:5) with the face near the middle.
 
 To use another photo: photos and other images of you go only in `src/assets/personal/`, and each one must be listed in `src/assets/personal/approved.json` with its fingerprint:
 

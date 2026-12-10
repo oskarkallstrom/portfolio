@@ -740,6 +740,12 @@ main {
   }
 }
 
+/* With a portrait, on a narrow screen: one column, the bio, the portrait, then the key skills. Without this the grid
+   would fit two columns from 39rem, with the bio and the portrait side by side and the key skills alone below. */
+.grid--portrait {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* With a portrait, on a middle-sized screen: the bio across the full width, then the portrait beside the key
    skills, so the photo keeps its shape and no card is left with empty space beside it (2026-12-10). */
 @media (min-width: 40rem) {
@@ -758,8 +764,8 @@ main {
   }
 
   /* On a wide screen the portrait spans the bio and the key skills, and its photo fills the card (cropped, never
-     stretched), so no empty space is left beside either card (2026-12-10). The crop keeps the upper part, where a
-     face usually is. */
+     stretched), so no empty space is left beside either card (2026-12-10). The card is never wider than the photo's
+     shape, so the photo is scaled to the card's height and cut at the sides, centred. */
   .grid--portrait > .card:first-child {
     grid-column: auto;
   }
@@ -772,12 +778,11 @@ main {
   .grid--portrait > .portrait img {
     height: 100%;
     object-fit: cover;
-    object-position: 50% 30%;
   }
 }
 
 /* The bio keeps to the top of its card when the portrait beside it is the taller of the two. */
-.grid--about > .card:first-child {
+.grid--portrait > .card:first-child {
   align-content: start;
 }
 
