@@ -158,12 +158,21 @@ test.describe('frame pace rule (fake clock)', () => {
   });
 
   test('a window moved to a screen with another refresh is not too slow there', () => {
-    // From a laptop's 60, 120 or 144 Hz screen to a 50, 75 or 100 Hz monitor, where the frame timer draws every 40 ms.
+    // From a laptop's 60, 120, 144 or 240 Hz screen to a 50, 75 or 100 Hz monitor, where the frame timer draws every
+    // 40 ms: moved at any moment over two seconds (every 20 ms), with steady frame times.
     for (const from of [60, 120, 144, 240]) {
       for (const to of [50, 75, 100]) {
+        for (let at = 7; at < 9; at += 0.02) {
+          const { slow } = simulate([{ hz: from, seconds: at }, { hz: to, seconds: 12 }]);
+          expect(slow, `${from} Hz, then ${to} Hz after ${at.toFixed(2)} s`).toBe(0);
+        }
+        // And at a few moments with frame times up to half a millisecond off. The known limit (SPEC.md's decision log):
+        // with frame times that unsteady, a move at an unlucky moment can cost one step, as the old screen's refresh
+        // lasts up to about 67 frames on the new one (in a sweep, 17 of 25,200 moves from 120 or 240 Hz to 50 or 75 Hz,
+        // all but one with frame times a full millisecond off).
         for (const at of [7, 7.5, 8, 8.5]) {
-          const { slow } = simulate([{ hz: from, seconds: at }, { hz: to, seconds: 20 }], { wobble: 0.5 });
-          expect(slow, `${from} Hz, then ${to} Hz after ${at} s`).toBe(0);
+          const { slow } = simulate([{ hz: from, seconds: at }, { hz: to, seconds: 12 }], { wobble: 0.5 });
+          expect(slow, `${from} Hz, then ${to} Hz after ${at} s, frame times up to 0.5 ms off`).toBe(0);
         }
       }
     }
@@ -222,9 +231,14 @@ for (const item of BROWSER) {
     test(`pixel ratio ${item.label}`, async ({ page }) => {
       await page.addInitScript(({ before, after, stall }) => {
         const gl = WebGL2RenderingContext.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
-        for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) gl[name] = () => undefined;
-        const state = { offered: 0, widths: [] as number[], stalls: 0 };
+        for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements'])
+          gl[name] = () => {
+            drewAt = document.querySelector<HTMLCanvasElement>('canvas.scene-canvas')?.width ?? -1;
+          };
+        // `lost`: ticks whose drawn frame was cleared by a new drawing size after it, so the screen never showed it.
+        const state = { offered: 0, widths: [] as number[], stalls: 0, lost: 0 };
         (window as unknown as { __pace: typeof state }).__pace = state;
+        let drewAt = -1;
         // One timer stands in for the screen: each tick is a refresh, and every callback asked for before it runs in it
         // with the same time, as in a browser (Playwright's own waiting asks for frames too). After a tick that finds
         // a new drawing size or the head model on, the next refresh comes `stall` ms later.
@@ -241,6 +255,7 @@ for (const item of BROWSER) {
           late = false;
           const run = waiting;
           waiting = new Map();
+          drewAt = -1;
           for (const callback of run.values()) {
             try {
               callback(time);
@@ -251,6 +266,7 @@ for (const item of BROWSER) {
           const canvas = document.querySelector<HTMLCanvasElement>('canvas.scene-canvas');
           if (shown && canvas) {
             state.offered++;
+            if (drewAt >= 0 && drewAt !== canvas.width) state.lost++;
             if (state.widths.at(-1) !== canvas.width) state.widths.push(canvas.width);
             const now = `${canvas.width}×${canvas.height} ${canvas.dataset.head}`;
             if (seen && now !== seen) {
@@ -294,8 +310,10 @@ for (const item of BROWSER) {
       }
       // Then seven of the scene's decisions.
       await waitOffered((await offered()) + 7 * span + 10);
-      const state = await page.evaluate(() => (window as unknown as { __pace: { widths: number[]; stalls: number } }).__pace);
+      const state = await page.evaluate(() => (window as unknown as { __pace: { widths: number[]; stalls: number; lost: number } }).__pace);
       const final = await sceneCanvas(page).evaluate((canvas: HTMLCanvasElement) => canvas.width);
+      // The scene sets a lower pixel ratio right before it draws, not after: no drawn frame is cleared unseen.
+      expect(state.lost, 'drawn frames cleared by a new size after them').toBe(0);
       if (item.dpr === 1) expect(state.widths, 'the drawing widths once the scene draws').toEqual(item.widths);
       if (item.action === 'resize') expect(state.stalls, 'a stall after each new size').toBe(4);
       if (item.action === 'head') expect(state.stalls, 'a stall after the head model').toBe(1);
