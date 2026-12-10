@@ -8,8 +8,9 @@ const PALETTE = {
   dark: { bg: '#0a0e13', panel: '#0f151c', raised: '#16202a', text: '#d9e2ea', muted: '#bcc3cb', accent: '#5fe3b5', line: '#1e2833' },
 } as const;
 
-/** The frosted glass the owner chose on 2026-12-10 (SPEC.md, "The look"): how opaque it is, and its backdrop filter. */
-const GLASS = { light: 0.76, dark: 0.75, filter: 'blur(16px) saturate(1.7)' } as const;
+/** The frosted glass the owner chose on 2026-12-10 (SPEC.md, "The look"): how opaque it is, and its backdrop filter
+ *  (the blur halved to 8px the same day, in `claude/thinner-glass`). */
+const GLASS = { light: 0.76, dark: 0.75, filter: 'blur(8px) saturate(1.7)' } as const;
 
 const SERIF ='"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
 const SANS = 'system-ui, sans-serif';
