@@ -11,6 +11,8 @@
   --muted: #3b4640; /* Moss */
   --accent: #0c4d36; /* Pine */
   --line: #c9d1ca; /* Line */
+  /* LinkedIn's and GitHub's logos: their brand rules allow them in black or white, not in the palette's colours. */
+  --logo: #000;
 
   /* Frosted glass: a see-through panel colour with the background blurred and its colours deepened behind it. At 76%
      (light) and 75% (dark), every text on it reaches 4.5:1 over any colour, even pure black or white, so no part of
@@ -49,6 +51,7 @@
     --muted: #bcc3cb; /* Slate */
     --accent: #5fe3b5; /* Phosphor */
     --line: #1e2833; /* Line */
+    --logo: #fff;
     --glass-opacity: 75%;
     --rim-light: rgb(255 255 255 / 0.55);
     --rim-shade: rgb(180 220 255 / 0.25);
@@ -69,6 +72,7 @@
     --muted: #bcc3cb;
     --accent: #5fe3b5;
     --line: #1e2833;
+    --logo: #fff;
     --glass-opacity: 75%;
     --rim-light: rgb(255 255 255 / 0.55);
     --rim-shade: rgb(180 220 255 / 0.25);
@@ -604,15 +608,60 @@ main {
   background: var(--accent);
 }
 
-.button--glass {
-  background: var(--glass);
+/* Raised glass (option C, chosen on 2026-12-10): every button that takes you somewhere (Read my CV, LinkedIn, GitHub,
+   Download PDF and the 404 page's link home). On hover it lifts and gets an accent edge; the colours stay, so the text
+   keeps its contrast. The email button keeps its accent fill and lifts the same way. */
+.button--raised,
+.cta a.button--raised {
+  background: var(--glass-raised);
   color: var(--text);
   border: 1px solid var(--line);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 6px 16px -6px rgb(0 0 0 / 0.35);
 }
 
-.button--glass:hover {
+.button--raised:hover,
+.cta a.button--raised:hover {
   background: var(--glass-raised);
-  color: var(--accent);
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow:
+    0 2px 4px rgb(0 0 0 / 0.14),
+    0 12px 24px -8px rgb(0 0 0 / 0.4);
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button--raised,
+  .contact-email {
+    transition:
+      transform 0.15s ease,
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+}
+
+.button--raised .icon {
+  flex: none;
+  width: 1.125em;
+  height: 1.125em;
+}
+
+.button--raised .icon--logo {
+  width: 1.375rem;
+  height: 1.375rem;
+  fill: var(--logo);
+}
+
+.icon--arrow {
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* A heading over the background sits on its own glass pill. */
@@ -669,10 +718,72 @@ main {
   line-height: 1.75;
 }
 
+/* The bio's first letter as a drop cap, three lines tall (2026-12-10). Browsers without initial-letter
+   (Firefox) get a floated letter of about the same size. */
+.drop-cap > p:first-child::first-letter {
+  float: left;
+  margin: 0.08em 0.1em 0 0;
+  font-family: var(--serif);
+  font-size: 4.4em;
+  line-height: 0.8;
+  color: var(--accent);
+}
+
+@supports (initial-letter: 3) or (-webkit-initial-letter: 3) {
+  .drop-cap > p:first-child::first-letter {
+    float: none;
+    margin: 0 0.35rem 0 0;
+    font-size: inherit;
+    line-height: inherit;
+    -webkit-initial-letter: 3;
+    initial-letter: 3;
+  }
+}
+
+/* With a portrait, on a narrow screen: one column, the bio, the portrait, then the key skills. Without this the grid
+   would fit two columns from 39rem, with the bio and the portrait side by side and the key skills alone below. */
+.grid--portrait {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* With a portrait, on a middle-sized screen: the bio across the full width, then the portrait beside the key
+   skills, so the photo keeps its shape and no card is left with empty space beside it (2026-12-10). */
+@media (min-width: 40rem) {
+  .grid--portrait {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid--portrait > .card:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (min-width: 60rem) {
   .grid--about {
     grid-template-columns: 2fr 1fr;
   }
+
+  /* On a wide screen the portrait spans the bio and the key skills, and its photo fills the card (cropped, never
+     stretched), so no empty space is left beside either card (2026-12-10). The card is never wider than the photo's
+     shape, so the photo is scaled to the card's height and cut at the sides, centred. */
+  .grid--portrait > .card:first-child {
+    grid-column: auto;
+  }
+
+  .grid--portrait > .portrait {
+    grid-row: span 2;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .grid--portrait > .portrait img {
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+/* The bio keeps to the top of its card when the portrait beside it is the taller of the two. */
+.grid--portrait > .card:first-child {
+  align-content: start;
 }
 
 .portrait {
@@ -695,30 +806,36 @@ main {
   color: var(--muted);
 }
 
-.principles {
+/* Key skills: a plain bulleted list, no numbers, since the order is no ranking. The card is as tall as the bio
+   next to it, so its content keeps to the top. */
+.key-skills-card {
+  align-content: start;
+}
+
+.key-skills {
   display: grid;
   gap: 0.875rem;
   padding: 0;
   list-style: none;
-  counter-reset: principle;
   font-family: var(--serif);
   font-size: 1.1875rem;
   line-height: 1.35;
 }
 
-.principles li {
+.key-skills li {
   display: grid;
-  grid-template-columns: 1.75rem minmax(0, 1fr);
-  gap: 0.75rem;
-  counter-increment: principle;
+  grid-template-columns: 0.5rem minmax(0, 1fr);
+  gap: 0.875rem;
 }
 
-.principles li::before {
-  content: counter(principle, decimal-leading-zero);
-  padding-top: 0.3rem;
-  font-family: var(--sans);
-  font-size: 0.8125rem;
-  color: var(--accent);
+.key-skills li::before {
+  content: '';
+  align-self: start;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin-top: 0.5em;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .card-list {
@@ -783,10 +900,16 @@ main {
   font-size: clamp(1.125rem, 3vw, 1.5rem);
   font-weight: 600;
   text-decoration: none;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 6px 16px -6px rgb(0 0 0 / 0.35);
 }
 
 .contact-email:hover {
-  background: var(--text);
+  box-shadow:
+    0 2px 4px rgb(0 0 0 / 0.14),
+    0 12px 24px -8px rgb(0 0 0 / 0.4);
+  transform: translateY(-2px);
 }
 
 .contact-other {

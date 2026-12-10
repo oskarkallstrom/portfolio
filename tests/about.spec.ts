@@ -1,11 +1,12 @@
 // AC-4: the About page.
 import { expect, test } from '@playwright/test';
 import { contactLinks } from '../src/lib/contacts';
+import { canDropCap } from '../src/lib/drop-cap';
 import { loadCv, loadProfile, markdownText, plainPunctuation } from './helpers';
 
 const squash = (text: string | null) => (text ?? '').replace(/\s+/g, ' ').trim();
 
-test('about page shows hero, tagline, bio, principles, roles, certifications and contact', async ({ page }) => {
+test('about page shows hero, bio, key skills, roles, certifications and contact', async ({ page }) => {
   const profile = loadProfile();
   const cv = loadCv();
   await page.goto('/');
@@ -24,6 +25,7 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
     const cvLink = page.getByRole('link', { name: 'Read my CV', exact: true });
     await expect(cvLink).toHaveCount(1);
     await expect(cvLink).toHaveAttribute('href', '/cv/');
+    await expect(cvLink, 'Read my CV is not underlined').toHaveCSS('text-decoration-line', 'none');
 
     // The headline is the line right under the name, outside the heading (the heading is the name alone).
     const role = hero.locator('hgroup > h1 + p.role');
@@ -36,29 +38,49 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
     expect(squash(await hero.innerText()), 'the hero shows no other text').toBe(squash(heroText.join(' ')));
   });
 
-  await test.step('the tagline as a level-2 heading, followed by the bio', async () => {
-    const tagline = page.getByRole('heading', { level: 2, name: profile.tagline, exact: true });
-    await expect(tagline).toBeVisible();
+  await test.step('"About" as a level-2 heading, followed by the bio, which starts with a drop cap', async () => {
+    const heading = page.getByRole('heading', { level: 2, name: 'About', exact: true });
+    await expect(heading).toBeVisible();
     const bio = main.locator('.bio');
     await expect(bio).toBeVisible();
     expect(plainPunctuation(squash(await bio.innerText()))).toBe(markdownText(profile.body));
-    const follows = await tagline.evaluate(
+    const follows = await heading.evaluate(
       (heading, bioElement) => Boolean(heading.compareDocumentPosition(bioElement as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
       await bio.elementHandle(),
     );
-    expect(follows, 'the bio comes after the tagline').toBe(true);
+    expect(follows, 'the bio comes after the heading').toBe(true);
+    // The first letter is set apart, as an initial letter where the browser has it, otherwise floated and larger;
+    // unless the bio's first word is a single letter (src/lib/drop-cap.ts, checked in tests/drop-cap.spec.ts).
+    const dropCap = await bio.locator('p').first().evaluate((paragraph) => {
+      const letter = getComputedStyle(paragraph, '::first-letter');
+      const initial = letter.getPropertyValue('initial-letter') || letter.getPropertyValue('-webkit-initial-letter');
+      return { initial, float: letter.float, larger: parseFloat(letter.fontSize) > parseFloat(getComputedStyle(paragraph).fontSize) };
+    });
+    const shown = (dropCap.initial !== '' && dropCap.initial !== 'normal') || (dropCap.float === 'left' && dropCap.larger);
+    expect(shown, `drop cap shown (${JSON.stringify(dropCap)})`).toBe(canDropCap(profile.body));
   });
 
-  await test.step('the three principles as a numbered list', async () => {
-    const items = main.locator('ol.principles > li');
+  await test.step('the three key skills as a bulleted list, not numbered', async () => {
+    const items = main.locator('ul.key-skills > li');
     await expect(items).toHaveCount(3);
-    await expect(items).toHaveText(profile.principles);
+    await expect(items).toHaveText(profile.keySkills);
+    for (const item of await items.all()) {
+      const bullet = await item.evaluate((element) => {
+        const style = getComputedStyle(element, '::before');
+        return { content: style.content, width: parseFloat(style.width), background: style.backgroundColor };
+      });
+      expect(bullet.content, 'each key skill has a bullet').not.toBe('none');
+      expect(bullet.width, 'the bullet has a size').toBeGreaterThan(0);
+      expect(bullet.background, 'the bullet is drawn').not.toBe('rgba(0, 0, 0, 0)');
+    }
+    await expect(page.locator('body ol'), 'no numbered list on About').toHaveCount(0);
   });
 
   await test.step('"Recent roles" and "Certifications" as cards', async () => {
     const expected = {
       'Recent roles': cv.experience.slice(0, 3).map((job) => job.role),
-      Certifications: cv.certifications.map((cert) => cert.name),
+      // The first three certifications only; the rest are on the CV page.
+      Certifications: cv.certifications.slice(0, 3).map((cert) => cert.name),
     };
     for (const [name, titles] of Object.entries(expected)) {
       const section = main.locator('section', { has: page.getByRole('heading', { level: 2, name, exact: true }) });
@@ -76,6 +98,10 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
         expect(style.border, `${name} card ${index + 1} has a border`).toBeGreaterThan(0);
       }
     }
+    // The other certifications are on the CV page only, nowhere on About.
+    for (const cert of cv.certifications.slice(3)) {
+      await expect(page.locator('body'), `"${cert.name}" is not on About`).not.toContainText(cert.name);
+    }
   });
 
   await test.step('Contact: one link of each kind, and the email shown large', async () => {
@@ -87,6 +113,7 @@ test('about page shows hero, tagline, bio, principles, roles, certifications and
       await expect(link, `contact link starting with ${prefix}`).toHaveCount(1);
       await expect(link).toBeVisible();
       await expect(contact.locator(`a[href^="${prefix}"]`), `${prefix} link is in Contact`).toHaveCount(1);
+      await expect(link, `${prefix} link is not underlined`).toHaveCSS('text-decoration-line', 'none');
       const href = (await link.getAttribute('href')) ?? '';
       expect(href.length, `${prefix} link has an address after the prefix`).toBeGreaterThan(prefix.length);
     }
