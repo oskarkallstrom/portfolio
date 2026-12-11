@@ -13,6 +13,8 @@
 #   0.x releases can change behaviour in any of them.
 # - All other minor and patch releases come together in one pull request.
 # - Each major release comes in a pull request of its own: it may need a migration guide read first.
+# - Except TypeScript 7: SPEC.md holds typescript at 6.x, since Astro's type check (npm run check) can't run on 7 yet.
+#   Issue #38 says when to remove the rule below. 6.x releases still come in the minor-and-patch pull request.
 # wrangler (tools/deploy/, its own lockfile) and Node itself are not covered here.
 version: 2
 updates:
@@ -40,3 +42,7 @@ updates:
         patterns: ['three', '@types/three']
       npm-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Only 7.x, so TypeScript 8 still gets a pull request (and a fresh look).
+      - dependency-name: typescript
+        versions: ['^7.0.0']
