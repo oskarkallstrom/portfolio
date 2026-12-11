@@ -1,11 +1,19 @@
-# Dependabot keeps the GitHub actions in .github/workflows/ up to date.
-# - Once a month it checks every action for a newer release and opens one pull request with all of them.
-# - It keeps the pin style: a full commit SHA with the version in a trailing comment.
+# Dependabot keeps the GitHub actions in .github/workflows/ and the site's npm packages up to date.
+# - Once a month it checks for newer releases and opens pull requests. It never merges anything: you do.
 # - It proposes a release only once it is at least a week old: a hijacked release is usually caught and pulled by then.
-# - Its pull requests run CI but get no preview: deploy.yml skips pull requests by Dependabot. Actions only deploy.yml
-#   uses (upload-artifact, download-artifact) first run in the deploy after the merge; if one breaks, the run stops
-#   before the upload and the live site stays as it was.
-# npm packages are not covered here.
+# - Its pull requests run CI but get no preview: deploy.yml skips pull requests by Dependabot, so the first place an
+#   update runs for real is the live site after the merge. If something breaks, revert the merge.
+#
+# GitHub actions: one pull request with all of them. It keeps the pin style: a full commit SHA with the version in a
+# trailing comment. Actions only deploy.yml uses (upload-artifact, download-artifact) first run in the deploy after the
+# merge; if one breaks, the run stops before the upload and the live site stays as it was.
+#
+# npm: only the packages named in package.json, not the packages they pull in.
+# - three and @types/three come together in their own pull request: the types must match the version, and three's
+#   0.x releases can change behaviour in any of them.
+# - All other minor and patch releases come together in one pull request.
+# - Each major release comes in a pull request of its own: it may need a migration guide read first.
+# wrangler (tools/deploy/, its own lockfile) and Node itself are not covered here.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -18,3 +26,17 @@ updates:
     groups:
       github-actions:
         patterns: ['*']
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+      timezone: Europe/Stockholm
+    cooldown:
+      default-days: 7
+    groups:
+      # A package goes in the first group it matches, so three comes first.
+      three:
+        patterns: ['three', '@types/three']
+      npm-minor-and-patch:
+        update-types: [minor, patch]
