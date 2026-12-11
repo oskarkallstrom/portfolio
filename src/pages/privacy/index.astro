@@ -7,45 +7,40 @@ const { profile } = await loadContent();
 const { name } = profile.data;
 const email = contactLinks(profile.data).find((link) => link.kind === 'email');
 ---
-<Base title={`Privacy – ${name}`} description={`How ${name}'s website handles visitor data: cookie-free visitor statistics and hosting from Cloudflare, and your saved theme choice.`}>
+<Base title={`Privacy – ${name}`} description={`How ${name}'s website handles visitor data: no cookies and no analytics, hosting from Cloudflare, and your saved theme choice.`}>
   <div class="card glass page-card">
     <h1>Privacy</h1>
     <div class="prose" style="margin-top: 1.5rem">
       <p>
-        This site uses no cookies. It has no forms and no sign-in, and it doesn't ask for any personal information.
+        This site uses no cookies and no analytics: it doesn't count or track its visitors. It has no forms and no
+        sign-in, and it doesn't ask for any personal information.
       </p>
     </div>
 
-    <section class="section prose" aria-labelledby="stats-heading">
-      <h2 id="stats-heading">Visitor statistics</h2>
-      <p>
-        To count visits, the site uses Cloudflare Web Analytics. When a page loads, a small script from Cloudflare reports
-        the page view. Like any web request, loading the script shows Cloudflare your IP address.
-      </p>
-      <p>What Cloudflare collects for each page view:</p>
-      <ul>
-        <li>the address of the page you visited, the site's domain and the page you came from (the referrer)</li>
-        <li>your browser, operating system and device type</li>
-        <li>your country</li>
-        <li>
-          how you opened the page (a link, a reload or the back button) and how quickly it loaded, including which part of
-          the page was slowest to appear
-        </li>
-      </ul>
-      <p>
-        Cloudflare says Web Analytics uses no cookies or browser storage, doesn't fingerprint visitors through their IP
-        address or browser details, and doesn't collect or use visitors' personal data. Cloudflare keeps the full page-view
-        records for 7 days, then keeps a sample of about 10% for long-term statistics. The site owner sees only totals and
-        breakdowns, such as page views per country. If you block the script, the site works as normal.
-      </p>
-      <p>More in <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</p>
-    </section>
     <section class="section prose" aria-labelledby="hosting-heading">
       <h2 id="hosting-heading">Hosting</h2>
       <p>
-        Cloudflare also hosts this site. As with any website, your browser sends each request for a page to the host's
-        servers, and that request shows them your IP address. The site runs no code on those servers and keeps no logs of
-        the requests. Cloudflare's privacy policy, linked above, covers how Cloudflare handles them.
+        Cloudflare hosts this site. As with any website, your browser sends each request for a page to the host's
+        servers, and that request shows them your IP address, which counts as personal data. It is used to deliver the
+        page to you and to keep the service secure. The legal basis is the site's legitimate interest in showing its
+        pages to the people who visit them (Article 6(1)(f) of the GDPR, the EU's data protection regulation).
+      </p>
+      <p>
+        The site runs no code on those servers and keeps no logs of the requests, so it holds nothing about your visit
+        once the page is sent. Cloudflare handles the requests on the site's behalf, under its data processing terms.
+        Cloudflare is a US company and may handle the data in the United States; for that it relies on the EU–US Data
+        Privacy Framework. <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a> explains
+        how it handles requests.
+      </p>
+    </section>
+
+    <section class="section prose" aria-labelledby="scene-heading">
+      <h2 id="scene-heading">The 3D background</h2>
+      <p>
+        Before the About page starts its 3D background, a script checks what your device can draw: whether it supports
+        WebGL 2 and on which graphics hardware, the window's size, the device's memory and processor cores, whether it
+        uses touch, and whether you've asked for less motion or to save data. These checks run only in your browser;
+        nothing about them is sent anywhere or stored. All of the background's files come from this site.
       </p>
     </section>
 
@@ -53,20 +48,33 @@ const email = contactLinks(profile.data).find((link) => link.kind === 'email');
       <h2 id="theme-heading">Your light or dark theme</h2>
       <p>
         If you use the light/dark switch, your browser saves your choice under the name "theme" in its local storage, so
-        the next page uses the same theme. It stays in your browser and is never sent to this site or anyone else. You can
-        remove it by clearing this site's data in your browser settings.
+        the next page uses the same theme. It stays in your browser, is never sent to this site or anyone else, and is
+        kept until you remove it by clearing this site's data in your browser settings.
       </p>
     </section>
 
-    {
-      email && (
-        <section class="section prose" aria-labelledby="contact-heading">
-          <h2 id="contact-heading">Questions</h2>
-          <p>
-            This site is run by {name}. Questions about privacy: <a href={email.href}>{email.display}</a>.
-          </p>
-        </section>
-      )
-    }
+    <section class="section prose" aria-labelledby="rights-heading">
+      <h2 id="rights-heading">Your rights</h2>
+      <p>
+        Under the GDPR you can ask what personal data the site handles about you, ask for it to be corrected, erased or
+        restricted, and object to it being handled. The site itself keeps nothing about its visitors, so there is
+        usually nothing to hand over or erase; Cloudflare's privacy policy says how to ask Cloudflare. You can also
+        complain to the Swedish Authority for Privacy Protection (Integritetsskyddsmyndigheten, IMY) at
+        <a href="https://www.imy.se/">imy.se</a>.
+      </p>
+    </section>
+
+    <section class="section prose" aria-labelledby="controller-heading">
+      <h2 id="controller-heading">Who is responsible</h2>
+      <p>
+        This site is run by {name}, who is responsible for the personal data it handles (the data controller).{
+          email && (
+            <>
+              {' '}Questions about privacy: <a href={email.href}>{email.display}</a>.
+            </>
+          )
+        }
+      </p>
+    </section>
   </div>
 </Base>

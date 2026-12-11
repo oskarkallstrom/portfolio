@@ -56,7 +56,6 @@ The About page draws a live 3D scene of Vasastan behind the content; every other
 | `npm run build` | Builds the site into `dist/`, including `dist/cv.pdf` |
 | `npm run check` | Type check |
 | `npm test` | Builds, then runs the browser tests (pages, links, accessibility, layout, themes, privacy, PDF, the still image, the map credit, the live scene and contrast over both). The tests of the scene's frame rate and longest tasks (tagged `@timing`) run last, one at a time, so no other test takes the processor they measure. A run of any other test file runs these three after it too; add `--no-deps` to leave them out |
-| `npm run test:analytics` | Builds with a test analytics token into `build/analytics/` and checks the beacon |
 | `npm run test:perf` | Builds, then runs Lighthouse on every page and on About with the scene forced on (each score must be at least 90; the forced runs' performance score and Total Blocking Time are only warnings, because this browser has no graphics card), then checks that each forced run really drew the scene (`scripts/lighthouse-scene-ran.mjs`) |
 | `npm run check:content` | Release check: fails while any `[PLACEHOLDER]` text is left |
 | `npm run scene:still` | Renders the scene's still images (day and night, three shapes) into `src/assets/scene/` from the engine's first full frame. Run by hand after a change to the scene, then the next command |
@@ -84,8 +83,6 @@ The site is hosted on Cloudflare Workers as static files: the Worker runs no cod
 
 If the Cloudflare token leaks: in Cloudflare, go to My Profile, API Tokens, and roll the token; save the new value as the `CLOUDFLARE_API_TOKEN` repository secret; then re-run the latest Deploy run on `main` (Actions, Deploy, Re-run all jobs).
 
-To switch on visitor stats: in Cloudflare, add `portfolio.oskarkallstrom.workers.dev` under Web Analytics and copy the token from its JavaScript snippet; save it as the `PUBLIC_CF_ANALYTICS_TOKEN` repository variable; then re-run the latest Deploy run on `main`. Only the real site's build reads it.
-
 ## Secrets and settings
 
 Names only. Values never go in this file, the code or the repo.
@@ -95,7 +92,6 @@ Names only. Values never go in this file, the code or the repo.
 | `CLOUDFLARE_API_TOKEN` | Secret | Lets the deploy workflow upload the site to Cloudflare. Permission: Account, Workers Scripts, Edit, on the one account | GitHub repository secret (Settings, Secrets and variables, Actions). Never on your own computer |
 | `CLOUDFLARE_ACCOUNT_ID` | Setting, not a secret | Which Cloudflare account the deploy workflow uploads to | GitHub repository variable (same page, Variables tab) |
 | `PUBLIC_SITE_URL` | Public setting | The address a build is for, used for canonical links | Set for each build by `.github/workflows/deploy.yml`: the real site's address for `main`, the preview's own address for a pull request. `.env.local` on your own computer |
-| `PUBLIC_CF_ANALYTICS_TOKEN` | Public setting | Cloudflare Web Analytics site token. Visible in the page by design. Leave unset to turn stats off | GitHub repository variable, read only by the real site's build. Not set yet |
 | `CHROME_PATH` | Optional local setting | Path to a Chrome or Chromium binary for the tests, the PDF step, Lighthouse and the map tool's `plot.js`, when Playwright can't install its own browser | Your shell environment; unset in CI |
 
 The only secret is `CLOUDFLARE_API_TOKEN`, and its value lives only in GitHub's secret store. A new secret goes in this table by name, and its value in the platform's secret store.

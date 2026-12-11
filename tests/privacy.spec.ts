@@ -1,6 +1,6 @@
-// AC-15 and AC-17: no tracking without a token, and the privacy note.
+// AC-15 and AC-17: no tracking, and the privacy note.
 import { expect, test, type Page } from '@playwright/test';
-import { PAGES, storageEntries } from './helpers';
+import { PAGES, frontMatterField, storageEntries } from './helpers';
 import { SCENE_PAGE, sceneCanvas, waitForFirstFrame } from './scene-helpers';
 
 /** Service workers and Cache Storage, which the site never uses. */
@@ -11,7 +11,7 @@ async function workersAndCaches(page: Page) {
   }));
 }
 
-test('no tracking without token', async ({ page, context, baseURL }) => {
+test('no tracking', async ({ page, context, baseURL }) => {
   test.setTimeout(120_000);
   const origin = new URL(baseURL ?? '').origin;
   const otherOrigins: string[] = [];
@@ -53,17 +53,32 @@ test('privacy note is linked and complete', async ({ page }) => {
   }
 
   await page.goto('/privacy/');
-  const text = await page.locator('main').innerText();
-  expect(text).toContain('Cloudflare Web Analytics');
-  expect(text, 'says what the stats collect').toMatch(/What Cloudflare collects/);
-  for (const item of ['address of the page', "site's domain", 'referrer', 'browser', 'operating system', 'device type', 'country', 'how you opened the page', 'how quickly it loaded']) {
-    expect(text, `lists "${item}"`).toContain(item);
-  }
+  const text = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
   expect(text, 'says no cookies are used').toMatch(/uses no cookies/);
-  expect(text, 'says how long Cloudflare keeps the records').toMatch(/7 days/);
+  expect(text, 'says there are no visitor stats').toMatch(/no analytics: it doesn't count or track its visitors/);
+  expect(text, 'names no stats service').not.toMatch(/Web Analytics/);
+
+  // Hosting: who, what they see, why (the legal basis), no logs, on whose behalf, and the transfer to the US.
+  expect(text, 'says who hosts the site').toMatch(/Cloudflare hosts this site/);
+  expect(text, 'says the host sees the IP address').toMatch(/request shows them your IP address, which counts as personal data/);
+  expect(text, 'gives the purpose').toMatch(/used to deliver the page to you/);
+  expect(text, 'gives the legal basis').toMatch(/legitimate interest .*Article 6\(1\)\(f\) of the GDPR/);
+  expect(text, 'says the site keeps no request logs').toMatch(/keeps no logs of the requests/);
+  expect(text, 'names Cloudflare as working on the site\'s behalf').toMatch(/on the site's behalf, under its data processing terms/);
+  expect(text, 'names the transfer to the US and its safeguard').toMatch(/United States; for that it relies on the EU–US Data Privacy Framework/);
   await expect(page.locator('main a[href="https://www.cloudflare.com/privacypolicy/"]'), 'links to Cloudflare privacy policy').toBeVisible();
-  expect(text, 'says who hosts the site').toMatch(/Cloudflare also hosts this site/);
-  expect(text, 'says the host sees the IP address').toMatch(/request shows them your IP address/);
-  expect(text, 'says the site keeps no request logs').toMatch(/keeps no logs of\s+the requests/);
+
+  // The scene's device checks, and the theme entry: what it is and how long it stays.
+  expect(text, 'says the scene\'s device checks stay in the browser').toMatch(/run only in your browser; nothing about them is sent anywhere or stored/);
   expect(text, 'explains the theme entry').toMatch(/"theme"/);
+  expect(text, 'says how long the theme entry stays').toMatch(/kept until you remove it/);
+
+  // The visitor's rights, the right to complain to IMY, and who is responsible.
+  for (const right of ['ask what personal data', 'corrected', 'erased', 'restricted', 'object']) {
+    expect(text, `names the right: ${right}`).toContain(right);
+  }
+  await expect(page.locator('main a[href="https://www.imy.se/"]'), 'links to IMY, where visitors can complain').toBeVisible();
+  const owner = frontMatterField('src/content/profile.md', 'name');
+  expect(text, 'names the controller').toContain(`This site is run by ${owner}, who is responsible for the personal data it handles`);
+  await expect(page.locator('main a[href^="mailto:"]'), 'gives an address for privacy questions').toBeVisible();
 });

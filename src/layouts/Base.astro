@@ -21,7 +21,6 @@ interface Props {
 const { title, description, current, canonical = true, width = 'narrow', headCredit = false } = Astro.props;
 const { profile } = await loadContent();
 const canonicalUrl = canonical && Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined;
-const analyticsToken = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN?.trim();
 // <body id="top" tabindex="-1">: "Back to top" in the footer moves the view and keyboard focus to the top of the
 // page, so the next Tab reaches "Skip to content" first, as on a fresh page load.
 ---
@@ -49,15 +48,5 @@ const analyticsToken = import.meta.env.PUBLIC_CF_ANALYTICS_TOKEN?.trim();
       </div>
     </main>
     <Footer ownerName={profile.data.name} headCredit={headCredit} />
-    {
-      analyticsToken && (
-        <script
-          is:inline
-          defer
-          src="https://static.cloudflareinsights.com/beacon.min.js"
-          data-cf-beacon={JSON.stringify({ token: analyticsToken })}
-        />
-      )
-    }
   </body>
 </html>
