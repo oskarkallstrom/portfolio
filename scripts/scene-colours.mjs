@@ -14,13 +14,17 @@
 // 16–23). The test checks each text against both corners and keeps the worse, so every colour is rounded toward the
 // worse contrast for that text. A fingerprint of everything the colours depend on makes the test fail when any of it
 // changes without measuring again.
+//
+// The still image's fingerprint is read from the source, but its colours from dist/, so each build notes what its still
+// image was built from (stillBuild, in astro.config.mjs), and the measuring stops when that differs from the source.
 import { chromium } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { access, readFile } from 'node:fs/promises';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 export const FIXTURE = 'tests/fixtures/scene-colours.json';
@@ -52,11 +56,16 @@ export const LIVE_LOOKS = /** @type {const} */ ([
 export const SCROLL_POSITIONS = 10;
 
 const sha256 = (/** @type {Buffer | string} */ bytes) => createHash('sha256').update(bytes).digest('hex');
-const version = (/** @type {string} */ name) => JSON.parse(readFileSync(join(repo, 'node_modules', name, 'package.json'), 'utf8')).version;
+const version = (/** @type {string} */ name, root = repo) => JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version;
+/** The versions of Astro and sharp, which encode the still image's served files. */
+const encoderVersions = (root = repo) => ({ astro: version('astro', root), sharp: version('sharp', root) });
+
+// The source is read from this repo; the tests pass a copy of it (`root`, `source`) to change one input without
+// touching the real files.
 
 /** The glass blur, from global.css (`--blur`). */
-export function glassBlur() {
-  const css = readFileSync(join(repo, 'src/styles/global.css'), 'utf8');
+export function glassBlur(root = repo) {
+  const css = readFileSync(join(root, 'src/styles/global.css'), 'utf8');
   const blur = css.match(/--blur:\s*([^;]+);/)?.[1]?.trim();
   if (!blur) throw new Error('no --blur in src/styles/global.css');
   return blur;
@@ -64,20 +73,125 @@ export function glassBlur() {
 
 /** What the still image's colours depend on: the source images, their settings and the code that shows them (which
  *  file, how it's cropped), the versions of Astro and sharp that encode the served files, and the glass blur. */
-export function stillFingerprint() {
-  const css = readFileSync(join(repo, 'src/styles/global.css'), 'utf8');
+export function stillFingerprint(root = repo) {
+  const css = readFileSync(join(root, 'src/styles/global.css'), 'utf8');
   const rule = css.match(/\n\.scene-still \{[^}]*\}/)?.[0];
   if (!rule) throw new Error('no .scene-still rule in src/styles/global.css');
   const files = [
     'src/lib/scene-still.ts',
     'src/components/SceneStill.astro',
-    ...readdirSync(join(repo, 'src/assets/scene')).sort().map((name) => `src/assets/scene/${name}`),
+    ...readdirSync(join(root, 'src/assets/scene')).sort().map((name) => `src/assets/scene/${name}`),
   ];
   return {
-    files: Object.fromEntries(files.map((file) => [file, sha256(readFileSync(join(repo, file)))])),
+    files: Object.fromEntries(files.map((file) => [file, sha256(readFileSync(join(root, file)))])),
     stillRule: sha256(rule),
-    encoder: { astro: version('astro'), sharp: version('sharp') },
-    blur: glassBlur(),
+    encoder: encoderVersions(root),
+    blur: glassBlur(root),
+  };
+}
+
+// Astro's cache folder: its default, which astro.config.mjs keeps. Never part of the build, so nothing in it is served.
+const ASTRO_CACHE = join(repo, 'node_modules', '.astro');
+
+/** Where the build notes what the still image in `outDir` was built from: one file per build folder, since other
+ *  builds (`npm run test:analytics`, a CV PDF test) go to other folders. */
+export function buildRecord(/** @type {string} */ outDir, cacheDir = ASTRO_CACHE) {
+  return join(cacheDir, 'scene-still', `${sha256(resolve(outDir)).slice(0, 16)}.json`);
+}
+
+/** One fingerprint of every file in a build folder, by path and content: whether the folder is still what a build
+ *  wrote there. */
+function contentsOf(/** @type {string} */ dir) {
+  const files = readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(dir, join(entry.parentPath, entry.name)))
+    .sort();
+  return sha256(files.map((file) => `${file} ${sha256(readFileSync(join(dir, file)))}`).join('\n'));
+}
+
+/** Notes, for the build folder `outDir`, the still image's fingerprint it was built from and what the folder holds. */
+export function noteBuild(/** @type {string} */ outDir, /** @type {ReturnType<typeof stillFingerprint>} */ inputs, cacheDir = ASTRO_CACHE) {
+  const file = buildRecord(outDir, cacheDir);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ outDir: resolve(outDir), inputs, contents: contentsOf(outDir) }, null, 2) + '\n');
+}
+
+/** The note a finished build left for `outDir`, or undefined. */
+function noteFor(/** @type {string} */ outDir) {
+  try {
+    return JSON.parse(readFileSync(buildRecord(outDir), 'utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The still image's fingerprint as it was when the build in `outDir` started, or undefined when no finished build
+ *  noted one. */
+export const builtFrom = (/** @type {string} */ outDir) => noteFor(outDir)?.inputs;
+
+/** What differs between the still image's inputs when a build was made and now, in words. */
+function stillChanges(/** @type {any} */ built, /** @type {ReturnType<typeof stillFingerprint>} */ now) {
+  const files = [...new Set([...Object.keys(built.files ?? {}), ...Object.keys(now.files)])];
+  const changes = [
+    ...files.filter((file) => built.files?.[file] !== now.files[file]),
+    ...(built.stillRule === now.stillRule ? [] : ['the .scene-still rule in src/styles/global.css']),
+    ...(/** @type {const} */ (['astro', 'sharp']))
+      .filter((name) => built.encoder?.[name] !== now.encoder[name])
+      .map((name) => `${name} (built with ${built.encoder?.[name]}, now ${now.encoder[name]})`),
+    ...(built.blur === now.blur ? [] : [`the glass blur (built with ${built.blur}, now ${now.blur})`]),
+  ];
+  // A part of the fingerprint added later and not named above still counts.
+  if (!changes.length && !isDeepStrictEqual(built, now)) changes.push("the still image's fingerprint");
+  return changes;
+}
+
+/**
+ * Astro integration: notes what each build's still image was built from, for measureStill. It must come last in
+ * astro.config.mjs, since Astro runs integrations in order: a build that fails earlier (the CV PDF) leaves no note.
+ * - At the start of a build: empties Astro's image cache when another Astro or sharp version filled it (Astro reuses
+ *   the files it encoded by source file and settings only, so the build would serve the old versions' files under the
+ *   new versions' names), removes the build folder's note, and takes the still image's fingerprint.
+ * - When the build has finished: notes that fingerprint for the build folder, with what the folder holds.
+ * @returns {import('astro').AstroIntegration}
+ */
+export function stillBuild() {
+  let cacheDir = ASTRO_CACHE;
+  let outDir = join(repo, 'dist');
+  /** @type {ReturnType<typeof stillFingerprint> | undefined} */
+  let inputs;
+  return {
+    name: 'scene-still-build',
+    hooks: {
+      'astro:config:done': ({ config }) => {
+        cacheDir = fileURLToPath(config.cacheDir);
+        outDir = fileURLToPath(config.outDir);
+      },
+      'astro:build:start': () => {
+        const encoder = encoderVersions();
+        const file = join(cacheDir, 'scene-still', 'encoder.json');
+        /** @type {any} */
+        let filledBy;
+        try {
+          filledBy = JSON.parse(readFileSync(file, 'utf8'));
+        } catch {}
+        if (filledBy?.astro !== encoder.astro || filledBy?.sharp !== encoder.sharp) {
+          rmSync(join(cacheDir, 'assets'), { recursive: true, force: true });
+          mkdirSync(dirname(file), { recursive: true });
+          writeFileSync(file, JSON.stringify(encoder) + '\n');
+        }
+        rmSync(buildRecord(outDir, cacheDir), { force: true });
+        // A fingerprint that can't be taken doesn't fail the site's build: there is no note, and measuring stops on
+        // the error itself.
+        try {
+          inputs = stillFingerprint();
+        } catch {
+          inputs = undefined;
+        }
+      },
+      'astro:build:done': () => {
+        if (inputs) noteBuild(outDir, inputs, cacheDir);
+      },
+    },
   };
 }
 
@@ -127,14 +241,23 @@ async function coloursIn(/** @type {import('@playwright/test').Page} */ page, /*
 const ORIGIN = 'http://colours.localhost';
 
 /**
- * Measures the still image's colours from the built site in `distDir`.
+ * Measures the still image's colours from the built site in `distDir`. Stops when it wasn't built from the inputs in
+ * `source` (the repo).
  * @param {string} distDir
  * @returns {Promise<Record<string, Record<string, string[]>>>} theme → window size → colours
  */
-export async function measureStill(distDir, { executablePath = process.env.CHROME_PATH || undefined } = {}) {
+export async function measureStill(distDir, { executablePath = process.env.CHROME_PATH || undefined, source = repo } = {}) {
   const root = resolve(distDir);
   await access(join(root, 'privacy', 'index.html'));
-  const blur = glassBlur();
+  // The fingerprint is taken from the source, so the build must have been made from the same inputs.
+  const now = stillFingerprint(source);
+  const note = noteFor(root);
+  if (!note?.inputs) throw new Error(`${root} has no note of what its still image was built from: run \`npm run build\` first`);
+  const changes = stillChanges(note.inputs, now);
+  if (changes.length) throw new Error(`${root} was built from other inputs than the source has (${changes.join(', ')}): run \`npm run build\` first`);
+  // Files that changed after the build (another build that leaves no note, or files copied in) aren't what it noted.
+  if (note.contents !== contentsOf(root)) throw new Error(`${root} isn't the build its note describes (its files changed after that build): run \`npm run build\` first`);
+  const blur = glassBlur(source);
   const browser = await chromium.launch({ executablePath });
   /** @type {Record<string, Record<string, string[]>>} */
   const colours = {};
