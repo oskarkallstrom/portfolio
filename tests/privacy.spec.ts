@@ -56,21 +56,29 @@ test('privacy note is linked and complete', async ({ page }) => {
   const text = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
   expect(text, 'says no cookies are used').toMatch(/uses no cookies/);
   expect(text, 'says there are no visitor stats').toMatch(/no analytics: it doesn't count or track its visitors/);
-  expect(text, 'names no stats service').not.toMatch(/Web Analytics/);
+  expect(text, 'names no stats service').not.toMatch(/Web Analytics|Google Analytics|Plausible|Matomo|Fathom/);
 
   // Hosting: who, what they see, why (the legal basis), no logs, on whose behalf, and the transfer to the US.
   expect(text, 'says who hosts the site').toMatch(/Cloudflare hosts this site/);
   expect(text, 'says the host sees the IP address').toMatch(/request shows them your IP address, which counts as personal data/);
-  expect(text, 'gives the purpose').toMatch(/used to deliver the page to you/);
+  expect(text, 'gives the purpose').toMatch(/used to deliver the page to you and to keep the service secure/);
   expect(text, 'gives the legal basis').toMatch(/legitimate interest .*Article 6\(1\)\(f\) of the GDPR/);
   expect(text, 'says the site keeps no request logs').toMatch(/keeps no logs of the requests/);
   expect(text, 'names Cloudflare as working on the site\'s behalf').toMatch(/on the site's behalf, under its data processing terms/);
   expect(text, 'names the transfer to the US and its safeguard').toMatch(/United States; for that it relies on the EU–US Data Privacy Framework/);
   await expect(page.locator('main a[href="https://www.cloudflare.com/privacypolicy/"]'), 'links to Cloudflare privacy policy').toBeVisible();
 
-  // The scene's device checks, and the theme entry: what it is and how long it stays.
-  expect(text, 'says the scene\'s device checks stay in the browser').toMatch(/run only in your browser; nothing about them is sent anywhere or stored/);
-  expect(text, 'explains the theme entry').toMatch(/"theme"/);
+  // What the 3D background reads, that it stays in the browser, and the one trace: which of the site's files load.
+  for (const item of ['WebGL 2', "window's size", 'pixel density', 'refresh rate', 'memory and processor cores', 'touch', 'less motion', 'save data', 'local date', 'mouse pointer']) {
+    expect(text, `says the background reads: ${item}`).toContain(item);
+  }
+  expect(text, 'says none of it leaves the browser').toMatch(/read and used only in your browser: none of it is sent anywhere or stored/);
+  expect(text, 'names the one trace').toMatch(/The only trace is which of this site's own files your browser downloads/);
+
+  // The theme: the device setting by default, then the entry: what it is, that it isn't sent, and how long it stays.
+  expect(text, 'says the device setting is the default').toMatch(/follows your device's light or dark setting/);
+  expect(text, 'explains the theme entry').toMatch(/saves your choice under the name "theme" in its local storage/);
+  expect(text, 'says the entry stays in the browser').toMatch(/never sent to this site or anyone else/);
   expect(text, 'says how long the theme entry stays').toMatch(/kept until you remove it/);
 
   // The visitor's rights, the right to complain to IMY, and who is responsible.
@@ -79,6 +87,7 @@ test('privacy note is linked and complete', async ({ page }) => {
   }
   await expect(page.locator('main a[href="https://www.imy.se/"]'), 'links to IMY, where visitors can complain').toBeVisible();
   const owner = frontMatterField('src/content/profile.md', 'name');
-  expect(text, 'names the controller').toContain(`This site is run by ${owner}, who is responsible for the personal data it handles`);
-  await expect(page.locator('main a[href^="mailto:"]'), 'gives an address for privacy questions').toBeVisible();
+  expect(text, 'names the controller').toContain(`This site is run by ${owner}, who is responsible for the personal data it handles (the data controller)`);
+  const email = frontMatterField('src/content/profile.md', 'email');
+  await expect(page.locator(`main a[href="mailto:${email}"]`), 'gives the owner\'s address for privacy questions').toBeVisible();
 });

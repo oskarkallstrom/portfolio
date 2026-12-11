@@ -37,19 +37,23 @@ const email = contactLinks(profile.data).find((link) => link.kind === 'email');
     <section class="section prose" aria-labelledby="scene-heading">
       <h2 id="scene-heading">The 3D background</h2>
       <p>
-        Before the About page starts its 3D background, a script checks what your device can draw: whether it supports
-        WebGL 2 and on which graphics hardware, the window's size, the device's memory and processor cores, whether it
-        uses touch, and whether you've asked for less motion or to save data. These checks run only in your browser;
-        nothing about them is sent anywhere or stored. All of the background's files come from this site.
+        To decide whether to start the About page's 3D background and how much detail to draw, the site's scripts read
+        what your device can draw (WebGL 2 and its graphics hardware), the window's size, the screen's pixel density and
+        refresh rate, the device's memory and processor cores, whether it uses touch, and whether you've asked for less
+        motion or to save data. The background also follows your local date (for the season) and your mouse pointer
+        (the view leans with it). All of this is read and used only in your browser: none of it is sent anywhere or
+        stored. The only trace is which of this site's own files your browser downloads: the background picture in the
+        version for your theme and window shape, and the 3D background's files only on a device that can draw it.
       </p>
     </section>
 
     <section class="section prose" aria-labelledby="theme-heading">
       <h2 id="theme-heading">Your light or dark theme</h2>
       <p>
-        If you use the light/dark switch, your browser saves your choice under the name "theme" in its local storage, so
-        the next page uses the same theme. It stays in your browser, is never sent to this site or anyone else, and is
-        kept until you remove it by clearing this site's data in your browser settings.
+        Until you use the light/dark switch, the site follows your device's light or dark setting. If you use the
+        switch, your browser saves your choice under the name "theme" in its local storage, so the next page uses the
+        same theme. The entry stays in your browser, is never sent to this site or anyone else, and is kept until you
+        remove it by clearing this site's data in your browser settings.
       </p>
     </section>
 
