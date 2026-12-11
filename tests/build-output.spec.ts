@@ -47,7 +47,7 @@ test('only the About page ships scene scripts', () => {
   for (const file of files.filter((path) => path.endsWith('.html'))) {
     const page = relative(dist, file);
     const scripts = scriptsIn(readFileSync(file, 'utf8'));
-    // Every page's own scripts are inline: none loads a file. (The analytics beacon only comes with a token: AC-16.)
+    // Every page's own scripts are inline: none loads a file, and no page loads a script from another site.
     for (const script of scripts) expect(script.attributes, `a script in ${page} loads no file`).not.toMatch(/(?:^|\s)src\s*=/i);
     const kinds = scripts.map((script) => (script.attributes.includes('data-theme-script') ? 'theme' : script.attributes.includes('data-scene-loader') ? 'scene loader' : script.attributes));
     expect(kinds, `scripts in ${page}`).toEqual(page === 'index.html' ? ['theme', 'scene loader'] : ['theme']);

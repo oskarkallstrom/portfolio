@@ -11,4 +11,4 @@ Include what you found, where (a page address or a file), and how to reproduce i
 ## Scope
 
 - In scope: the code in this repository and the site built from it. Only the latest version on `main` is supported.
-- Out of scope: third-party services the site uses, such as Cloudflare Web Analytics and the hosting platform. Report those to their owners.
+- Out of scope: third-party services the site uses, such as the hosting platform, Cloudflare. Report those to their owners.

@@ -149,7 +149,7 @@ export function stillColoursFingerprint(distDir = join(repo, 'dist'), root = rep
 const ASTRO_CACHE = join(repo, 'node_modules', '.astro');
 
 /** Where the build notes what the still image in `outDir` was built from: one file per build folder, since other
- *  builds (`npm run test:analytics`, a CV PDF test) go to other folders. */
+ *  builds (a CV PDF test) go to other folders. */
 export function buildRecord(/** @type {string} */ outDir, cacheDir = ASTRO_CACHE) {
   return join(cacheDir, 'scene-still', `${sha256(resolve(outDir)).slice(0, 16)}.json`);
 }
