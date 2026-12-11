@@ -4,9 +4,21 @@
 // whenever the live scene doesn't run), and over the live scene on About at 360 and 1280 px. The glass must also pass
 // over pure black and pure white, so window sizes, crops, seasons and blur amounts that weren't measured can't fail
 // either. axe can't judge text over an image, which is why this test exists (AC-10).
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { FIXTURE, LIVE_SIZES, STILL_SIZES, THEMES, liveFingerprint, sizeKey, stillFingerprint } from '../scripts/scene-colours.mjs';
+import {
+  FIXTURE,
+  LIVE_SIZES,
+  STILL_SIZES,
+  THEMES,
+  glassBlur,
+  liveFingerprint,
+  measureStill,
+  sizeKey,
+  stillFingerprint,
+} from '../scripts/scene-colours.mjs';
 import { PAGES } from './helpers';
 import { SCENE_PAGE, logFrames, waitForFirstFrame } from './scene-helpers';
 
@@ -235,6 +247,26 @@ test('scene colours are up to date', () => {
   // `npm run scene:colours`, and commit tests/fixtures/scene-colours.json.
   expect(fixture.still.fingerprint, 'the measured colours match the still image and the glass blur').toEqual(stillFingerprint());
   expect(fixture.live?.fingerprint, 'the measured colours match the live scene and the glass blur').toEqual(liveFingerprint());
+});
+
+test('measuring the still image refuses a build with another glass blur', async () => {
+  // The still image is measured from dist/, but its fingerprint takes the blur from src/styles/global.css. A dist/ built
+  // before the blur changed would give the old blur's colours under the new blur's name, and the test above would pass on
+  // them. Here: a copy of dist/ with the blur from before PR 27.
+  test.setTimeout(120_000);
+  const stale = 'blur(16px) saturate(1.7)';
+  expect(stale, 'the stale blur differs from the one in global.css').not.toBe(glassBlur());
+  const dist = mkdtempSync(join(tmpdir(), 'stale-dist-'));
+  try {
+    cpSync('dist', dist, { recursive: true });
+    const file = join(dist, 'privacy', 'index.html');
+    const html = readFileSync(file, 'utf8');
+    expect(html, 'the built privacy page sets --blur').toMatch(/--blur:/);
+    writeFileSync(file, html.replace(/--blur:[^;}]*/g, `--blur:${stale}`));
+    await expect(measureStill(dist)).rejects.toThrow(/run `npm run build` first/);
+  } finally {
+    rmSync(dist, { recursive: true, force: true });
+  }
 });
 
 // The glass's light inside it (SPEC.md, "The look"): the highlight along its top edge and the sheen are painted over the
