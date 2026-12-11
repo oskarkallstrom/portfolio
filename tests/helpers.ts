@@ -11,8 +11,6 @@ export const PAGES = [
   { name: '404', path: '/this-page-does-not-exist/' },
 ] as const;
 
-export const BEACON_SRC = 'https://static.cloudflareinsights.com/beacon.min.js';
-
 /** Reads a top-level text field from the front matter of a content file, such as `name` in profile.md. */
 export function frontMatterField(file: string, field: string): string {
   const source = readFileSync(file, 'utf8');

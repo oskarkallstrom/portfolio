@@ -1,6 +1,6 @@
 # Project
 - What this is: A personal portfolio website. Version 1 is an About page and a CV page (with a PDF generated from the CV page); hobby projects come in a later version. See SPEC.md.
-- Stack: Astro (static output) with TypeScript, npm, Node 22 LTS. Hosted on Cloudflare Workers as static files (the build output in dist/), deployed by GitHub Actions (.github/workflows/deploy.yml, settings in wrangler.jsonc). No database, no server functions, no secrets in the site; the one secret is the deploy workflow's Cloudflare API token, in GitHub's secret store. Optional cookie-free visitor stats via Cloudflare Web Analytics.
+- Stack: Astro (static output) with TypeScript, npm, Node 22 LTS. Hosted on Cloudflare Workers as static files (the build output in dist/), deployed by GitHub Actions (.github/workflows/deploy.yml, settings in wrangler.jsonc). No database, no server functions, no secrets in the site; the one secret is the deploy workflow's Cloudflare API token, in GitHub's secret store. No visitor stats in version 1 (planned for version 2, with consent).
 - Commands: build `npm run build`, test `npm test`, lint none yet (no linter chosen; `npm run check` covers type errors).
 - Status: the commands above exist since the scaffold pull request. Update this file if their names change.
 
@@ -27,7 +27,7 @@
 
 # Verifying your work
 - SPEC.md, when the repo has one, is the definition of done. Each acceptance criterion names the check that proves it.
-- More commands: one test file `npx playwright test <path>` (it also runs the three `@timing` tests afterwards, about 20 s; add `--no-deps` to skip them, except for `tests/scene-pause.spec.ts`, where `--no-deps` would run its timing tests beside its other tests), typecheck `npm run check`, evals none. Also: performance `npm run test:perf` (Lighthouse), analytics build test `npm run test:analytics`, content release check `npm run check:content`, scene still images `npm run scene:still` (by hand, after a scene change), scene colours for the contrast test `npm run scene:colours` (after a build).
+- More commands: one test file `npx playwright test <path>` (it also runs the three `@timing` tests afterwards, about 20 s; add `--no-deps` to skip them, except for `tests/scene-pause.spec.ts`, where `--no-deps` would run its timing tests beside its other tests), typecheck `npm run check`, evals none. Also: performance `npm run test:perf` (Lighthouse), content release check `npm run check:content`, scene still images `npm run scene:still` (by hand, after a scene change), scene colours for the contrast test `npm run scene:colours` (after a build).
 - Before you call a task done, run the checks that cover the change, then the full test suite. Paste the commands you ran and their output.
 - If a check fails, fix the code, not the test. Never skip, delete or loosen a test, an eval threshold or a labelled answer to get green. If you think one is wrong, stop and tell me why.
 - For work against SPEC.md, run the spec-reviewer subagent on the diff and fix the correctness gaps it reports.

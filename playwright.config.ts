@@ -16,8 +16,6 @@ const chromium = { ...devices['Desktop Chrome'], launchOptions: { executablePath
 
 export default defineConfig({
   testDir: './tests',
-  // The analytics test needs its own build with a token: `npm run test:analytics`.
-  testIgnore: ['**/analytics.spec.ts'],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,

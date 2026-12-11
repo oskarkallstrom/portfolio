@@ -7,7 +7,7 @@
 // The tests make both cases happen every time, with a script of their own that the test holds until it lets it go:
 // - "parse": a parser-blocking script right after the header, so the page is drawn while the browser still reads the
 //   HTML (the case on the live site). Only the CSS can show the switch then.
-// - "DOMContentLoaded": a deferred script at the end of the body, as the analytics beacon will be once its token is set,
+// - "DOMContentLoaded": a deferred script at the end of the body, as any script loaded with `defer` would be,
 //   so the page is drawn and parsed while DOMContentLoaded waits.
 import { expect, test, type Page } from '@playwright/test';
 import { PAGES } from './helpers';
