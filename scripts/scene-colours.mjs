@@ -15,8 +15,10 @@
 // worse contrast for that text. A fingerprint of everything the colours depend on makes the test fail when any of it
 // changes without measuring again.
 //
-// The still image's fingerprint is read from the source, but its colours from dist/, so each build notes what its still
-// image was built from (stillBuild, in astro.config.mjs), and the measuring stops when that differs from the source.
+// The still image's colours are measured from dist/, so each build notes what its still image was built from (stillBuild,
+// in astro.config.mjs), and the measuring stops when that differs from the source. Their fingerprint names the served
+// files the build encoded and the built CSS that places them, not the Astro and sharp versions that built them: an
+// update that builds the same files and CSS changes nothing on screen, so it needs no new measurement.
 import { chromium } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { access, readFile } from 'node:fs/promises';
@@ -71,8 +73,9 @@ export function glassBlur(root = repo) {
   return blur;
 }
 
-/** What the still image's colours depend on: the source images, their settings and the code that shows them (which
- *  file, how it's cropped), the versions of Astro and sharp that encode the served files, and the glass blur. */
+/** What the still image is built from: the source images, their settings and the code that shows them (which file, how
+ *  it's cropped), the versions of Astro and sharp that encode the served files, and the glass blur. Each build notes it,
+ *  so a build from other inputs isn't measured. */
 export function stillFingerprint(root = repo) {
   const css = readFileSync(join(root, 'src/styles/global.css'), 'utf8');
   const rule = css.match(/\n\.scene-still \{[^}]*\}/)?.[0];
@@ -88,6 +91,58 @@ export function stillFingerprint(root = repo) {
     encoder: encoderVersions(root),
     blur: glassBlur(root),
   };
+}
+
+/** The still image's served files in the build in `distDir`, by name, with their SHA-256: every image in `_astro/` that
+ *  Astro encoded from one of src/assets/scene/'s images (it names each after its source, as in `day-wide.<hash>.avif`). */
+export function servedStills(distDir = join(repo, 'dist'), root = repo) {
+  const sources = readdirSync(join(root, 'src/assets/scene')).map((name) => name.slice(0, name.lastIndexOf('.')));
+  const assets = join(distDir, '_astro');
+  const names = existsSync(assets) ? readdirSync(assets) : [];
+  const served = names.filter((name) => /\.(avif|webp|png|jpe?g)$/.test(name) && sources.includes(name.split('.')[0] ?? '')).sort();
+  const missing = sources.filter((source) => !served.some((name) => name.split('.')[0] === source));
+  if (missing.length) throw new Error(`${distDir} serves no file made from ${missing.map((source) => `src/assets/scene/${source}`).join(', ')}: run \`npm run build\` first`);
+  return Object.fromEntries(served.map((name) => [name, sha256(readFileSync(join(assets, name)))]));
+}
+
+/** The page `measureStill` measures the still image on. */
+const MEASURED_PAGE = 'privacy';
+
+/** The built CSS that places the still image on the measured page in `distDir`, by SHA-256: every rule whose selector
+ *  names `.scene-still` (which file for which theme and window shape, how it's sized and positioned), with the at-rules
+ *  around it. Its source is in the still image's fingerprint, but a toolchain update could build it differently. */
+export function servedStillCss(distDir = join(repo, 'dist')) {
+  const page = join(distDir, MEASURED_PAGE, 'index.html');
+  const html = readFileSync(page, 'utf8');
+  /** @type {string[]} */
+  const rules = [];
+  for (const [, css = ''] of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)) {
+    /** @type {{ prelude: string, from: number }[]} */
+    const open = [];
+    let start = 0;
+    for (let i = 0; i < css.length; i++) {
+      if (css[i] === '{') {
+        open.push({ prelude: css.slice(start, i).split(';').pop()?.trim() ?? '', from: i + 1 });
+        start = i + 1;
+      } else if (css[i] === '}') {
+        const block = open.pop();
+        if (block?.prelude.includes('scene-still')) rules.push([...open.map((outer) => outer.prelude), `${block.prelude}{${css.slice(block.from, i)}}`].join(' '));
+        start = i + 1;
+      }
+    }
+  }
+  if (!rules.length) throw new Error(`${page} has no .scene-still rule: run \`npm run build\` first`);
+  return sha256(rules.join('\n'));
+}
+
+/** What the still image's measured colours depend on: what it's built from (stillFingerprint), with the served files the
+ *  build in `distDir` encoded and the built CSS that places them, in place of the Astro and sharp versions that built
+ *  them. The colours are measured from those files (the AVIF ones, which Chromium picks; browsers without AVIF get the
+ *  WebP ones) as that CSS places them, so an update that builds them byte for byte as before needs no new measurement,
+ *  and any change to them does. */
+export function stillColoursFingerprint(distDir = join(repo, 'dist'), root = repo) {
+  const { encoder: _encoder, ...built } = stillFingerprint(root);
+  return { ...built, served: servedStills(distDir, root), servedCss: servedStillCss(distDir) };
 }
 
 // Astro's cache folder: its default, which astro.config.mjs keeps. Never part of the build, so nothing in it is served.
@@ -128,6 +183,9 @@ function noteFor(/** @type {string} */ outDir) {
 /** The still image's fingerprint as it was when the build in `outDir` started, or undefined when no finished build
  *  noted one. */
 export const builtFrom = (/** @type {string} */ outDir) => noteFor(outDir)?.inputs;
+
+/** Whether the build folder `outDir` still holds what its build wrote there, as its note describes. */
+export const asBuilt = (/** @type {string} */ outDir) => noteFor(resolve(outDir))?.contents === contentsOf(resolve(outDir));
 
 /** What differs between the still image's inputs when a build was made and now, in words. */
 function stillChanges(/** @type {any} */ built, /** @type {ReturnType<typeof stillFingerprint>} */ now) {
@@ -248,7 +306,7 @@ const ORIGIN = 'http://colours.localhost';
  */
 export async function measureStill(distDir, { executablePath = process.env.CHROME_PATH || undefined, source = repo } = {}) {
   const root = resolve(distDir);
-  await access(join(root, 'privacy', 'index.html'));
+  await access(join(root, MEASURED_PAGE, 'index.html'));
   // The fingerprint is taken from the source, so the build must have been made from the same inputs.
   const now = stillFingerprint(source);
   const note = noteFor(root);
@@ -280,7 +338,7 @@ export async function measureStill(distDir, { executablePath = process.env.CHROM
           }
         });
         const image = page.waitForResponse((response) => /\/_astro\/[^/]+\.(avif|webp)$/.test(response.url()) && response.ok());
-        await page.goto(`${ORIGIN}/privacy/`, { waitUntil: 'load' });
+        await page.goto(`${ORIGIN}/${MEASURED_PAGE}/`, { waitUntil: 'load' });
         const file = (await image).url().split('/').pop();
         // Only the still image, under a layer blurred like the glass (the same `--blur` the glass uses).
         await page.addStyleTag({
@@ -430,12 +488,14 @@ function contentType(/** @type {string} */ file) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   console.log('Measuring the still image\'s colours from dist/ (run `npm run build` first)');
   const still = await measureStill(join(repo, 'dist'));
+  // Taken now, from the build just measured: a build or an edit during the live scene's minutes mustn't change it.
+  const stillPrint = stillColoursFingerprint(join(repo, 'dist'));
   console.log('Measuring the live scene\'s colours from src/scene/ (several minutes on the software renderer)');
   const live = await measureLive();
   const fixture = {
     about:
       'AC-38: every distinct colour behind the glass, filtered like the glass (blur and colour boost), in each theme\'s mode: of the still image by window size, and of the live scene by window width (its four seasons and Christmas at 10 scroll positions). Each is the darker corner of its cell, 8 levels wide per channel; the test takes the worse of both corners. Made by `npm run scene:colours`; the fingerprints name what the colours depend on.',
-    still: { fingerprint: stillFingerprint(), colours: still },
+    still: { fingerprint: stillPrint, colours: still },
     live: { fingerprint: liveFingerprint(), colours: live },
   };
   // One line per list of colours, so a new measurement shows as a short diff.

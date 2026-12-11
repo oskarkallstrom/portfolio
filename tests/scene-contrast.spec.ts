@@ -15,13 +15,16 @@ import {
   LIVE_SIZES,
   STILL_SIZES,
   THEMES,
+  asBuilt,
   buildRecord,
   builtFrom,
   glassBlur,
   liveFingerprint,
   measureStill,
   noteBuild,
+  servedStills,
   sizeKey,
+  stillColoursFingerprint,
   stillFingerprint,
 } from '../scripts/scene-colours.mjs';
 import { PAGES } from './helpers';
@@ -247,10 +250,18 @@ async function collect(page: Page): Promise<Item[]> {
   return [...(texts as Item[]), ...rings];
 }
 
+/** What "scene colours are up to date" compares the measured still image's fingerprint with: the source in `source`
+ *  and the files and CSS the build in `dist` serves. */
+const stillNow = (source?: string, dist = 'dist') => stillColoursFingerprint(dist, source);
+
 test('scene colours are up to date', () => {
-  // If this fails, the scene, the still image, their settings or the glass blur changed: run `npm run build`, then
-  // `npm run scene:colours`, and commit tests/fixtures/scene-colours.json.
-  expect(fixture.still.fingerprint, 'the measured colours match the still image and the glass blur').toEqual(stillFingerprint());
+  // If this fails, the scene, the still image, their settings, its served files and CSS or the glass blur changed: run
+  // `npm run build`, then `npm run scene:colours`, and commit tests/fixtures/scene-colours.json.
+  // The served files and CSS are read from dist/, so it must be a build of the source as it is, unchanged since
+  // (`npm test` builds first).
+  expect(builtFrom('dist'), 'dist/ was built from the source as it is: run `npm run build`').toEqual(stillFingerprint());
+  expect(asBuilt('dist'), 'dist/ still holds what that build wrote: run `npm run build`').toBe(true);
+  expect(fixture.still.fingerprint, 'the measured colours match the still image and the glass blur').toEqual(stillNow());
   expect(fixture.live?.fingerprint, 'the measured colours match the live scene and the glass blur').toEqual(liveFingerprint());
 });
 
@@ -408,6 +419,50 @@ test('a build after an Astro or sharp update encodes the images again', async ()
     }
   } finally {
     rmSync(cache, { recursive: true, force: true });
+  }
+});
+
+test('an Astro or sharp update that encodes the same files needs no new measurement', () => {
+  // The still image's colours are measured from the files the build serves, so an update that encodes them byte for byte
+  // as before changes nothing on screen (as Astro 7.4.13 to 7.4.14 did). Here: dist/ as `npm test` built it, against a
+  // copy of its inputs with the Astro or the sharp version changed.
+  for (const name of ['astro', 'sharp']) {
+    const source = copyOfStillInputs();
+    try {
+      const file = join(source, 'node_modules', name, 'package.json');
+      writeFileSync(file, newVersion(readFileSync(file)));
+      expect(stillNow(source), `after a ${name} update that encodes the same files, the colours are still up to date`).toEqual(fixture.still.fingerprint);
+    } finally {
+      rmSync(source, { recursive: true, force: true });
+    }
+  }
+});
+
+test('a still image served differently needs a new measurement', () => {
+  // The other way round: when the still image's served files or the built CSS that places them differ from what was
+  // measured (an update that builds them differently, or anything else), the colours are out of date, whatever the Astro
+  // and sharp versions. Here: copies of dist/ with one byte added to a served file, with a served file missing, and with
+  // the image placed at the top of the window instead of the centre.
+  const served = Object.keys(servedStills('dist'));
+  expect(served, 'dist/ serves an AVIF and a WebP file for each of the six source images').toHaveLength(12);
+  expect(stillNow(), 'dist/ is what was measured').toEqual(fixture.still.fingerprint);
+  for (const change of ['one byte added to a file', 'a file missing', 'the image placed differently'] as const) {
+    const dist = mkdtempSync(join(tmpdir(), 'rebuilt-dist-'));
+    try {
+      cpSync('dist', dist, { recursive: true });
+      const file = join(dist, '_astro', served.find((name) => name.startsWith('day-wide.') && name.endsWith('.avif'))!);
+      const page = join(dist, 'privacy', 'index.html');
+      if (change === 'one byte added to a file') writeFileSync(file, Buffer.concat([readFileSync(file), Buffer.from([0])]));
+      else if (change === 'a file missing') rmSync(file);
+      else {
+        const html = readFileSync(page, 'utf8');
+        expect(html, 'the built page centres the still image').toMatch(/\.scene-still\{[^}]*background-position:50%/);
+        writeFileSync(page, html.replace(/(\.scene-still\{[^}]*background-position:)50%/, '$1top'));
+      }
+      expect(stillNow(undefined, dist), `with ${change}, the colours are out of date`).not.toEqual(fixture.still.fingerprint);
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
   }
 });
 
