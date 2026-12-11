@@ -7,8 +7,12 @@
 // - The live scene: the scene's own code, served with Vite (which Astro brings) and run in headless Chromium on the
 //   software renderer, at 360 px with the low setting and 1280 px with the full setting (forced, whatever machine runs
 //   it), in each look (the four seasons and Christmas), at 10 scroll positions from the opening view to the window.
-//   The camera goes straight to each position (no easing), so each frame is at its position. From the room on (scroll
-//   progress 0.4) every frame shows the owner's head model, when there is one in src/assets/personal/.
+//   The camera goes straight to each position (no easing), so each frame is at its position; only after the camera has
+//   lifted over a roof does it come back down smoothly, so a frame can show it a little higher, as a visitor who scrolls
+//   quickly sees it. From the room on (scroll progress 0.4) every frame shows the owner's head model, when there is one
+//   in src/assets/personal/.
+//   The page's clock is a fake one that moves only when the script moves it, and each position is shown at a fixed time
+//   on the scene's clock (LIVE_CLOCK), so measuring again gives the same colours, however fast the machine draws.
 //
 // Each colour is stored as the darker corner of its cell, 8 levels wide per channel ("#08f010" covers 8–15, 240–247,
 // 16–23). The test checks each text against both corners and keeps the worse, so every colour is rounded toward the
@@ -56,6 +60,13 @@ export const LIVE_LOOKS = /** @type {const} */ ([
 ]);
 /** Scroll positions, evenly spaced from the top of the page (the opening view) to the bottom (the window). */
 export const SCROLL_POSITIONS = 10;
+/** The scene's clock while it is measured, counted from the first frame with the whole city. Each scroll position gets
+ *  `framesPerPosition` frames, `frameGapMs` apart, and its screenshot shows the last: the positions are shown 10, 20 …
+ *  100 seconds into the scene. In that time the camera turns slowly at the top of the page and the clouds and the figure
+ *  move. The scene moves traffic, people, rain, snow and leaves at most 0.1 s in one frame (engine.ts), so they move
+ *  0.2 s per position. Frames more than half a second apart also count as a pause, not as slow drawing (frame-pace.ts),
+ *  so the scene never lowers its drawing size while it is measured. */
+export const LIVE_CLOCK = /** @type {const} */ ({ framesPerPosition: 2, frameGapMs: 5000 });
 
 const sha256 = (/** @type {Buffer | string} */ bytes) => createHash('sha256').update(bytes).digest('hex');
 const version = (/** @type {string} */ name, root = repo) => JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version;
@@ -272,7 +283,7 @@ export function liveFingerprint() {
     three: version('three'),
     blur: glassBlur(),
     head: headModel(),
-    measured: { sizes: LIVE_SIZES, looks: LIVE_LOOKS, positions: SCROLL_POSITIONS },
+    measured: { sizes: LIVE_SIZES, looks: LIVE_LOOKS, positions: SCROLL_POSITIONS, clock: LIVE_CLOCK },
   };
 }
 
@@ -379,12 +390,14 @@ canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; }
 </head><body><canvas></canvas><div id="measure"></div><script type="module" src="/main.js"></script></body></html>`;
 
 // Starts the scene with the settings in the address, with the camera going straight to the scroll position.
-// With the head model, as on About: it arrives once the scroll reaches the room (ROOM_AT).
+// With the head model, as on About: it arrives once the scroll reaches the room (ROOM_AT). Notes the time of the first
+// frame with the whole city, where the scene's clock starts.
 const LIVE_MAIN = `import { startScene } from '@scene/engine.ts';
 import { ROOM_AT } from '@scene/face.ts';
 import { HEAD_URL } from '@scene/head-url.ts';
 const q = new URLSearchParams(location.search);
-const state = { ready: false, frames: 0, progress: -1, head: false, hasHead: !!HEAD_URL, roomAt: ROOM_AT, error: null };
+const headUrl = HEAD_URL && new URL(HEAD_URL, location.href).href;
+const state = { ready: false, firstAt: 0, frames: 0, progress: -1, head: false, hasHead: !!HEAD_URL, headUrl, roomAt: ROOM_AT, error: null };
 window.__scene = state;
 startScene({
   canvas: document.querySelector('canvas'),
@@ -394,16 +407,18 @@ startScene({
   light: q.get('light') === '1',
   date: new Date(q.get('date')),
   scrollEase: 1,
-  onFirstFrame() { state.ready = true; },
+  onFirstFrame() { state.ready = true; state.firstAt = performance.now(); },
   onFrame(frame) { state.frames++; state.progress = frame.progress; state.head = frame.head; },
   onError(error) { state.error = String(error); },
 });`;
 
 /**
- * Measures the live scene's colours from its source code.
+ * Measures the live scene's colours from its source code: by default everything the fixture holds; the tests measure a
+ * part of it (some themes, sizes and looks, fewer scroll positions).
+ * @param {{ executablePath?: string, themes?: readonly (typeof THEMES)[number][], sizes?: readonly (typeof LIVE_SIZES)[number][], looks?: readonly (typeof LIVE_LOOKS)[number][], positions?: number }} [options]
  * @returns {Promise<Record<string, Record<string, string[]>>>} theme → window width → colours
  */
-export async function measureLive({ executablePath = process.env.CHROME_PATH || undefined } = {}) {
+export async function measureLive({ executablePath = process.env.CHROME_PATH || undefined, themes = THEMES, sizes = LIVE_SIZES, looks = LIVE_LOOKS, positions = SCROLL_POSITIONS } = {}) {
   const { createServer } = await import('vite');
   const glassBlurValue = glassBlur();
   const work = mkdtempSync(join(tmpdir(), 'scene-colours-'));
@@ -426,38 +441,96 @@ export async function measureLive({ executablePath = process.env.CHROME_PATH || 
     if (!address || typeof address === 'string') throw new Error('no address for the page server');
     // The browser tests' flag: some Chrome versions refuse software WebGL without it (SPEC: "The 3D background").
     browser = await chromium.launch({ executablePath, args: ['--enable-unsafe-swiftshader'] });
-    for (const theme of THEMES) {
+    for (const theme of themes) {
       colours[theme] = {};
-      for (const size of LIVE_SIZES) {
+      for (const size of sizes) {
         const found = new Set();
-        for (const look of LIVE_LOOKS) {
+        for (const look of looks) {
           const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1 });
           const page = await context.newPage();
           const errors = /** @type {string[]} */ ([]);
           page.on('pageerror', (error) => errors.push(error.message));
           const query = new URLSearchParams({ detail: size.detail, light: theme === 'light' ? '1' : '0', date: look.date });
-          await page.goto(`http://127.0.0.1:${address.port}/?${query}`);
-          await page.waitForFunction(() => /** @type {any} */ (window).__scene.ready || /** @type {any} */ (window).__scene.error, null, { timeout: 300_000 });
           const where = `${theme} ${look.name} ${size.width} px`;
+          // The page's clock (Playwright's fake one) stands still from the start and moves only when the script moves it,
+          // so nothing on the screen depends on how fast this machine draws. Its date doesn't matter: the look's date is
+          // in the address.
+          await page.clock.install({ time: 0 });
+          await page.clock.pauseAt(1000);
+          await page.goto(`http://127.0.0.1:${address.port}/?${query}`);
+          // While the scene sets up, the clock moves a screen refresh (16 ms) at a time until the first frame with the whole
+          // city. The background thread that builds the city runs on real time meanwhile, so the number of steps varies;
+          // that doesn't matter, since the scene's clock starts at that frame.
+          const setupBy = Date.now() + 300_000;
+          for (;;) {
+            await page.clock.runFor(16);
+            const state = await page.evaluate(() => {
+              const { ready, error } = /** @type {any} */ (window).__scene;
+              return { ready, error };
+            });
+            if (state.error) throw new Error(`${where}: ${state.error}`);
+            if (state.ready) break;
+            if (Date.now() > setupBy) throw new Error(`${where}: no first frame with the whole city after 5 minutes`);
+          }
+          // Where the scene's clock starts, and the drawing size it chose, which must not change.
+          const start = await page.evaluate(() => ({
+            firstAt: /** @type {number} */ (/** @type {any} */ (window).__scene.firstAt),
+            width: /** @type {HTMLCanvasElement} */ (document.querySelector('canvas')).width,
+          }));
           const layer = await page.evaluate(() => getComputedStyle(/** @type {Element} */ (document.querySelector('#measure'))).backdropFilter);
           if (layer !== glassBlurValue) throw new Error(`${where}: the blur layer isn't working (${layer})`);
           let cells = 0;
-          for (let step = 0; step < SCROLL_POSITIONS; step++) {
-            const target = step / (SCROLL_POSITIONS - 1);
-            await page.evaluate((target) => window.scrollTo(0, target * (document.documentElement.scrollHeight - window.innerHeight)), target);
-            // Two frames drawn at the position: one to move the camera there, one more so the screenshot shows it. From
-            // the room on, the head model must be on the figure first.
-            const frames = await page.evaluate(() => /** @type {any} */ (window).__scene.frames);
-            await page.waitForFunction(
-              ({ target, frames }) => {
-                const state = /** @type {any} */ (window).__scene;
-                const head = !state.hasHead || target < state.roomAt || state.head;
-                return state.error || (Math.abs(state.progress - target) < 1e-6 && head && state.frames >= frames + 2);
-              },
-              { target, frames },
-              { timeout: 120_000 },
+          for (let step = 0; step < positions; step++) {
+            const target = step / (positions - 1);
+            const at = `${where} at scroll ${target.toFixed(2)}`;
+            const before = await page.evaluate(() => ({ .../** @type {any} */ (window).__scene }));
+            // The first scroll into the room asks for the head model. It downloads and is read while the clock stands
+            // still, so it's on the figure in the frames drawn here.
+            const headAsked = before.hasHead && target >= before.roomAt && !before.head ? page.waitForResponse((response) => response.url() === before.headUrl) : undefined;
+            await page.evaluate(
+              (target) =>
+                new Promise((resolve) => {
+                  const y = target * (document.documentElement.scrollHeight - window.innerHeight);
+                  if (window.scrollY === y) return resolve(undefined);
+                  window.addEventListener('scroll', () => resolve(undefined), { once: true });
+                  window.scrollTo(0, y);
+                }),
+              target,
             );
+            if (headAsked) {
+              await (await headAsked).finished();
+              // The scene reads the model once its download has ended: a few of the page's own turns (not the clock's)
+              // give it the time.
+              for (let turn = 0; turn < 5; turn++)
+                await page.evaluate(
+                  () =>
+                    new Promise((resolve) => {
+                      const channel = new MessageChannel();
+                      channel.port1.onmessage = () => resolve(undefined);
+                      channel.port2.postMessage(null);
+                    }),
+                );
+            }
+            // The frames at this position, each at its time on the scene's clock: the clock jumps there and the scene draws
+            // one frame. The first moves the camera to the position.
+            for (let frame = 1; frame <= LIVE_CLOCK.framesPerPosition; frame++) {
+              const time = start.firstAt + (step * LIVE_CLOCK.framesPerPosition + frame) * LIVE_CLOCK.frameGapMs;
+              const now = await page.evaluate(() => performance.now());
+              if (!(time > now)) throw new Error(`${at}: the clock is past ${time} ms (${now} ms)`);
+              await page.clock.fastForward(time - now);
+            }
+            const after = await page.evaluate(() => ({
+              .../** @type {any} */ (window).__scene,
+              width: /** @type {HTMLCanvasElement} */ (document.querySelector('canvas')).width,
+            }));
+            if (after.error) throw new Error(`${at}: ${after.error}`);
+            if (after.frames !== before.frames + LIVE_CLOCK.framesPerPosition) throw new Error(`${at}: ${after.frames - before.frames} frames drawn, not ${LIVE_CLOCK.framesPerPosition}`);
+            if (Math.abs(after.progress - target) >= 1e-6) throw new Error(`${at}: the camera is at ${after.progress}`);
+            if (after.hasHead && target >= after.roomAt && !after.head) throw new Error(`${at}: the head model isn't on the figure`);
+            if (after.width !== start.width) throw new Error(`${at}: the scene changed its drawing size (from ${start.width} to ${after.width} pixels wide)`);
             const shot = await page.screenshot({ type: 'png' });
+            // The clock stood still, so the screenshot shows the last frame drawn.
+            if ((await page.evaluate(() => /** @type {any} */ (window).__scene.frames)) !== after.frames) throw new Error(`${at}: a frame was drawn during the screenshot`);
             const list = await coloursIn(page, shot);
             cells += list.length;
             for (const colour of list) found.add(colour);
@@ -466,7 +539,7 @@ export async function measureLive({ executablePath = process.env.CHROME_PATH || 
           await context.close();
           if (state.error || errors.length) throw new Error(`${where}: ${state.error ?? errors.join('; ')}`);
           // A blank canvas would give one colour per frame; the scene gives hundreds.
-          if (cells < 20 * SCROLL_POSITIONS) throw new Error(`${where}: only ${cells} colours over ${SCROLL_POSITIONS} frames; did the scene draw?`);
+          if (cells < 20 * positions) throw new Error(`${where}: only ${cells} colours over ${positions} frames; did the scene draw?`);
           console.log(`  ${where}: ${found.size} colours so far`);
         }
         colours[theme][String(size.width)] = [...found].sort();
@@ -494,7 +567,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const live = await measureLive();
   const fixture = {
     about:
-      'AC-38: every distinct colour behind the glass, filtered like the glass (blur and colour boost), in each theme\'s mode: of the still image by window size, and of the live scene by window width (its four seasons and Christmas at 10 scroll positions). Each is the darker corner of its cell, 8 levels wide per channel; the test takes the worse of both corners. Made by `npm run scene:colours`; the fingerprints name what the colours depend on.',
+      'AC-38: every distinct colour behind the glass, filtered like the glass (blur and colour boost), in each theme\'s mode: of the still image by window size, and of the live scene by window width (its four seasons and Christmas at 10 scroll positions, shown 10, 20 … 100 seconds into the scene). Each is the darker corner of its cell, 8 levels wide per channel; the test takes the worse of both corners. Made by `npm run scene:colours`; the fingerprints name what the colours depend on.',
     still: { fingerprint: stillPrint, colours: still },
     live: { fingerprint: liveFingerprint(), colours: live },
   };

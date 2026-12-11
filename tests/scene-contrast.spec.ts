@@ -12,6 +12,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { AstroIntegration } from 'astro';
 import {
   FIXTURE,
+  LIVE_LOOKS,
   LIVE_SIZES,
   STILL_SIZES,
   THEMES,
@@ -20,6 +21,7 @@ import {
   builtFrom,
   glassBlur,
   liveFingerprint,
+  measureLive,
   measureStill,
   noteBuild,
   servedStills,
@@ -292,6 +294,23 @@ test('measuring the still image refuses a build with another glass blur', async 
     rmSync(dist, { recursive: true, force: true });
     rmSync(buildRecord(dist), { force: true });
   }
+});
+
+test('measuring the live scene again gives the same colours', async () => {
+  // The live scene is measured at fixed times on its own clock, not whenever the machine gets there, so measuring again
+  // gives the same colours and a new measurement's diff shows only what changed. A small part of it, twice: the rain and
+  // traffic of autumn at night on a phone, at the opening view and at the window (with the head model).
+  test.setTimeout(300_000);
+  const part = {
+    themes: ['dark'],
+    sizes: LIVE_SIZES.filter((size) => size.width === 360),
+    looks: LIVE_LOOKS.filter((look) => look.name === 'autumn'),
+    positions: 2,
+  } as const;
+  const first = await measureLive(part);
+  const second = await measureLive(part);
+  expect(first.dark?.['360']?.length, 'the scene drew').toBeGreaterThan(20);
+  expect(second, 'the same colours both times').toEqual(first);
 });
 
 test('the build notes what the still image was built from', () => {
