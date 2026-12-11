@@ -7,8 +7,10 @@
 // - The live scene: the scene's own code, served with Vite (which Astro brings) and run in headless Chromium on the
 //   software renderer, at 360 px with the low setting and 1280 px with the full setting (forced, whatever machine runs
 //   it), in each look (the four seasons and Christmas), at 10 scroll positions from the opening view to the window.
-//   The camera goes straight to each position (no easing), so each frame is at its position. From the room on (scroll
-//   progress 0.4) every frame shows the owner's head model, when there is one in src/assets/personal/.
+//   The camera goes straight to each position (no easing), so each frame is at its position; only after the camera has
+//   lifted over a roof does it come back down smoothly, so a frame can show it a little higher, as a visitor who scrolls
+//   quickly sees it. From the room on (scroll progress 0.4) every frame shows the owner's head model, when there is one
+//   in src/assets/personal/.
 //   The page's clock is a fake one that moves only when the script moves it, and each position is shown at a fixed time
 //   on the scene's clock (LIVE_CLOCK), so measuring again gives the same colours, however fast the machine draws.
 //
