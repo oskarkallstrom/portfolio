@@ -60,6 +60,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Make sure apt has Ubuntu's package source
+        run: bash scripts/ubuntu-apt-source.sh
       # The build renders the CV PDF in Chromium.
       - run: npx playwright install --with-deps chromium
       - name: Choose the address

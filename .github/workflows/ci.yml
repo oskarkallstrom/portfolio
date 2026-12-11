@@ -45,6 +45,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Make sure apt has Ubuntu's package source
+        run: bash scripts/ubuntu-apt-source.sh
       # The build renders the CV PDF in Chromium.
       - run: npx playwright install --with-deps chromium
       - run: npm run build
@@ -62,6 +64,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Make sure apt has Ubuntu's package source
+        run: bash scripts/ubuntu-apt-source.sh
       - run: npx playwright install --with-deps chromium
       - run: npm test
       - run: npm run test:analytics
@@ -79,6 +83,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Make sure apt has Ubuntu's package source
+        run: bash scripts/ubuntu-apt-source.sh
       - run: npx playwright install --with-deps chromium
       # Lighthouse uses the Google Chrome that comes with the runner.
       - run: npm run test:perf
