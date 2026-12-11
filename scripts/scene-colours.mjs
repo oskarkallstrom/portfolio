@@ -22,7 +22,7 @@ import { createHash } from 'node:crypto';
 import { access, readFile } from 'node:fs/promises';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -99,15 +99,35 @@ export function buildRecord(/** @type {string} */ outDir, cacheDir = ASTRO_CACHE
   return join(cacheDir, 'scene-still', `${sha256(resolve(outDir)).slice(0, 16)}.json`);
 }
 
-/** The still image's fingerprint as it was when the build in `outDir` started, or undefined when no finished build
- *  noted one. */
-export function builtFrom(/** @type {string} */ outDir) {
+/** One fingerprint of every file in a build folder, by path and content: whether the folder is still what a build
+ *  wrote there. */
+function contentsOf(/** @type {string} */ dir) {
+  const files = readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(dir, join(entry.parentPath, entry.name)))
+    .sort();
+  return sha256(files.map((file) => `${file} ${sha256(readFileSync(join(dir, file)))}`).join('\n'));
+}
+
+/** Notes, for the build folder `outDir`, the still image's fingerprint it was built from and what the folder holds. */
+export function noteBuild(/** @type {string} */ outDir, /** @type {ReturnType<typeof stillFingerprint>} */ inputs, cacheDir = ASTRO_CACHE) {
+  const file = buildRecord(outDir, cacheDir);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ outDir: resolve(outDir), inputs, contents: contentsOf(outDir) }, null, 2) + '\n');
+}
+
+/** The note a finished build left for `outDir`, or undefined. */
+function noteFor(/** @type {string} */ outDir) {
   try {
-    return JSON.parse(readFileSync(buildRecord(outDir), 'utf8')).inputs;
+    return JSON.parse(readFileSync(buildRecord(outDir), 'utf8'));
   } catch {
     return undefined;
   }
 }
+
+/** The still image's fingerprint as it was when the build in `outDir` started, or undefined when no finished build
+ *  noted one. */
+export const builtFrom = (/** @type {string} */ outDir) => noteFor(outDir)?.inputs;
 
 /** What differs between the still image's inputs when a build was made and now, in words. */
 function stillChanges(/** @type {any} */ built, /** @type {ReturnType<typeof stillFingerprint>} */ now) {
@@ -131,7 +151,7 @@ function stillChanges(/** @type {any} */ built, /** @type {ReturnType<typeof sti
  * - At the start of a build: empties Astro's image cache when another Astro or sharp version filled it (Astro reuses
  *   the files it encoded by source file and settings only, so the build would serve the old versions' files under the
  *   new versions' names), removes the build folder's note, and takes the still image's fingerprint.
- * - When the build has finished: notes that fingerprint for the build folder.
+ * - When the build has finished: notes that fingerprint for the build folder, with what the folder holds.
  * @returns {import('astro').AstroIntegration}
  */
 export function stillBuild() {
@@ -160,7 +180,8 @@ export function stillBuild() {
           writeFileSync(file, JSON.stringify(encoder) + '\n');
         }
         rmSync(buildRecord(outDir, cacheDir), { force: true });
-        // Never fails the site's build: with no fingerprint there is no note, and measuring stops on the error itself.
+        // A fingerprint that can't be taken doesn't fail the site's build: there is no note, and measuring stops on
+        // the error itself.
         try {
           inputs = stillFingerprint();
         } catch {
@@ -168,10 +189,7 @@ export function stillBuild() {
         }
       },
       'astro:build:done': () => {
-        if (!inputs) return;
-        const file = buildRecord(outDir, cacheDir);
-        mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(file, JSON.stringify({ outDir: resolve(outDir), inputs }, null, 2) + '\n');
+        if (inputs) noteBuild(outDir, inputs, cacheDir);
       },
     },
   };
@@ -233,10 +251,12 @@ export async function measureStill(distDir, { executablePath = process.env.CHROM
   await access(join(root, 'privacy', 'index.html'));
   // The fingerprint is taken from the source, so the build must have been made from the same inputs.
   const now = stillFingerprint(source);
-  const built = builtFrom(root);
-  if (!built) throw new Error(`${root} has no note of what its still image was built from: run \`npm run build\` first`);
-  const changes = stillChanges(built, now);
+  const note = noteFor(root);
+  if (!note?.inputs) throw new Error(`${root} has no note of what its still image was built from: run \`npm run build\` first`);
+  const changes = stillChanges(note.inputs, now);
   if (changes.length) throw new Error(`${root} was built from other inputs than the source has (${changes.join(', ')}): run \`npm run build\` first`);
+  // Files that changed after the build (another build that leaves no note, or files copied in) aren't what it noted.
+  if (note.contents !== contentsOf(root)) throw new Error(`${root} isn't the build its note describes (its files changed after that build): run \`npm run build\` first`);
   const blur = glassBlur(source);
   const browser = await chromium.launch({ executablePath });
   /** @type {Record<string, Record<string, string[]>>} */
