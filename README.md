@@ -98,3 +98,7 @@ Names only. Values never go in this file, the code or the repo.
 | `CHROME_PATH` | Optional local setting | Path to a Chrome or Chromium binary for the tests, the PDF step, Lighthouse and the map tool's `plot.js`, when Playwright can't install its own browser | Your shell environment; unset in CI |
 
 The only secret is `CLOUDFLARE_API_TOKEN`, and its value lives only in GitHub's secret store. A new secret goes in this table by name, and its value in the platform's secret store.
+
+## Licence
+
+The code is under the MIT License, with exceptions: see [LICENSE](LICENSE). In short, anyone may reuse the site's code, tests, scripts and tools if they keep the copyright notice. The licence doesn't cover the owner's text in `src/content/`, the portrait, the head model (CC BY 4.0), the map file (ODbL), the still images, the monogram, the LinkedIn and GitHub logos, or the owner's name and likeness.
