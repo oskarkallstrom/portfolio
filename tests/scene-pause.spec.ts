@@ -172,6 +172,11 @@ for (const hz of [60, 120]) {
     const seconds = (frames.at(-1)! - frames[0]!) / 1000;
     const drawn = (frames.length - 1) / seconds;
     const offered = (after.offered - before.offered) / 3;
+    // Printed as well, so a passing run in CI shows how much room is left.
+    console.log(
+      `AC-42 (${hz} Hz): browser offered ${offered.toFixed(1)} frames a second, scene drew ${drawn.toFixed(2)} ` +
+        `(${frames.length} frames in ${seconds.toFixed(2)} s)`,
+    );
     expect(offered, `the browser offered about ${hz} frames a second`).toBeGreaterThan(hz * 0.75);
     expect(drawn, `frames drawn a second (${frames.length} frames in ${seconds.toFixed(2)} s)`).toBeLessThanOrEqual(30.5);
     expect(drawn, 'the scene still draws at about 30 a second').toBeGreaterThan(25);
