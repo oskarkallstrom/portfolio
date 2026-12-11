@@ -134,6 +134,7 @@ const ORIGIN = 'http://colours.localhost';
 export async function measureStill(distDir, { executablePath = process.env.CHROME_PATH || undefined } = {}) {
   const root = resolve(distDir);
   await access(join(root, 'privacy', 'index.html'));
+  const blur = glassBlur();
   const browser = await chromium.launch({ executablePath });
   /** @type {Record<string, Record<string, string[]>>} */
   const colours = {};
@@ -169,6 +170,8 @@ export async function measureStill(distDir, { executablePath = process.env.CHROM
           const style = getComputedStyle(measure);
           return { visibility: style.visibility, filter: style.backdropFilter, blur: getComputedStyle(document.body).getPropertyValue('--blur').trim() };
         });
+        // The fingerprint names the blur in global.css, so a build made before it changed must not be measured.
+        if (layer.blur !== blur) throw new Error(`${root} has the glass blur ${layer.blur || '(none)'}, but src/styles/global.css has ${blur}: run \`npm run build\` first`);
         if (layer.visibility !== 'visible' || layer.filter !== layer.blur) throw new Error(`the blur layer isn't working: ${JSON.stringify(layer)}`);
         await page.waitForTimeout(500);
         const shot = await page.screenshot({ type: 'png' });
