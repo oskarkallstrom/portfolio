@@ -102,4 +102,6 @@ The only secret is `CLOUDFLARE_API_TOKEN`, and its value lives only in GitHub's 
 
 ## Licence
 
-The code is under the MIT License, with exceptions: see [LICENSE](LICENSE). In short, anyone may reuse the site's code, tests, scripts and tools if they keep the copyright notice. The licence doesn't cover the owner's text in `src/content/`, the portrait, the head model (CC BY 4.0), the map file (ODbL), the still images, the monogram, the LinkedIn and GitHub logos, or the owner's name and likeness.
+No licence: copyright © 2026 Oskar Källström, all rights reserved. That covers the code, tests, scripts and tools, the text in `src/content/`, the portrait, the still images and the monogram. GitHub's terms let others view this public repo and fork it on GitHub; they may not otherwise copy, change or reuse it.
+
+Parts made by others keep their own terms: three.js (MIT, its notice kept in the shipped files), the head model (CC BY 4.0, made with Meshy), the map file `public/map/vasastan.json` (ODbL, from OpenStreetMap data) and the shapes of the LinkedIn and GitHub logos (Simple Icons, CC0 1.0; the marks are their owners' trademarks).

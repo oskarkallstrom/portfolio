@@ -7,7 +7,7 @@ It needs Python 3 and nothing else: the scripts use only Python's standard libra
 ## Licence
 
 - **Map data:** © OpenStreetMap contributors, under the Open Database License 1.0 (ODbL). `public/map/vasastan.json` is a derivative database: it adds one fictional street, and removes 18 real buildings and clips 6 to make room. The site offers it under ODbL at `/map/vasastan.json`, and its `note` field carries the licence notice. Wherever the map is shown, the site shows the credit (SPEC.md, "The 3D background").
-- **The scripts:** written for this site, under the MIT License in the repo's [LICENSE](../../LICENSE). That doesn't change the map file's ODbL.
+- **The scripts:** written for this site. The repo has no licence, so all rights are reserved; that doesn't change the map file's ODbL.
 
 ## What's here
 
