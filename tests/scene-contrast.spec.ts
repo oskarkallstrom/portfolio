@@ -4,15 +4,19 @@
 // whenever the live scene doesn't run), and over the live scene on About at 360 and 1280 px. The glass must also pass
 // over pure black and pure white, so window sizes, crops, seasons and blur amounts that weren't measured can't fail
 // either. axe can't judge text over an image, which is why this test exists (AC-10).
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import type { AstroIntegration } from 'astro';
 import {
   FIXTURE,
   LIVE_SIZES,
   STILL_SIZES,
   THEMES,
+  buildRecord,
+  builtFrom,
   glassBlur,
   liveFingerprint,
   measureStill,
@@ -259,6 +263,8 @@ test('measuring the still image refuses a build with another glass blur', async 
   const dist = mkdtempSync(join(tmpdir(), 'stale-dist-'));
   try {
     cpSync('dist', dist, { recursive: true });
+    // With dist/'s note of what it was built from, so only the blur in the copy differs.
+    cpSync(buildRecord('dist'), buildRecord(dist));
     const file = join(dist, 'privacy', 'index.html');
     const html = readFileSync(file, 'utf8');
     expect(html, 'the built privacy page sets --blur').toMatch(/--blur:/);
@@ -266,6 +272,105 @@ test('measuring the still image refuses a build with another glass blur', async 
     await expect(measureStill(dist)).rejects.toThrow(/run `npm run build` first/);
   } finally {
     rmSync(dist, { recursive: true, force: true });
+    rmSync(buildRecord(dist), { force: true });
+  }
+});
+
+test('the build notes what the still image was built from', () => {
+  // `npm test` builds first, so dist/ was built from the source as it is: measuring it must not stop.
+  expect(builtFrom('dist'), "dist/'s note matches the still image's fingerprint").toEqual(stillFingerprint());
+});
+
+/** A copy of everything the still image's fingerprint reads, in a temporary folder, so a test can change one of them
+ *  without touching the real files. */
+function copyOfStillInputs() {
+  const source = mkdtempSync(join(tmpdir(), 'still-inputs-'));
+  const paths = [
+    'src/assets/scene',
+    'src/components/SceneStill.astro',
+    'src/lib/scene-still.ts',
+    'src/styles/global.css',
+    'node_modules/astro/package.json',
+    'node_modules/sharp/package.json',
+  ];
+  for (const path of paths) cpSync(path, join(source, path), { recursive: true });
+  return source;
+}
+
+const newVersion = (bytes: Buffer) => Buffer.from(JSON.stringify({ ...JSON.parse(bytes.toString('utf8')), version: '0.0.1-changed' }));
+
+test('measuring the still image refuses a build from other inputs', async () => {
+  // The rest of the still image's fingerprint is also taken from the source while its colours come from dist/: the
+  // images, the code and CSS that show them, and the Astro and sharp versions that encode the served files. Here dist/
+  // is the build `npm test` made, measured against a copy of its inputs with one of them changed, as when one changes
+  // after `npm run build`. Measuring must stop and say which.
+  test.setTimeout(180_000);
+  const changes: { file: string; names: string; change: (bytes: Buffer) => Buffer }[] = [
+    { file: 'src/assets/scene/day-wide.webp', names: 'src/assets/scene/day-wide.webp', change: (bytes) => Buffer.concat([bytes, Buffer.from([0])]) },
+    { file: 'src/components/SceneStill.astro', names: 'src/components/SceneStill.astro', change: (bytes) => Buffer.concat([bytes, Buffer.from('\n')]) },
+    { file: 'src/lib/scene-still.ts', names: 'src/lib/scene-still.ts', change: (bytes) => Buffer.concat([bytes, Buffer.from('\n')]) },
+    {
+      file: 'src/styles/global.css',
+      names: 'the .scene-still rule',
+      change: (bytes) => Buffer.from(bytes.toString('utf8').replace(/(\n\.scene-still \{[^}]*background-position:) center;/, '$1 top;')),
+    },
+    { file: 'node_modules/astro/package.json', names: 'astro (', change: newVersion },
+    { file: 'node_modules/sharp/package.json', names: 'sharp (', change: newVersion },
+  ];
+  for (const { file, names, change } of changes) {
+    const source = copyOfStillInputs();
+    try {
+      const before = readFileSync(join(source, file));
+      const after = change(before);
+      expect(after.equals(before), `the change to ${file} changes it`).toBe(false);
+      writeFileSync(join(source, file), after);
+      const refusal = await measureStill('dist', { source }).then(
+        () => 'measured',
+        (error: Error) => error.message,
+      );
+      expect(refusal, `measuring stops when ${file} changed`).toContain('run `npm run build` first');
+      expect(refusal, `and names what changed`).toContain(names);
+    } finally {
+      rmSync(source, { recursive: true, force: true });
+    }
+  }
+});
+
+test('a build after an Astro or sharp update encodes the images again', async () => {
+  // Astro keeps the images it encodes in its cache folder (node_modules/.astro/assets/) and reuses them by source file
+  // and settings only, so after an update a build would serve the old versions' files under the new versions' names.
+  // The build must empty that cache when the Astro or sharp version changes. Run on a cache in a temporary folder,
+  // through the integration astro.config.mjs uses.
+  const { default: config } = await import('../astro.config.mjs');
+  const integration = (config.integrations ?? []).flat().find((item): item is AstroIntegration => !!item && item.name === 'scene-still-build');
+  expect(integration, 'astro.config.mjs builds with the scene-still-build integration').toBeTruthy();
+  const hooks = integration!.hooks as Record<string, (options: unknown) => Promise<void> | void>;
+  const cache = mkdtempSync(join(tmpdir(), 'astro-cache-'));
+  const cached = join(cache, 'assets', 'day-wide.Ab12Cd34_Ef56.avif');
+  const encoder = join(cache, 'scene-still', 'encoder.json');
+  const buildStart = async () => {
+    await hooks['astro:config:done']!({ config: { cacheDir: pathToFileURL(cache + sep), outDir: pathToFileURL(join(cache, 'out') + sep) } });
+    await hooks['astro:build:start']!({});
+  };
+  const encodeOne = () => {
+    mkdirSync(dirname(cached), { recursive: true });
+    writeFileSync(cached, 'an encoded image');
+  };
+  try {
+    await buildStart();
+    encodeOne();
+    await buildStart();
+    expect(existsSync(cached), 'with the same versions, the next build reuses the cache').toBe(true);
+    for (const name of ['astro', 'sharp']) {
+      const versions = JSON.parse(readFileSync(encoder, 'utf8'));
+      expect(versions[name], `the cache names the ${name} version that filled it`).toBe(JSON.parse(readFileSync(`node_modules/${name}/package.json`, 'utf8')).version);
+      writeFileSync(encoder, JSON.stringify({ ...versions, [name]: '0.0.1-older' }));
+      await buildStart();
+      expect(existsSync(cached), `after a ${name} update, the next build encodes the images again`).toBe(false);
+      encodeOne();
+    }
+  } finally {
+    rmSync(cache, { recursive: true, force: true });
   }
 });
 

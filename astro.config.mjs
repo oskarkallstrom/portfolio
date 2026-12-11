@@ -2,6 +2,7 @@
 import { defineConfig } from 'astro/config';
 import { loadEnv } from 'vite';
 import { cvPdf } from './scripts/cv-pdf.mjs';
+import { stillBuild } from './scripts/scene-colours.mjs';
 import { sceneEntry } from './scripts/scene-entry.mjs';
 
 // Read PUBLIC_ settings from the shell or from .env files (.env.local on your own computer).
@@ -21,5 +22,6 @@ export default defineConfig({
     // The scene's background thread is an ES module, like the scene itself.
     worker: { format: 'es' },
   },
-  integrations: [sceneEntry(), cvPdf()],
+  // stillBuild comes last: it notes what the build was made from (for `npm run scene:colours`) once all else is done.
+  integrations: [sceneEntry(), cvPdf(), stillBuild()],
 });
