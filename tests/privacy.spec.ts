@@ -132,6 +132,9 @@ test('privacy note is linked and complete', async ({ page }) => {
     page.locator('main a[href="https://www.imy.se/"]'),
     'links to IMY, where visitors can complain',
   ).toBeVisible();
+  // The sentence reads as written. Until 2026-12-14 it read "… IMY) atimy.se": the link started a new line in the
+  // source, and Astro drops a line break between text and a tag.
+  expect(text, 'a space between "at" and the link to IMY').toContain('(Integritetsskyddsmyndigheten, IMY) at imy.se.');
   const owner = frontMatterField('src/content/profile.md', 'name');
   expect(text, 'names the controller').toContain(
     `This site is run by ${owner}, who is responsible for the personal data it handles (the data controller)`,
