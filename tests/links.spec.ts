@@ -43,15 +43,16 @@ test('no broken internal links', async ({ page, request, baseURL }) => {
 });
 
 /** Every place on the page where text touches a link with no space between them: text right before a link that ends in
- *  a letter, a digit or one of , ; : ) and text right after a link that starts with a letter, a digit or an opening
- *  bracket. Each is given as the two pieces that run together. */
+ *  a letter, a digit, a closing bracket or quotation mark, or one of . , ; : ! ? … and text right after a link that
+ *  starts with a letter, a digit or an opening bracket. Each is given as the two pieces that run together. Straight
+ *  quotation marks are left out, since one can also open a quotation. */
 function textJoinedToLinks(page: Page) {
   return page.locator('a').evaluateAll((links) =>
     links.flatMap((link) => {
       const text = (node: Node | null) => (node?.nodeType === Node.TEXT_NODE ? (node.textContent ?? '') : '');
       const [before, after, own] = [text(link.previousSibling), text(link.nextSibling), link.textContent ?? ''];
       return [
-        ...(/[\p{L}\p{N},;:)]$/u.test(before) ? [`${before.slice(-20)}|${own}`] : []),
+        ...(/[\p{L}\p{N}.,;:!?…)\]”’]$/u.test(before) ? [`${before.slice(-20)}|${own}`] : []),
         ...(/^[\p{L}\p{N}(]/u.test(after) ? [`${own}|${after.slice(0, 20)}`] : []),
       ];
     }),
@@ -64,8 +65,10 @@ function textJoinedToLinks(page: Page) {
 test('no text runs into a link', async ({ page }) => {
   await test.step('the check finds text that touches a link', async () => {
     await page.goto('/privacy/');
-    await page.setContent('<p>complain at<a href="#">imy.se</a>or (<a href="#">here</a>), <a href="#">there</a>.</p>');
-    expect(await textJoinedToLinks(page)).toEqual(['complain at|imy.se', 'imy.se|or (']);
+    await page.setContent(
+      '<p>complain at<a href="#">imy.se</a>or (<a href="#">here</a>), <a href="#">there</a>. Framework.<a href="#">Its policy</a> explains.</p>',
+    );
+    expect(await textJoinedToLinks(page)).toEqual(['complain at|imy.se', 'imy.se|or (', '. Framework.|Its policy']);
   });
 
   for (const { name, path } of PAGES) {
