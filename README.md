@@ -68,7 +68,7 @@ The About page draws a live 3D scene of Vasastan behind the content; every other
 | `node tools/deploy/check-site.mjs <address> --preview\|--production --dist dist` | Checks a deployed copy of the site from the outside (AC-51). The deploy workflow runs it after each upload |
 | `node scripts/design-text.mjs <canvas.html> <classification.json>` | Remakes `tests/fixtures/design-text.json`, the fingerprints of the design's stand-in text. Both inputs stay outside the repo |
 
-GitHub Actions runs the type check, the linter, the build, the browser tests and Lighthouse on every pull request (`.github/workflows/ci.yml`).
+GitHub Actions runs the type check, the linter, the build, the browser tests and Lighthouse on every pull request (`.github/workflows/ci.yml`). The Lint job also warns, without ever failing, when `SPEC.md` has more words than the limit set in that file (`SPEC_WORD_LIMIT`).
 
 ## Deploys
 
