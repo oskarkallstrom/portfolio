@@ -20,7 +20,6 @@ export default defineConfig(
     'blob-report/',
     '.lighthouseci/',
     'tools/deploy/node_modules/',
-    'tools/vasastan-map/raw/',
   ]),
 
   // The recommended rules of ESLint itself, of typescript-eslint (TypeScript) and of eslint-plugin-astro (.astro files).

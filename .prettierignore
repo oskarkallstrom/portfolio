@@ -7,9 +7,8 @@ tools/deploy/package-lock.json
 # Test fixtures: sample files and measured values that the tests compare byte for byte or by fingerprint.
 tests/fixtures/
 
-# Generated files: the map file (its fingerprint is in SPEC.md, AC-36) and the map tool's own output.
+# Generated files: the map file, which is served as it is (its fingerprint is in SPEC.md, AC-36).
 public/map/vasastan.json
-tools/vasastan-map/choice.json
 
 # Markdown: the site's own text (src/content/), the spec and the docs. Their wording and tables are kept as written.
 *.md
