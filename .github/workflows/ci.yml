@@ -32,6 +32,36 @@ jobs:
       - run: npm ci
       - run: npm run check
 
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A reminder, not a check: every Claude session reads SPEC.md, so a long spec costs each of them. It comes before
+      # the linter so that it runs whatever the linter finds, and it never fails the job.
+      - name: Spec length (warns, doesn't block)
+        continue-on-error: true
+        env:
+          # The most words SPEC.md may have, counted with wc -w, before this step warns. It drops to 8000 when
+          # version 2 starts.
+          SPEC_WORD_LIMIT: 12000
+        run: |
+          words=$(wc -w < SPEC.md) || exit 0
+          if [ "$words" -gt "$SPEC_WORD_LIMIT" ]; then
+            echo "::warning title=SPEC.md is over its word limit::SPEC.md has $words words. The limit is $SPEC_WORD_LIMIT."
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # ESLint (eslint.config.mjs): likely mistakes in the code. The layout check (npm run format:check) joins this job
+      # once the repo has been through Prettier.
+      - run: npm run lint
+
   build:
     name: Build
     runs-on: ubuntu-latest

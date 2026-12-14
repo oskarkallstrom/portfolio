@@ -242,7 +242,9 @@ export function stillBuild() {
         let filledBy;
         try {
           filledBy = JSON.parse(readFileSync(file, 'utf8'));
-        } catch {}
+        } catch {
+          // No note yet, or one that can't be read: the cache counts as filled by other versions and is cleared below.
+        }
         if (filledBy?.astro !== encoder.astro || filledBy?.sharp !== encoder.sharp) {
           rmSync(join(cacheDir, 'assets'), { recursive: true, force: true });
           mkdirSync(dirname(file), { recursive: true });
