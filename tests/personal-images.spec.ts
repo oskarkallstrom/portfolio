@@ -2,10 +2,28 @@
 // The checker's own test uses made-up files in tests/fixtures/personal-images/ (none is a photo of anyone;
 // make-fixtures.mjs there makes them).
 import { expect, test } from '@playwright/test';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { checkBuiltFiles, checkFile, checkPersonalFolder, contentImages, MODEL_BYTES, MODEL_TRIANGLES, portraitFromProfile, sha256 } from '../scripts/personal-images.mjs';
+import {
+  checkBuiltFiles,
+  checkFile,
+  checkPersonalFolder,
+  contentImages,
+  MODEL_BYTES,
+  MODEL_TRIANGLES,
+  portraitFromProfile,
+  sha256,
+} from '../scripts/personal-images.mjs';
 import { loadProfile } from './helpers';
 import { isInPersonalFolder } from '../src/lib/schemas';
 import { MODEL_LIMITS } from '../src/scene/head';
@@ -18,9 +36,10 @@ test('personal images are approved, small and carry no metadata', () => {
 
   // The checker gives 1600 px to the file the portrait field names, read the same way as the site's own schema reads it.
   const portrait = loadProfile().portrait?.image ?? '';
-  expect(portraitFromProfile(readFileSync('src/content/profile.md', 'utf8')), 'the portrait field, as the checker reads it').toBe(
-    portrait ? portrait.replace(/^\.\.\/assets\/personal\//, '') : null,
-  );
+  expect(
+    portraitFromProfile(readFileSync('src/content/profile.md', 'utf8')),
+    'the portrait field, as the checker reads it',
+  ).toBe(portrait ? portrait.replace(/^\.\.\/assets\/personal\//, '') : null);
 
   // The schema takes a portrait only from that folder (tested in full in content-schema.spec.ts).
   expect(isInPersonalFolder('../assets/personal/portrait.webp')).toBe(true);
@@ -30,10 +49,18 @@ test('personal images are approved, small and carry no metadata', () => {
   // src/assets/personal/ (the head model, through src/scene/head-url.ts).
   const sceneImages = readdirSync('src/scene')
     .filter((name) => name.endsWith('.ts'))
-    .flatMap((name) => [...readFileSync(join('src/scene', name), 'utf8').matchAll(/['"`]([^'"`]*\.(?:\{[^}]*\}|webp|avif|jpe?g|png|gif|svg|glb|gltf)(?:\?[^'"`]*)?)['"`]/gi)].map((match) => `${name}: ${match[1]}`));
+    .flatMap((name) =>
+      [
+        ...readFileSync(join('src/scene', name), 'utf8').matchAll(
+          /['"`]([^'"`]*\.(?:\{[^}]*\}|webp|avif|jpe?g|png|gif|svg|glb|gltf)(?:\?[^'"`]*)?)['"`]/gi,
+        ),
+      ].map((match) => `${name}: ${match[1]}`),
+    );
   expect(sceneImages, 'image and model files the scene names').toEqual(['head-url.ts: ../assets/personal/head.glb']);
   // The checker holds a model to the same limits as the scene's reader.
-  expect({ bytes: MODEL_BYTES, triangles: MODEL_TRIANGLES }, "the checker's and the reader's model limits").toEqual(MODEL_LIMITS);
+  expect({ bytes: MODEL_BYTES, triangles: MODEL_TRIANGLES }, "the checker's and the reader's model limits").toEqual(
+    MODEL_LIMITS,
+  );
 
   // The portrait field is the only way into the pages: the content files' text holds no images of its own.
   for (const file of readdirSync('src/content').filter((name) => name.endsWith('.md'))) {
@@ -60,8 +87,14 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
     'too-large.png': ['too-large.png: 1700×4 px is larger than 512 px on its long side'],
     'over-512-px.png': ['over-512-px.png: 600×4 px is larger than 512 px on its long side'],
     'over-50-kb.png': ['over-50-kb.png: 50,898 bytes is more than 50 KB (50,000 bytes)'],
-    'extras.gltf': ['extras.gltf: carries metadata: glTF name at nodes[0].name', 'extras.gltf: carries metadata: glTF extras at nodes[0].extras'],
-    'texture-exif-gps.glb': ['texture-exif-gps.glb texture 0: carries metadata: EXIF', 'texture-exif-gps.glb texture 0: carries metadata: GPS'],
+    'extras.gltf': [
+      'extras.gltf: carries metadata: glTF name at nodes[0].name',
+      'extras.gltf: carries metadata: glTF extras at nodes[0].extras',
+    ],
+    'texture-exif-gps.glb': [
+      'texture-exif-gps.glb texture 0: carries metadata: EXIF',
+      'texture-exif-gps.glb texture 0: carries metadata: GPS',
+    ],
     // A model's packed textures: at most 512 px (from PR 4).
     'texture-too-large.glb': ['texture-too-large.glb texture 0: 1100×4 px is larger than 512 px on its long side'],
     // Models (from PR 4): names, extensions (XMP data among them), `asset` fields, extra chunks, data after the stated
@@ -77,7 +110,10 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
       'xmp.gltf: carries metadata: glTF extensions listed in extensionsUsed: KHR_xmp_json_ld',
       'xmp.gltf: carries metadata: XMP (KHR_xmp_json_ld) at extensions.KHR_xmp_json_ld',
     ],
-    'asset-field.gltf': ['asset-field.gltf: carries metadata: glTF asset field generator', 'asset-field.gltf: carries metadata: glTF asset field copyright'],
+    'asset-field.gltf': [
+      'asset-field.gltf: carries metadata: glTF asset field generator',
+      'asset-field.gltf: carries metadata: glTF asset field copyright',
+    ],
     'extra-chunk.glb': ['extra-chunk.glb: carries metadata: extra chunk "XTRA"'],
     'trailing-data.glb': ['trailing-data.glb: carries metadata: data after its stated length'],
     'unused-bytes.glb': ['unused-bytes.glb: carries metadata: 40 unused bytes in the binary chunk'],
@@ -87,7 +123,9 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
       'unknown-field.glb: carries metadata: glTF attribute not in the glTF standard at meshes[0].primitives[0].attributes._NOTE',
       'unknown-field.glb: carries metadata: glTF field not in the glTF standard at note',
     ],
-    'field-in-wrong-place.glb': ['field-in-wrong-place.glb: carries metadata: glTF field not in the glTF standard at copyright'],
+    'field-in-wrong-place.glb': [
+      'field-in-wrong-place.glb: carries metadata: glTF field not in the glTF standard at copyright',
+    ],
     'odd-values.glb': [
       'odd-values.glb: carries metadata: glTF value not in the glTF standard at asset.version',
       'odd-values.glb: carries metadata: glTF value not in the glTF standard at meshes[0].primitives[0].attributes.TEXCOORD_0',
@@ -134,18 +172,38 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
   }
 
   // The portrait field, read from made-up content files.
-  const profile = (portraitBlock: string) => `---\nname: "Made-up Name"\n${portraitBlock}\nemail: ""\n---\n\nMade-up bio.\n`;
-  expect(portraitFromProfile(profile('portrait:\n  image: "../assets/personal/me.webp"\n  alt: "Made-up alt"'))).toBe('me.webp');
-  expect(portraitFromProfile(profile("portrait:\n  alt: 'Made-up alt'\n  image: '../assets/personal/sub/me.jpg' # a comment"))).toBe('sub/me.jpg');
+  const profile = (portraitBlock: string) =>
+    `---\nname: "Made-up Name"\n${portraitBlock}\nemail: ""\n---\n\nMade-up bio.\n`;
+  expect(portraitFromProfile(profile('portrait:\n  image: "../assets/personal/me.webp"\n  alt: "Made-up alt"'))).toBe(
+    'me.webp',
+  );
+  expect(
+    portraitFromProfile(
+      profile("portrait:\n  alt: 'Made-up alt'\n  image: '../assets/personal/sub/me.jpg' # a comment"),
+    ),
+  ).toBe('sub/me.jpg');
   expect(portraitFromProfile(profile('portrait:\n  image: ""\n  alt: ""')), 'an empty field').toBe(null);
-  expect(portraitFromProfile(profile('portrait:\n  # image: "../assets/personal/me.webp"\n  alt: ""')), 'a commented-out field').toBe(null);
+  expect(
+    portraitFromProfile(profile('portrait:\n  # image: "../assets/personal/me.webp"\n  alt: ""')),
+    'a commented-out field',
+  ).toBe(null);
   expect(portraitFromProfile(profile('')), 'no portrait block').toBe(null);
-  expect(portraitFromProfile(profile('portrait:\n  image: "../assets/me.webp"')), 'outside the personal folder').toBe(null);
-  expect(portraitFromProfile(profile('cover:\n  image: "../assets/personal/me.webp"')), 'an image field in another block').toBe(null);
-  expect(portraitFromProfile('No front matter.\nportrait:\n  image: "../assets/personal/me.webp"'), 'outside the front matter').toBe(null);
+  expect(portraitFromProfile(profile('portrait:\n  image: "../assets/me.webp"')), 'outside the personal folder').toBe(
+    null,
+  );
+  expect(
+    portraitFromProfile(profile('cover:\n  image: "../assets/personal/me.webp"')),
+    'an image field in another block',
+  ).toBe(null);
+  expect(
+    portraitFromProfile('No front matter.\nportrait:\n  image: "../assets/personal/me.webp"'),
+    'outside the front matter',
+  ).toBe(null);
 
   // Images written into a content file's text (made-up text).
-  expect(contentImages('A bio with ![Me at work](../assets/me.jpg) inside.')).toEqual(['![Me at work](../assets/me.jpg)']);
+  expect(contentImages('A bio with ![Me at work](../assets/me.jpg) inside.')).toEqual([
+    '![Me at work](../assets/me.jpg)',
+  ]);
   expect(contentImages('A bio with ![Me][photo] as a reference.')).toEqual(['![Me][photo]']);
   expect(contentImages('Text <img src="me.jpg" alt="Me"> and <picture><source srcset="me.webp"></picture>.')).toEqual([
     '<img src="me.jpg" alt="Me">',
@@ -164,7 +222,9 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
     const fingerprint = sha256(readFileSync(join(folder, 'portrait.jpg')));
 
     approve([]);
-    expect(checkPersonalFolder(folder).problems, 'a file missing from the list').toEqual(['portrait.jpg: not listed in approved.json']);
+    expect(checkPersonalFolder(folder).problems, 'a file missing from the list').toEqual([
+      'portrait.jpg: not listed in approved.json',
+    ]);
 
     approve([{ file: 'portrait.jpg', sha256: fingerprint }]);
     expect(checkPersonalFolder(folder).problems, 'an approved, clean file').toEqual([]);
@@ -176,9 +236,10 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
     copyFileSync(join(FIXTURES, 'over-50-kb.png'), join(sized, 'me.png'));
     const list = ['portrait.png', 'me.png'].map((file) => ({ file, sha256: sha256(readFileSync(join(sized, file))) }));
     writeFileSync(join(sized, 'approved.json'), JSON.stringify({ files: list }));
-    expect(checkPersonalFolder(sized, { portrait: 'portrait.png' }).problems, 'the portrait field names portrait.png').toEqual([
-      'me.png: 50,898 bytes is more than 50 KB (50,000 bytes)',
-    ]);
+    expect(
+      checkPersonalFolder(sized, { portrait: 'portrait.png' }).problems,
+      'the portrait field names portrait.png',
+    ).toEqual(['me.png: 50,898 bytes is more than 50 KB (50,000 bytes)']);
     expect(checkPersonalFolder(sized, { portrait: 'me.png' }).problems, 'the portrait field names me.png').toEqual([
       'portrait.png: 600×4 px is larger than 512 px on its long side',
     ]);
@@ -192,8 +253,15 @@ test('checker rejects files with metadata, unlisted files and changed files', ()
     mkdirSync(models);
     copyFileSync(join(FIXTURES, 'over-8000-triangles.glb'), join(models, 'head.glb'));
     copyFileSync(join(FIXTURES, 'clean-model.glb'), join(models, 'other.glb'));
-    writeFileSync(join(models, 'approved.json'), JSON.stringify({ files: ['head.glb', 'other.glb'].map((file) => ({ file, sha256: sha256(readFileSync(join(models, file))) })) }));
-    expect(checkPersonalFolder(models, { portrait: null }).problems, 'a model over its triangle limit').toEqual(['head.glb: 8,001 triangles is more than 8,000']);
+    writeFileSync(
+      join(models, 'approved.json'),
+      JSON.stringify({
+        files: ['head.glb', 'other.glb'].map((file) => ({ file, sha256: sha256(readFileSync(join(models, file))) })),
+      }),
+    );
+    expect(checkPersonalFolder(models, { portrait: null }).problems, 'a model over its triangle limit').toEqual([
+      'head.glb: 8,001 triangles is more than 8,000',
+    ]);
 
     const changed = readFileSync(join(folder, 'portrait.jpg'));
     changed[changed.length - 3] = (changed[changed.length - 3] ?? 0) ^ 0xff;

@@ -12,7 +12,8 @@ test('CV page has all sections and a working PDF link', async ({ page, request }
   const cv = loadCv();
   await page.goto('/cv/');
   const main = page.locator('main');
-  const section = (name: string) => main.locator('section', { has: page.getByRole('heading', { level: 2, name, exact: true }) });
+  const section = (name: string) =>
+    main.locator('section', { has: page.getByRole('heading', { level: 2, name, exact: true }) });
 
   await test.step('header block: name, headline, contact links and "Download PDF"', async () => {
     const header = main.locator('header');
@@ -80,7 +81,9 @@ test('CV page has all sections and a working PDF link', async ({ page, request }
         ...job.highlights.flatMap((group) => (group.area ? [`area: ${group.area}`, group.items] : [group.items])),
       ];
       expect(order, `areas and bullets of ${label}`).toEqual(expected);
-      await expect(entry.getByRole('heading', { level: 4 })).toHaveText(job.highlights.filter((group) => group.area).map((group) => group.area));
+      await expect(entry.getByRole('heading', { level: 4 })).toHaveText(
+        job.highlights.filter((group) => group.area).map((group) => group.area),
+      );
     }
   });
 
@@ -93,7 +96,8 @@ test('CV page has all sections and a working PDF link', async ({ page, request }
     }
     const certifications = section('Certifications').locator('li');
     await expect(certifications).toHaveCount(cv.certifications.length);
-    for (const [index, cert] of cv.certifications.entries()) await expect(certifications.nth(index)).toContainText(cert.name);
+    for (const [index, cert] of cv.certifications.entries())
+      await expect(certifications.nth(index)).toContainText(cert.name);
   });
 
   await test.step('Skills: each item under its group name', async () => {
@@ -110,9 +114,15 @@ test('CV page has all sections and a working PDF link', async ({ page, request }
     await expect(list.locator('dt')).toHaveText(cv.languages.map((item) => item.language));
     await expect(list.locator('dd')).toHaveText(cv.languages.map((item) => item.level));
     // Each level directly follows its language.
-    const pairs = await list.locator('dt').evaluateAll((terms) =>
-      terms.map((term) => [term.textContent?.trim(), term.nextElementSibling?.tagName, term.nextElementSibling?.textContent?.trim()]),
-    );
+    const pairs = await list
+      .locator('dt')
+      .evaluateAll((terms) =>
+        terms.map((term) => [
+          term.textContent?.trim(),
+          term.nextElementSibling?.tagName,
+          term.nextElementSibling?.textContent?.trim(),
+        ]),
+      );
     expect(pairs).toEqual(cv.languages.map((item) => [item.language, 'DD', item.level]));
   });
 });
@@ -149,7 +159,9 @@ test('skills are chips on screen and plain lists in print', async ({ page }) => 
           background: css.backgroundColor,
           radius: parseFloat(css.borderTopLeftRadius),
           border: ['top', 'right', 'bottom', 'left'].some(
-            (side) => css.getPropertyValue(`border-${side}-style`) !== 'none' && parseFloat(css.getPropertyValue(`border-${side}-width`)) > 0,
+            (side) =>
+              css.getPropertyValue(`border-${side}-style`) !== 'none' &&
+              parseFloat(css.getPropertyValue(`border-${side}-width`)) > 0,
           ),
         };
       }),

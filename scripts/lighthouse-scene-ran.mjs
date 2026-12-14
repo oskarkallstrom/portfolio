@@ -26,8 +26,11 @@ export const SCENE_FILES = [
 export function sceneProblems(lhr) {
   const problems = [];
   const marks = lhr.audits?.['user-timings']?.details?.items ?? [];
-  if (!marks.some((/** @type {any} */ item) => item.name === FIRST_FRAME_MARK)) problems.push(`no ${FIRST_FRAME_MARK} mark: the scene didn't draw its first frame`);
-  const requests = (lhr.audits?.['network-requests']?.details?.items ?? []).map((/** @type {any} */ item) => String(item.url));
+  if (!marks.some((/** @type {any} */ item) => item.name === FIRST_FRAME_MARK))
+    problems.push(`no ${FIRST_FRAME_MARK} mark: the scene didn't draw its first frame`);
+  const requests = (lhr.audits?.['network-requests']?.details?.items ?? []).map((/** @type {any} */ item) =>
+    String(item.url),
+  );
   for (const { name, pattern } of SCENE_FILES) {
     if (!requests.some((url) => pattern.test(new URL(url).pathname))) problems.push(`${name} was not requested`);
   }
@@ -46,13 +49,17 @@ export function checkReports(dir = REPORTS) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const { reports, runs } = checkReports();
   if (!runs.length) {
-    console.error(`No Lighthouse report of /?scene=force among ${reports} reports in ${REPORTS}. Did \`lhci autorun\` run?`);
+    console.error(
+      `No Lighthouse report of /?scene=force among ${reports} reports in ${REPORTS}. Did \`lhci autorun\` run?`,
+    );
     process.exit(1);
   }
   let failed = false;
   for (const { name, problems } of runs) {
     if (problems.length) failed = true;
-    console.log(`${problems.length ? 'FAIL' : 'ok  '} ${name}${problems.length ? `: ${problems.join('; ')}` : ': the scene drew its first frame and its files were requested'}`);
+    console.log(
+      `${problems.length ? 'FAIL' : 'ok  '} ${name}${problems.length ? `: ${problems.join('; ')}` : ': the scene drew its first frame and its files were requested'}`,
+    );
   }
   if (failed) process.exit(1);
 }

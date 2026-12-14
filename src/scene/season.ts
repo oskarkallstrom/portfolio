@@ -14,6 +14,7 @@ export interface SeasonInfo {
 export function seasonFor(date: Date): SeasonInfo {
   const month = date.getMonth();
   const day = date.getDate();
-  const season: Season = month === 11 || month <= 1 ? 'winter' : month <= 4 ? 'spring' : month <= 7 ? 'summer' : 'autumn';
+  const season: Season =
+    month === 11 || month <= 1 ? 'winter' : month <= 4 ? 'spring' : month <= 7 ? 'summer' : 'autumn';
   return { season, advent: month === 11 || (month === 0 && day <= 13) };
 }

@@ -24,21 +24,26 @@ function recordStills(page: Page): string[] {
 /** The still image's file as the page shows it, and how many colours a strip at the window's left edge has: one
  *  for a plain page background, many for the image. */
 async function shown(page: Page) {
-  const background = await page.locator('.scene-still').evaluate((element) => getComputedStyle(element).backgroundImage);
+  const background = await page
+    .locator('.scene-still')
+    .evaluate((element) => getComputedStyle(element).backgroundImage);
   const match = background.match(/\/_astro\/(day|night)-(tall|mid|wide)\./);
   const strip = await page.screenshot({ clip: { x: 0, y: 200, width: 12, height: 300 } });
-  const colours = await page.evaluate(async (url) => {
-    const picture = new Image();
-    picture.src = url;
-    await picture.decode();
-    const canvas = Object.assign(document.createElement('canvas'), { width: picture.width, height: picture.height });
-    const context = canvas.getContext('2d')!;
-    context.drawImage(picture, 0, 0);
-    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    const found = new Set<number>();
-    for (let i = 0; i < data.length; i += 4) found.add((data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!);
-    return found.size;
-  }, `data:image/png;base64,${strip.toString('base64')}`);
+  const colours = await page.evaluate(
+    async (url) => {
+      const picture = new Image();
+      picture.src = url;
+      await picture.decode();
+      const canvas = Object.assign(document.createElement('canvas'), { width: picture.width, height: picture.height });
+      const context = canvas.getContext('2d')!;
+      context.drawImage(picture, 0, 0);
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      const found = new Set<number>();
+      for (let i = 0; i < data.length; i += 4) found.add((data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!);
+      return found.size;
+    },
+    `data:image/png;base64,${strip.toString('base64')}`,
+  );
   return { file: match ? `${match[1]}-${match[2]}` : background, colours };
 }
 
@@ -50,7 +55,12 @@ test('still image follows the theme and downloads once', async ({ browser, baseU
       const mode = scheme === 'light' ? 'day' : 'night';
       const other = scheme === 'light' ? 'night' : 'day';
       for (const javaScript of [true, false]) {
-        const context = await browser.newContext({ baseURL, colorScheme: scheme, viewport: size, javaScriptEnabled: javaScript });
+        const context = await browser.newContext({
+          baseURL,
+          colorScheme: scheme,
+          viewport: size,
+          javaScriptEnabled: javaScript,
+        });
         const page = await context.newPage();
         const files = recordStills(page);
         for (const { name, path } of PAGES) {
@@ -58,7 +68,9 @@ test('still image follows the theme and downloads once', async ({ browser, baseU
           files.length = 0;
           await page.goto(path, { waitUntil: 'networkidle' });
           // Chromium shows AVIF; browsers that can't get the WebP.
-          expect(files, `only the ${mode} version in the ${size.shape} shape is downloaded on ${where}`).toEqual([`${mode}-${size.shape}.avif`]);
+          expect(files, `only the ${mode} version in the ${size.shape} shape is downloaded on ${where}`).toEqual([
+            `${mode}-${size.shape}.avif`,
+          ]);
           const before = await shown(page);
           expect(before.file, `${where} shows the ${mode} version`).toBe(`${mode}-${size.shape}`);
           expect(before.colours, `the image is drawn on ${where}`).toBeGreaterThan(20);
@@ -66,8 +78,13 @@ test('still image follows the theme and downloads once', async ({ browser, baseU
           if (!javaScript) continue;
           await page.locator('[data-theme-toggle]').click();
           await page.waitForLoadState('networkidle');
-          await expect.poll(async () => (await shown(page)).file, `${where}: the switch changes the image`).toBe(`${other}-${size.shape}`);
-          expect(files, `${where}: the switch downloads the other version, once`).toEqual([`${mode}-${size.shape}.avif`, `${other}-${size.shape}.avif`]);
+          await expect
+            .poll(async () => (await shown(page)).file, `${where}: the switch changes the image`)
+            .toBe(`${other}-${size.shape}`);
+          expect(files, `${where}: the switch downloads the other version, once`).toEqual([
+            `${mode}-${size.shape}.avif`,
+            `${other}-${size.shape}.avif`,
+          ]);
           expect((await shown(page)).colours, `the ${other} image is drawn on ${where}`).toBeGreaterThan(20);
           // Back to the device setting for the next page.
           await page.evaluate(() => window.localStorage.clear());
@@ -78,7 +95,10 @@ test('still image follows the theme and downloads once', async ({ browser, baseU
   }
 
   // A returning visitor whose saved choice differs from the device setting gets only the chosen version.
-  for (const [scheme, saved, mode] of [['light', 'dark', 'night'], ['dark', 'light', 'day']] as const) {
+  for (const [scheme, saved, mode] of [
+    ['light', 'dark', 'night'],
+    ['dark', 'light', 'day'],
+  ] as const) {
     const context = await browser.newContext({ baseURL, colorScheme: scheme, viewport: { width: 1280, height: 800 } });
     await context.addInitScript((theme) => window.localStorage.setItem('theme', theme), saved);
     const page = await context.newPage();

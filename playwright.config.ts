@@ -12,7 +12,10 @@ const TIMING = /@timing/;
 
 // --enable-unsafe-swiftshader: the test browser has no graphics card, and some Chrome versions refuse WebGL on
 // the software renderer (SwiftShader) without it. The scene's tests force the scene on with `?scene=force`.
-const chromium = { ...devices['Desktop Chrome'], launchOptions: { executablePath, args: ['--enable-unsafe-swiftshader'] } };
+const chromium = {
+  ...devices['Desktop Chrome'],
+  launchOptions: { executablePath, args: ['--enable-unsafe-swiftshader'] },
+};
 
 export default defineConfig({
   testDir: './tests',

@@ -4,15 +4,31 @@ import { expect, test, type Page } from '@playwright/test';
 import { PAGES } from './helpers';
 
 const PALETTE = {
-  light: { bg: '#f1f3ef', panel: '#e7ebe5', raised: '#dce2db', text: '#0e1712', muted: '#3b4640', accent: '#0c4d36', line: '#c9d1ca' },
-  dark: { bg: '#0a0e13', panel: '#0f151c', raised: '#16202a', text: '#d9e2ea', muted: '#bcc3cb', accent: '#5fe3b5', line: '#1e2833' },
+  light: {
+    bg: '#f1f3ef',
+    panel: '#e7ebe5',
+    raised: '#dce2db',
+    text: '#0e1712',
+    muted: '#3b4640',
+    accent: '#0c4d36',
+    line: '#c9d1ca',
+  },
+  dark: {
+    bg: '#0a0e13',
+    panel: '#0f151c',
+    raised: '#16202a',
+    text: '#d9e2ea',
+    muted: '#bcc3cb',
+    accent: '#5fe3b5',
+    line: '#1e2833',
+  },
 } as const;
 
 /** The frosted glass the owner chose on 2026-12-10 (SPEC.md, "The look"): how opaque it is, and its backdrop filter
  *  (the blur halved to 8px the same day, in `claude/thinner-glass`). */
 const GLASS = { light: 0.76, dark: 0.75, filter: 'blur(8px) saturate(1.7)' } as const;
 
-const SERIF ='"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
+const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
 const SANS = 'system-ui, sans-serif';
 /** Headings and the design's display lines, set in the serif stack (see SPEC.md, "The look"). */
 const SERIF_LINES = 'h1, h2, h3, h4, h5, h6, .role, .monogram, .key-skills, .company, .languages dd, figcaption';
@@ -57,17 +73,20 @@ function sameRgb(actual: Rgba, expected: Rgba) {
 }
 
 async function computed(page: Page, selector: string, property: string): Promise<string[]> {
-  return page.locator(selector).evaluateAll(
-    (elements, name) => elements.map((element) => getComputedStyle(element).getPropertyValue(name)),
-    property,
-  );
+  return page
+    .locator(selector)
+    .evaluateAll(
+      (elements, name) => elements.map((element) => getComputedStyle(element).getPropertyValue(name)),
+      property,
+    );
 }
 
 for (const theme of THEMES) {
   test(`palette, fonts and glass match the design (${theme.label} theme)`, async ({ page }) => {
     const fontRequests: string[] = [];
     page.on('request', (request) => {
-      if (request.resourceType() === 'font' || /\.(woff2?|ttf|otf|eot)(\?|$)/i.test(request.url())) fontRequests.push(request.url());
+      if (request.resourceType() === 'font' || /\.(woff2?|ttf|otf|eot)(\?|$)/i.test(request.url()))
+        fontRequests.push(request.url());
     });
     await page.emulateMedia({ colorScheme: theme.device });
     if (theme.saved) await page.addInitScript((value) => localStorage.setItem('theme', value), theme.saved);
@@ -80,7 +99,10 @@ for (const theme of THEMES) {
         const tokens = await page.evaluate(() => {
           const style = getComputedStyle(document.documentElement);
           return Object.fromEntries(
-            ['bg', 'panel', 'raised', 'text', 'muted', 'accent', 'line'].map((token) => [token, style.getPropertyValue(`--${token}`).trim().toLowerCase()]),
+            ['bg', 'panel', 'raised', 'text', 'muted', 'accent', 'line'].map((token) => [
+              token,
+              style.getPropertyValue(`--${token}`).trim().toLowerCase(),
+            ]),
           );
         });
         expect(tokens, `${name} colour tokens`).toEqual(palette);
@@ -91,7 +113,10 @@ for (const theme of THEMES) {
           const values = await computed(page, selector, property);
           expect(values.length, `${what} (${selector}) on ${name}`).toBeGreaterThan(0);
           for (const value of values) {
-            expect(sameRgb(parseColor(value), hex(expected)), `${what} on ${name}: ${value} should be ${expected}`).toBe(true);
+            expect(
+              sameRgb(parseColor(value), hex(expected)),
+              `${what} on ${name}: ${value} should be ${expected}`,
+            ).toBe(true);
           }
         };
         await check('body', 'background-color', palette.bg, 'page background');
@@ -120,12 +145,18 @@ for (const theme of THEMES) {
         expect(cards.length, `cards on ${name}`).toBeGreaterThan(1);
         for (const [index, card] of cards.entries()) {
           const colour = parseColor(card.background);
-          expect(sameRgb(colour, hex(palette.panel)), `card ${index + 1} on ${name} is the panel colour: ${card.background}`).toBe(true);
+          expect(
+            sameRgb(colour, hex(palette.panel)),
+            `card ${index + 1} on ${name} is the panel colour: ${card.background}`,
+          ).toBe(true);
           expect(colour.a, `card ${index + 1} on ${name} is see-through`).toBeLessThan(1);
           expect(colour.a, `card ${index + 1} on ${name} is not invisible`).toBeGreaterThan(0);
           expect(card.filter, `card ${index + 1} on ${name} blurs what's behind it`).toMatch(/blur\(\s*[1-9]/);
           // The glass the owner chose: its opacity in this theme, its filter, and its light (a rim and a shadow).
-          expect(colour.a, `card ${index + 1} on ${name} is ${theme.opacity * 100}% opaque`).toBeCloseTo(theme.opacity, 2);
+          expect(colour.a, `card ${index + 1} on ${name} is ${theme.opacity * 100}% opaque`).toBeCloseTo(
+            theme.opacity,
+            2,
+          );
           expect(card.filter, `card ${index + 1} on ${name} has the chosen filter`).toBe(GLASS.filter);
           expect(card.rim, `card ${index + 1} on ${name} has a lit rim`).toMatch(/^linear-gradient\(/);
           expect(card.shadow, `card ${index + 1} on ${name} has a shadow`).not.toBe('none');
@@ -141,9 +172,17 @@ for (const theme of THEMES) {
         const texts = await page.evaluate((serifLines) => {
           const result: { text: string; serif: boolean; family: string }[] = [];
           for (const element of document.body.querySelectorAll('*')) {
-            const own = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent ?? '').join('').trim();
+            const own = [...element.childNodes]
+              .filter((node) => node.nodeType === Node.TEXT_NODE)
+              .map((node) => node.textContent ?? '')
+              .join('')
+              .trim();
             if (!own || !(element as HTMLElement).offsetParent) continue;
-            result.push({ text: own.slice(0, 40), serif: Boolean(element.closest(serifLines)), family: getComputedStyle(element).fontFamily });
+            result.push({
+              text: own.slice(0, 40),
+              serif: Boolean(element.closest(serifLines)),
+              family: getComputedStyle(element).fontFamily,
+            });
           }
           return result;
         }, SERIF_LINES);
@@ -154,16 +193,26 @@ for (const theme of THEMES) {
             ['hgroup h1', 'hgroup .role'].map((selector) =>
               page.locator(selector).evaluate((element) => {
                 const style = getComputedStyle(element);
-                return { size: style.fontSize, style: style.fontStyle, top: element.getBoundingClientRect().top, bottom: element.getBoundingClientRect().bottom };
+                return {
+                  size: style.fontSize,
+                  style: style.fontStyle,
+                  top: element.getBoundingClientRect().top,
+                  bottom: element.getBoundingClientRect().bottom,
+                };
               }),
             ),
           );
           expect(roleStyle?.style, 'the headline is italic').toBe('italic');
           expect(nameStyle?.style, 'the name is upright').toBe('normal');
           expect(roleStyle?.size, 'the headline is the size of the name').toBe(nameStyle?.size);
-          expect((roleStyle?.top ?? 0) - (nameStyle?.bottom ?? 0), 'the headline sits right under the name').toBeLessThan(8);
+          expect(
+            (roleStyle?.top ?? 0) - (nameStyle?.bottom ?? 0),
+            'the headline sits right under the name',
+          ).toBeLessThan(8);
         }
-        const wrong = texts.filter((text) => text.family !== (text.serif ? SERIF : SANS)).map((text) => `"${text.text}": ${text.family}`);
+        const wrong = texts
+          .filter((text) => text.family !== (text.serif ? SERIF : SANS))
+          .map((text) => `"${text.text}": ${text.family}`);
         expect(wrong, `text in the wrong font on ${name}`).toEqual([]);
         expect(await page.evaluate(() => document.fonts.size), `no web fonts declared on ${name}`).toBe(0);
       });
@@ -188,14 +237,21 @@ test('the glass has no light in print or in high-contrast mode', async ({ page }
     await page.goto(path);
     const onScreen = await light();
     expect(onScreen.length, `glass on ${name}`).toBeGreaterThan(1);
-    expect(onScreen.every((card) => card.shadow !== 'none' && card.rim !== 'none' && card.sheen !== 'none'), `${name} has the light on screen`).toBe(true);
+    expect(
+      onScreen.every((card) => card.shadow !== 'none' && card.rim !== 'none' && card.sheen !== 'none'),
+      `${name} has the light on screen`,
+    ).toBe(true);
     for (const [label, media] of [
       ['print', { media: 'print', forcedColors: 'none' }],
       ['high-contrast mode', { media: 'screen', forcedColors: 'active' }],
     ] as const) {
       await page.emulateMedia(media);
       for (const [index, card] of (await light()).entries()) {
-        expect(card, `card ${index + 1} on ${name} in ${label}`).toEqual({ shadow: 'none', rim: 'none', sheen: 'none' });
+        expect(card, `card ${index + 1} on ${name} in ${label}`).toEqual({
+          shadow: 'none',
+          rim: 'none',
+          sheen: 'none',
+        });
       }
     }
   }

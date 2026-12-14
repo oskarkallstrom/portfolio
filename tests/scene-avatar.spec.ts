@@ -15,7 +15,9 @@ const HEAD = /\/_astro\/head\.[\w-]+\.glb$/;
 
 /** The head model's approved fingerprint (src/assets/personal/approved.json). */
 function approvedHead() {
-  const { files } = JSON.parse(readFileSync('src/assets/personal/approved.json', 'utf8')) as { files: { file: string; sha256: string }[] };
+  const { files } = JSON.parse(readFileSync('src/assets/personal/approved.json', 'utf8')) as {
+    files: { file: string; sha256: string }[];
+  };
   const heads = files.filter(({ file }) => file === 'head.glb');
   expect(heads, 'approved.json lists the head model').toHaveLength(1);
   return heads[0]!;
@@ -26,16 +28,26 @@ function recordHead(page: Page) {
   const found: { url: string; body: Promise<Buffer | null> }[] = [];
   page.on('request', (request) => {
     if (!HEAD.test(new URL(request.url()).pathname)) return;
-    found.push({ url: request.url(), body: request.response().then((response) => response?.body() ?? null, () => null) });
+    found.push({
+      url: request.url(),
+      body: request.response().then(
+        (response) => response?.body() ?? null,
+        () => null,
+      ),
+    });
   });
   return found;
 }
 
 /** Scrolls the page to a scroll progress (0 at the top, 1 at the bottom). */
 const scrollTo = (page: Page, progress: number) =>
-  page.evaluate((p) => window.scrollTo(0, Math.ceil(p * (document.documentElement.scrollHeight - window.innerHeight))), progress);
+  page.evaluate(
+    (p) => window.scrollTo(0, Math.ceil(p * (document.documentElement.scrollHeight - window.innerHeight))),
+    progress,
+  );
 
-const progressOf = (page: Page) => page.evaluate(() => window.scrollY / (document.documentElement.scrollHeight - window.innerHeight));
+const progressOf = (page: Page) =>
+  page.evaluate(() => window.scrollY / (document.documentElement.scrollHeight - window.innerHeight));
 
 test.describe.configure({ timeout: 240_000 });
 
@@ -59,7 +71,9 @@ test('head model loads late, once, and falls back to the stand-in head', async (
     await scrollTo(page, ROOM_AT);
     expect(await progressOf(page), 'scrolled to the room').toBeGreaterThanOrEqual(ROOM_AT);
     await expect.poll(() => requests.length, { message: 'requested at the room' }).toBe(1);
-    await expect(sceneCanvas(page), 'the model is on the figure').toHaveAttribute('data-head', 'model', { timeout: 60_000 });
+    await expect(sceneCanvas(page), 'the model is on the figure').toHaveAttribute('data-head', 'model', {
+      timeout: 60_000,
+    });
 
     // Scrolling on, back up and down again asks for nothing more.
     for (const progress of [1, 0, 1, ROOM_AT]) {
@@ -89,7 +103,8 @@ test('head model loads late, once, and falls back to the stand-in head', async (
     await expect(sceneCanvas(page)).toHaveAttribute('data-head', 'model', { timeout: 60_000 });
     const timing = await page.evaluate(() => ({
       firstFrame: performance.getEntriesByName('scene-first-frame')[0]?.startTime ?? -1,
-      model: performance.getEntriesByType('resource').find((entry) => /\/_astro\/head\./.test(entry.name))?.startTime ?? -1,
+      model:
+        performance.getEntriesByType('resource').find((entry) => /\/_astro\/head\./.test(entry.name))?.startTime ?? -1,
     }));
     expect(timing.firstFrame, 'the first frame was drawn').toBeGreaterThan(0);
     expect(timing.model, 'the model is asked for after the first frame').toBeGreaterThanOrEqual(timing.firstFrame);
@@ -124,7 +139,11 @@ test('head model loads late, once, and falls back to the stand-in head', async (
       await expect(sceneCanvas(page), `the stand-in head stays: ${failure}`).toHaveAttribute('data-head', 'stand-in');
       await expect(sceneCanvas(page), `the scene goes on: ${failure}`).toHaveAttribute('data-shown', '');
       await expect(pauseButton(page)).toBeVisible();
-      expect(await storageEntries(page), `nothing stored: ${failure}`).toEqual({ local: [], session: [], indexedDB: 0 });
+      expect(await storageEntries(page), `nothing stored: ${failure}`).toEqual({
+        local: [],
+        session: [],
+        indexedDB: 0,
+      });
       expect(errors, `no error: ${failure}`).toEqual([]);
       await context.close();
     });

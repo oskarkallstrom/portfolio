@@ -6,7 +6,20 @@
 // The browser parts of these criteria come with the scene on About in PR 3d.
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { Box3, BufferAttribute, BufferGeometry, InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight, Scene, Texture, Vector3, type Object3D } from 'three';
+import {
+  Box3,
+  BufferAttribute,
+  BufferGeometry,
+  InstancedMesh,
+  Mesh,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  PointLight,
+  Scene,
+  Texture,
+  Vector3,
+  type Object3D,
+} from 'three';
 import { createArt, type Art, type ArtRenderer, type EnvironmentBaker, type Pointer } from '../src/scene/art';
 import { DETAIL, detailFor, pixelRatioFor, type Detail } from '../src/scene/detail';
 import { takeBatch, VERTICES_PER_FRAME, weight } from '../src/scene/engine';
@@ -43,7 +56,8 @@ const recordingCanvas = (texts: string[]): MakeCanvas => {
     const context = new Proxy({} as Record<PropertyKey, unknown>, {
       get(target, key) {
         if (key === 'fillText' || key === 'strokeText') return record;
-        if (key === 'createLinearGradient' || key === 'createRadialGradient' || key === 'createConicGradient') return () => ({ addColorStop() {} });
+        if (key === 'createLinearGradient' || key === 'createRadialGradient' || key === 'createConicGradient')
+          return () => ({ addColorStop() {} });
         if (key === 'createPattern') return () => ({});
         if (key === 'measureText') return () => ({ width: 10 });
         if (key in target) return target[key];
@@ -54,7 +68,10 @@ const recordingCanvas = (texts: string[]): MakeCanvas => {
         return true;
       },
     });
-    return { canvas: { width, height } as HTMLCanvasElement, g: context as unknown as CanvasRenderingContext2D } satisfies Canvas2D;
+    return {
+      canvas: { width, height } as HTMLCanvasElement,
+      g: context as unknown as CanvasRenderingContext2D,
+    } satisfies Canvas2D;
   };
 };
 
@@ -62,7 +79,13 @@ interface FakeRenderer extends ArtRenderer {
   renders: number;
 }
 const fakeRenderer = (): FakeRenderer =>
-  ({ capabilities: { getMaxAnisotropy: () => 8 }, shadowMap: {}, toneMapping: 0, toneMappingExposure: 1, renders: 0 }) as unknown as FakeRenderer;
+  ({
+    capabilities: { getMaxAnisotropy: () => 8 },
+    shadowMap: {},
+    toneMapping: 0,
+    toneMappingExposure: 1,
+    renders: 0,
+  }) as unknown as FakeRenderer;
 
 const fakeEnvironment = (): EnvironmentBaker & { bakes: number } => ({
   bakes: 0,
@@ -85,12 +108,24 @@ interface Built {
   texts: string[];
 }
 
-function build(look: { season: Season; advent: boolean; light: boolean }, detail: Detail, data: MapData = map()): Built {
+function build(
+  look: { season: Season; advent: boolean; light: boolean },
+  detail: Detail,
+  data: MapData = map(),
+): Built {
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1440 / 900, 0.1, 6000);
   const renderer = fakeRenderer();
   const texts: string[] = [];
-  const setup = createArt({ ...look, renderer, scene, camera, detail, environment: fakeEnvironment(), makeCanvas: recordingCanvas(texts) });
+  const setup = createArt({
+    ...look,
+    renderer,
+    scene,
+    camera,
+    detail,
+    environment: fakeEnvironment(),
+    makeCanvas: recordingCanvas(texts),
+  });
   let step = setup.next();
   while (!step.done) step = setup.next();
   const art = step.value;
@@ -118,18 +153,24 @@ const render = (scene: Scene, camera: PerspectiveCamera) => {
  *  (meshes, lights and particles) or their colours, in the place or the colour of any copy (trees,
  *  cars, buses, pedestrians), or in the object's own place in the world. */
 const counts = (scene: Scene) => {
-  let meshes = 0, vertices = 0, bad = 0;
+  let meshes = 0,
+    vertices = 0,
+    bad = 0;
   scene.updateMatrixWorld(true);
   scene.traverse((ob: Object3D) => {
     const geometry = (ob as { geometry?: BufferGeometry }).geometry;
     const position = geometry?.attributes.position;
-    if (ob instanceof Mesh && position) { meshes++; vertices += position.count; }
+    if (ob instanceof Mesh && position) {
+      meshes++;
+      vertices += position.count;
+    }
     const colour = geometry?.attributes.color;
     const copies = ob instanceof InstancedMesh ? ob : null;
     const ok =
       (!position || finite(position.array)) &&
       (!colour || finite(colour.array)) &&
-      (!copies || (finite(copies.instanceMatrix.array) && (!copies.instanceColor || finite(copies.instanceColor.array)))) &&
+      (!copies ||
+        (finite(copies.instanceMatrix.array) && (!copies.instanceColor || finite(copies.instanceColor.array)))) &&
       finite(ob.matrixWorld.elements);
     if (!ok) bad++;
   });
@@ -138,16 +179,32 @@ const counts = (scene: Scene) => {
 
 // ---------- the independent "inside a building" check, from the design's smoke test ----------
 
-interface Footprint { pts: [number, number][]; top: number; bb: [number, number, number, number] }
+interface Footprint {
+  pts: [number, number][];
+  top: number;
+  bb: [number, number, number, number];
+}
 const footprints = (data: MapData): Footprint[] => {
   const box = (pts: [number, number][]): Footprint['bb'] => {
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (const [x, z] of pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
+    let x0 = Infinity,
+      z0 = Infinity,
+      x1 = -Infinity,
+      z1 = -Infinity;
+    for (const [x, z] of pts) {
+      x0 = Math.min(x0, x);
+      z0 = Math.min(z0, z);
+      x1 = Math.max(x1, x);
+      z1 = Math.max(z1, z);
+    }
     return [x0, z0, x1, z1];
   };
   const area = (pts: [number, number][]) => {
     let a = 0;
-    for (let i = 0; i < pts.length; i++) { const p = pts[i]!, q = pts[(i + 1) % pts.length]!; a += p[0] * q[1] - q[0] * p[1]; }
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i]!,
+        q = pts[(i + 1) % pts.length]!;
+      a += p[0] * q[1] - q[0] * p[1];
+    }
     return Math.abs(a / 2);
   };
   const list = data.b.map((r) => {
@@ -161,7 +218,10 @@ const footprints = (data: MapData): Footprint[] => {
   // The house on the made-up street, from its frame: 24 m along the street, 14 m deep, 22 m high.
   const { c, n } = data.house!;
   const th = Math.atan2(n[0], n[1]);
-  const at = (lx: number, lz: number): [number, number] => [c[0] + Math.cos(th) * lx + Math.sin(th) * lz, c[1] - Math.sin(th) * lx + Math.cos(th) * lz];
+  const at = (lx: number, lz: number): [number, number] => [
+    c[0] + Math.cos(th) * lx + Math.sin(th) * lz,
+    c[1] - Math.sin(th) * lx + Math.cos(th) * lz,
+  ];
   const house = [at(-12, 0), at(12, 0), at(12, -14), at(-12, -14)];
   list.push({ pts: house, top: 22 + 6, bb: box(house) });
   return list;
@@ -169,13 +229,16 @@ const footprints = (data: MapData): Footprint[] => {
 const insidePolygon = (x: number, z: number, r: [number, number][]) => {
   let c = false;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const a = r[i]!, b = r[j]!;
+    const a = r[i]!,
+      b = r[j]!;
     if (a[1] > z !== b[1] > z && x < a[0] + ((z - a[1]) * (b[0] - a[0])) / (b[1] - a[1])) c = !c;
   }
   return c;
 };
 const buildingCheck = (data: MapData) => {
-  const cell = 50, grid = new Map<number, Footprint[]>(), key = (i: number, j: number) => i * 100003 + j;
+  const cell = 50,
+    grid = new Map<number, Footprint[]>(),
+    key = (i: number, j: number) => i * 100003 + j;
   for (const b of footprints(data))
     for (let i = Math.floor(b.bb[0] / cell); i <= Math.floor(b.bb[2] / cell); i++)
       for (let j = Math.floor(b.bb[1] / cell); j <= Math.floor(b.bb[3] / cell); j++) {
@@ -195,7 +258,15 @@ const buildingCheck = (data: MapData) => {
 
 const NO_MOUSE: Pointer = { has: false, nx: 0, ny: 0 };
 /** No mouse, and the mouse in each corner of the window: the lean at its extremes. */
-const POINTERS: Pointer[] = [NO_MOUSE, ...[[-1, -1], [-1, 1], [1, -1], [1, 1]].map(([nx, ny]) => ({ has: true, nx: nx!, ny: ny! }))];
+const POINTERS: Pointer[] = [
+  NO_MOUSE,
+  ...[
+    [-1, -1],
+    [-1, 1],
+    [1, -1],
+    [1, 1],
+  ].map(([nx, ny]) => ({ has: true, nx: nx!, ny: ny! })),
+];
 
 // ---------- the tests ----------
 
@@ -214,7 +285,9 @@ test.describe('scene smoke test', () => {
           // Lamps sit straight on the scene, as in the design.
           // (Checked as one number: handing the scene itself to expect() would copy all of it.)
           let nested = 0;
-          scene.traverse((ob) => { if (ob instanceof PointLight && ob.parent !== scene) nested++; });
+          scene.traverse((ob) => {
+            if (ob instanceof PointLight && ob.parent !== scene) nested++;
+          });
           expect(nested, `${what}: point lights under another object`).toBe(0);
           // The whole scroll, then a run with time passing, a switch between day and night, and the fade.
           for (let s = 0; s <= 1.0001; s += 0.05) {
@@ -222,9 +295,15 @@ test.describe('scene smoke test', () => {
             render(scene, camera);
           }
           let t = 0;
-          for (let k = 0; k < 120; k++) { t += 0.033; art.update(t, k / 120, 0.033, NO_MOUSE); }
+          for (let k = 0; k < 120; k++) {
+            t += 0.033;
+            art.update(t, k / 120, 0.033, NO_MOUSE);
+          }
           art.recolor({ season, advent, light: !light });
-          for (let k = 0; k < 90; k++) { t += 0.033; art.update(t, 1, 0.033, POINTERS[1]!); }
+          for (let k = 0; k < 90; k++) {
+            t += 0.033;
+            art.update(t, 1, 0.033, POINTERS[1]!);
+          }
           render(scene, camera);
           const n = counts(scene);
           expect(n.bad, `${what}: shapes with a NaN`).toBe(0);
@@ -263,7 +342,8 @@ test.describe('scene smoke test', () => {
       const { art, camera } = build({ season: 'winter', advent: true, light: false }, detail);
       // Every point of the path from the top (0) to the window (1), all the way round the orbit.
       let samples = 0;
-      const found: string[] = [], notFinite: string[] = [];
+      const found: string[] = [],
+        notFinite: string[] = [];
       for (const ptr of POINTERS)
         for (let s = 0; s <= 1.00001; s += 0.0025)
           for (let t = 0; t < (2 * Math.PI) / 0.016 + 1; t += 6) {
@@ -279,8 +359,12 @@ test.describe('scene smoke test', () => {
       expect(notFinite, 'camera with a NaN').toEqual([]);
       // A jump from the bottom to the top and back, eased the way the page eases the scroll.
       for (const ptr of POINTERS)
-        for (const [from, to] of [[1, 0], [0, 1]] as const) {
-          let eased: number = from, t = 0;
+        for (const [from, to] of [
+          [1, 0],
+          [0, 1],
+        ] as const) {
+          let eased: number = from,
+            t = 0;
           for (let k = 0; k < 200; k++) {
             t += 0.033;
             eased += (to - eased) * 0.08;
@@ -297,7 +381,9 @@ test.describe('scene smoke test', () => {
     const look = { season: 'winter', advent: true, light: false } as const;
     const probe = build(look, 'low');
     probe.art.update(0, 0.05, 0, NO_MOUSE);
-    const { x, y, z } = probe.camera.position, r = 30, roof = y + 30;
+    const { x, y, z } = probe.camera.position,
+      r = 30,
+      roof = y + 30;
     probe.art.dispose();
     const data = map();
     data.b.push([roof, 0, 8, 0, [x - r, z - r, x + r, z - r, x + r, z + r, x - r, z + r]]);
@@ -311,16 +397,24 @@ test.describe('scene smoke test', () => {
           art.update(t, s, 0, ptr);
           if (!inTower()) continue;
           over++;
-          if (camera.position.y < roof && below.length < 5) below.push(`s=${s.toFixed(3)} t=${t} y=${camera.position.y.toFixed(1)}`);
+          if (camera.position.y < roof && below.length < 5)
+            below.push(`s=${s.toFixed(3)} t=${t} y=${camera.position.y.toFixed(1)}`);
         }
     // The same after a jump, with the lift easing over time.
-    for (const [from, to] of [[0.3, 0], [0, 0.3]] as const) {
-      let eased: number = from, t = 0;
+    for (const [from, to] of [
+      [0.3, 0],
+      [0, 0.3],
+    ] as const) {
+      let eased: number = from,
+        t = 0;
       for (let k = 0; k < 200; k++) {
         t += 0.033;
         eased += (to - eased) * 0.08;
         art.update(t, eased, 0.033, NO_MOUSE);
-        if (inTower()) { over++; if (camera.position.y < roof && below.length < 5) below.push(`jump ${from}→${to} frame ${k}`); }
+        if (inTower()) {
+          over++;
+          if (camera.position.y < roof && below.length < 5) below.push(`jump ${from}→${to} frame ${k}`);
+        }
       }
     }
     expect(over, 'samples over the made-up tower').toBeGreaterThan(100);
@@ -332,16 +426,28 @@ test.describe('scene smoke test', () => {
     for (const detail of ['full', 'low'] as const) {
       const { art, scene } = build({ season: 'summer', advent: false, light: true }, detail);
       const instanced: InstancedMesh[] = [];
-      scene.traverse((ob) => { if (ob instanceof InstancedMesh) instanced.push(ob); });
+      scene.traverse((ob) => {
+        if (ob instanceof InstancedMesh) instanced.push(ob);
+      });
       art.update(1, 0, 0.033, NO_MOUSE);
-      const movers = art.world.movers.map((m) => m.p), peds = art.world.peds.map((q) => q.p);
+      const movers = art.world.movers.map((m) => m.p),
+        peds = art.world.peds.map((q) => q.p);
       const before = instanced.map((ob) => Float32Array.from(ob.instanceMatrix.array));
       art.update(1.033, 0, 0.033, NO_MOUSE);
       expect(art.world.movers.length).toBeGreaterThan(0);
       expect(art.world.peds.length).toBeGreaterThan(0);
-      expect(art.world.movers.every((m, i) => Number.isFinite(m.p) && m.p !== movers[i]), `${detail}: every vehicle moved`).toBe(true);
-      expect(art.world.peds.every((q, i) => Number.isFinite(q.p) && q.p !== peds[i]), `${detail}: every pedestrian moved`).toBe(true);
-      expect(instanced.every((ob) => finite(ob.instanceMatrix.array)), `${detail}: every copy has a place`).toBe(true);
+      expect(
+        art.world.movers.every((m, i) => Number.isFinite(m.p) && m.p !== movers[i]),
+        `${detail}: every vehicle moved`,
+      ).toBe(true);
+      expect(
+        art.world.peds.every((q, i) => Number.isFinite(q.p) && q.p !== peds[i]),
+        `${detail}: every pedestrian moved`,
+      ).toBe(true);
+      expect(
+        instanced.every((ob) => finite(ob.instanceMatrix.array)),
+        `${detail}: every copy has a place`,
+      ).toBe(true);
       const changed = instanced.filter((ob, i) => ob.instanceMatrix.array.some((v, j) => v !== before[i]![j]));
       // Car bodies, car cabins, buses, bus windows and pedestrians.
       expect(changed.length, `${detail}: moving instanced shapes`).toBe(5);
@@ -351,9 +457,17 @@ test.describe('scene smoke test', () => {
 
   test('each detail setting stays within its limits', () => {
     // The full setting is the design; the low setting is the owner's limits (SPEC: "Detail settings").
-    expect(DETAIL.full).toMatchObject({ trees: DESIGN.trees, pedestrians: DESIGN.pedestrians, shadows: true, maxPixelRatio: 1.75 });
+    expect(DETAIL.full).toMatchObject({
+      trees: DESIGN.trees,
+      pedestrians: DESIGN.pedestrians,
+      shadows: true,
+      maxPixelRatio: 1.75,
+    });
     expect(DETAIL.full.cars + DETAIL.full.buses).toBe(DESIGN.vehicles);
-    const limits = { full: { trees: 2636, vehicles: 128, pedestrians: 280, pixelRatio: 1.75 }, low: { trees: 900, vehicles: 40, pedestrians: 90, pixelRatio: 1.25 } };
+    const limits = {
+      full: { trees: 2636, vehicles: 128, pedestrians: 280, pixelRatio: 1.75 },
+      low: { trees: 900, vehicles: 40, pedestrians: 90, pixelRatio: 1.25 },
+    };
     for (const detail of ['full', 'low'] as const) {
       const limit = limits[detail];
       const { art, scene, renderer } = build({ season: 'autumn', advent: false, light: true }, detail);
@@ -367,13 +481,25 @@ test.describe('scene smoke test', () => {
       const shadows = detail === 'full';
       expect(renderer.shadowMap.enabled, `${detail} shadows`).toBe(shadows);
       let casting = 0;
-      scene.traverse((ob) => { if ('shadow' in ob && ob.castShadow) casting++; });
+      scene.traverse((ob) => {
+        if ('shadow' in ob && ob.castShadow) casting++;
+      });
       expect(casting > 0, `${detail}: a light casts shadows`).toBe(shadows);
       expect(art.dpr).toBe(limit.pixelRatio);
       for (const screen of [1, 1.5, 2, 3, 4])
-        for (const [w, h] of [[360, 780], [768, 1024], [1280, 800], [1440, 900], [2560, 1440], [3840, 2160]] as const)
+        for (const [w, h] of [
+          [360, 780],
+          [768, 1024],
+          [1280, 800],
+          [1440, 900],
+          [2560, 1440],
+          [3840, 2160],
+        ] as const)
           for (const quality of [1, 0.85, 0.7, 0.55])
-            expect(pixelRatioFor(screen, quality, art.dpr, w, h, art.budget), `${detail} at ${w}×${h}, screen ${screen}`).toBeLessThanOrEqual(limit.pixelRatio);
+            expect(
+              pixelRatioFor(screen, quality, art.dpr, w, h, art.budget),
+              `${detail} at ${w}×${h}, screen ${screen}`,
+            ).toBeLessThanOrEqual(limit.pixelRatio);
       art.dispose();
     }
     // Which devices get which setting.
@@ -394,8 +520,11 @@ test.describe('scene smoke test', () => {
       const parts: FromWorker[] = [];
       buildWorld(map(), { detail, seed: 1 }, (part) => parts.push(part));
       expect(parts.at(-1)?.type).toBe('done');
-      for (const part of parts) if (part.type === 'mesh') expect(part.data.position.length / 3, `${detail} ${part.kind} piece`).toBeLessThanOrEqual(PIECE);
-      const queue = [...parts], taken: FromWorker[] = [];
+      for (const part of parts)
+        if (part.type === 'mesh')
+          expect(part.data.position.length / 3, `${detail} ${part.kind} piece`).toBeLessThanOrEqual(PIECE);
+      const queue = [...parts],
+        taken: FromWorker[] = [];
       let frames = 0;
       while (queue.length) {
         const batch = takeBatch(queue);
@@ -406,7 +535,10 @@ test.describe('scene smoke test', () => {
         taken.push(...batch);
       }
       // Every piece arrives once, in the order it was sent. (Compared here: expect() would copy them.)
-      expect(taken.length === parts.length && taken.every((part, i) => part === parts[i]), `${detail}: every piece once, in order`).toBe(true);
+      expect(
+        taken.length === parts.length && taken.every((part, i) => part === parts[i]),
+        `${detail}: every piece once, in order`,
+      ).toBe(true);
       expect(frames, detail).toBeGreaterThan(3);
     }
   });
@@ -420,7 +552,12 @@ test.describe('scene smoke test', () => {
         const geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(part.data.position, 3));
         geometry.computeBoundingSphere();
         const { center, radius } = geometry.boundingSphere!;
-        expect(boundingSphereOf(part.data.position), `${detail} ${part.kind}`).toEqual([center.x, center.y, center.z, radius]);
+        expect(boundingSphereOf(part.data.position), `${detail} ${part.kind}`).toEqual([
+          center.x,
+          center.y,
+          center.z,
+          radius,
+        ]);
         compared++;
       });
     }
@@ -434,8 +571,20 @@ test.describe('scene smoke test', () => {
     const scene = new Scene();
     const camera = new PerspectiveCamera(40, 1440 / 900, 0.1, 6000);
     let sent: VertexData | undefined;
-    const setup = createArt({ season: 'summer', advent: false, light: true, renderer: fakeRenderer(), scene, camera, detail: 'low', environment: fakeEnvironment(), makeCanvas: recordingCanvas([]), facade: () => sent });
-    let step = setup.next(), waits = 0;
+    const setup = createArt({
+      season: 'summer',
+      advent: false,
+      light: true,
+      renderer: fakeRenderer(),
+      scene,
+      camera,
+      detail: 'low',
+      environment: fakeEnvironment(),
+      makeCanvas: recordingCanvas([]),
+      facade: () => sent,
+    });
+    let step = setup.next(),
+      waits = 0;
     while (!step.done && waits < 3) {
       if (step.value === false) waits++;
       step = setup.next();
@@ -453,9 +602,13 @@ test.describe('scene smoke test', () => {
     const geometry = facades[0]!.geometry as BufferGeometry;
     const fresh = facadeGeometry();
     for (const name of ['position', 'normal', 'uv'])
-      expect(Array.from(geometry.getAttribute(name).array), `${name} as the page would make it`).toEqual(Array.from(fresh.getAttribute(name).array));
+      expect(Array.from(geometry.getAttribute(name).array), `${name} as the page would make it`).toEqual(
+        Array.from(fresh.getAttribute(name).array),
+      );
     fresh.computeBoundingSphere();
-    expect(geometry.boundingSphere!.center.toArray(), 'bounding sphere centre').toEqual(fresh.boundingSphere!.center.toArray());
+    expect(geometry.boundingSphere!.center.toArray(), 'bounding sphere centre').toEqual(
+      fresh.boundingSphere!.center.toArray(),
+    );
     expect(geometry.boundingSphere!.radius, 'bounding sphere radius').toBe(fresh.boundingSphere!.radius);
   });
 
@@ -467,7 +620,9 @@ test.describe('scene smoke test', () => {
       const every = Math.ceil(MIN_FRAME_MS / (1000 / hz));
       for (const wobble of [0, 1]) {
         const timer = createFrameTimer();
-        let drawn = 0, worst = 0, last = Number.NEGATIVE_INFINITY;
+        let drawn = 0,
+          worst = 0,
+          last = Number.NEGATIVE_INFINITY;
         // Ten seconds of screen refreshes, each up to `wobble` ms early or late.
         for (let i = 0; i < hz * 10; i++) {
           const now = (i * 1000) / hz + (wobble ? Math.sin(i * 12.9898) * wobble : 0);
@@ -498,12 +653,14 @@ test.describe('scene smoke test', () => {
       let fastest = 0;
       for (let a = 0, b = 0; a < drawn.length; a++) {
         while (b < drawn.length && drawn[b]! - drawn[a]! <= 3000) b++;
-        if (drawn[b - 1]! - drawn[a]! >= 2900) fastest = Math.max(fastest, (b - 1 - a) / ((drawn[b - 1]! - drawn[a]!) / 1000));
+        if (drawn[b - 1]! - drawn[a]! >= 2900)
+          fastest = Math.max(fastest, (b - 1 - a) / ((drawn[b - 1]! - drawn[a]!) / 1000));
       }
       expect(drawn.length, `${every} ms apart, frames in 10 s`).toBeLessThanOrEqual(301);
       expect(fastest, `${every} ms apart, fastest 3 s`).toBeLessThanOrEqual(30.05);
       expect(drawn.length, `${every} ms apart, still about 30 a second`).toBeGreaterThan(250);
-      for (let i = 1; i < drawn.length; i++) expect(drawn[i]! - drawn[i - 1]!, `${every} ms apart`).toBeGreaterThanOrEqual(MIN_FRAME_MS);
+      for (let i = 1; i < drawn.length; i++)
+        expect(drawn[i]! - drawn[i - 1]!, `${every} ms apart`).toBeGreaterThanOrEqual(MIN_FRAME_MS);
     }
   });
 
@@ -514,7 +671,10 @@ test.describe('scene smoke test', () => {
     for (const detail of ['full', 'low'] as const)
       for (const season of SEASONS) {
         const { art, texts } = build({ season, advent: season === 'winter', light: true }, detail);
-        expect(texts.filter((text) => !approved.includes(text)), `${season}, ${detail}`).toEqual([]);
+        expect(
+          texts.filter((text) => !approved.includes(text)),
+          `${season}, ${detail}`,
+        ).toEqual([]);
         art.dispose();
       }
     // The list is the only way in: words the owner approves are what gets drawn.
@@ -532,7 +692,9 @@ test.describe('scene smoke test', () => {
     const positions = Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]).buffer);
     const colours = Buffer.from([220, 172, 151, 255, 78, 56, 41, 255, 220, 172, 151, 255, 116, 64, 42, 255]);
     const pyramid = [0, 1, 2, 0, 1, 3, 0, 2, 3, 1, 2, 3];
-    const indices = Buffer.from(new Uint16Array(Array.from({ length: triangles * 3 }, (_, k) => pyramid[k % 12]!)).buffer);
+    const indices = Buffer.from(
+      new Uint16Array(Array.from({ length: triangles * 3 }, (_, k) => pyramid[k % 12]!)).buffer,
+    );
     const pad = (b: Buffer, fill: number) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, fill)]);
     const bin = pad(Buffer.concat([positions, colours, indices]), 0);
     const gltf: Record<string, unknown> = {
@@ -570,7 +732,11 @@ test.describe('scene smoke test', () => {
     return glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length) as ArrayBuffer;
   };
   /** The glTF JSON's accessors, buffer views and the mesh's one primitive, to change in a made-up model. */
-  type Gltf = { accessors: Record<string, unknown>[]; bufferViews: Record<string, unknown>[]; meshes: { primitives: Record<string, unknown>[] }[] };
+  type Gltf = {
+    accessors: Record<string, unknown>[];
+    bufferViews: Record<string, unknown>[];
+    meshes: { primitives: Record<string, unknown>[] }[];
+  };
   const gltfOf = (gltf: Record<string, unknown>) => gltf as unknown as Gltf;
   /** The file with its stated length set to its real length, after a change that adds bytes. */
   const restate = (glb: Buffer) => {
@@ -586,33 +752,91 @@ test.describe('scene smoke test', () => {
 
   test('head reader reads the model and refuses other layouts', () => {
     const real = readHead(headFile());
-    expect(real.indices.length / 3, 'the head model within the triangle limit').toBeLessThanOrEqual(MODEL_LIMITS.triangles);
+    expect(real.indices.length / 3, 'the head model within the triangle limit').toBeLessThanOrEqual(
+      MODEL_LIMITS.triangles,
+    );
     expect(real.colours.length / 4, 'a colour for each corner').toBe(real.positions.length / 3);
 
     const model = readHead(madeUpModel());
     expect(Array.from(model.positions)).toEqual([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]);
     expect(Array.from(model.colours.subarray(0, 4))).toEqual([220, 172, 151, 255]);
     expect(Array.from(model.indices)).toEqual([0, 1, 2, 0, 1, 3, 0, 2, 3, 1, 2, 3]);
-    expect(readHead(madeUpModel({ triangles: MODEL_LIMITS.triangles })).indices.length, 'at the triangle limit').toBe(MODEL_LIMITS.triangles * 3);
+    expect(readHead(madeUpModel({ triangles: MODEL_LIMITS.triangles })).indices.length, 'at the triangle limit').toBe(
+      MODEL_LIMITS.triangles * 3,
+    );
 
     const refused: Record<string, MadeUp> = {
-      'an extension (glTF XMP data)': { json: (g) => Object.assign(g, { extensionsUsed: ['KHR_xmp_json_ld'], extensions: { KHR_xmp_json_ld: { packets: [{}] } } }) },
-      'a material': { json: (g) => { g.materials = [{ pbrMetallicRoughness: {} }]; } },
-      'a texture': { json: (g) => Object.assign(g, { images: [{ bufferView: 0, mimeType: 'image/png' }], textures: [{ source: 0 }] }) },
-      'shading directions (another attribute)': { json: (g) => { gltfOf(g).meshes[0]!.primitives[0]!.attributes = { POSITION: 0, COLOR_0: 1, NORMAL: 0 }; } },
-      'no colours': { json: (g) => { gltfOf(g).meshes[0]!.primitives[0]!.attributes = { POSITION: 0 }; } },
-      'colours as numbers with a decimal point': { json: (g) => { gltfOf(g).accessors[1]!.componentType = 5126; } },
-      'two meshes': { json: (g) => { g.meshes = [...gltfOf(g).meshes, ...gltfOf(g).meshes]; } },
-      'an extension inside the mesh': { json: (g) => { gltfOf(g).meshes[0]!.primitives[0]!.extensions = { KHR_materials_variants: {} }; } },
-      'a node that moves the model': { json: (g) => { g.nodes = [{ mesh: 0, translation: [0, 1, 0] }]; } },
-      'lines, not triangles': { json: (g) => { gltfOf(g).meshes[0]!.primitives[0]!.mode = 1; } },
-      'interleaved corners': { json: (g) => { gltfOf(g).bufferViews[0]!.byteStride = 16; } },
-      'an accessor outside the file': { json: (g) => { gltfOf(g).accessors[0]!.count = 400; } },
+      'an extension (glTF XMP data)': {
+        json: (g) =>
+          Object.assign(g, { extensionsUsed: ['KHR_xmp_json_ld'], extensions: { KHR_xmp_json_ld: { packets: [{}] } } }),
+      },
+      'a material': {
+        json: (g) => {
+          g.materials = [{ pbrMetallicRoughness: {} }];
+        },
+      },
+      'a texture': {
+        json: (g) =>
+          Object.assign(g, { images: [{ bufferView: 0, mimeType: 'image/png' }], textures: [{ source: 0 }] }),
+      },
+      'shading directions (another attribute)': {
+        json: (g) => {
+          gltfOf(g).meshes[0]!.primitives[0]!.attributes = { POSITION: 0, COLOR_0: 1, NORMAL: 0 };
+        },
+      },
+      'no colours': {
+        json: (g) => {
+          gltfOf(g).meshes[0]!.primitives[0]!.attributes = { POSITION: 0 };
+        },
+      },
+      'colours as numbers with a decimal point': {
+        json: (g) => {
+          gltfOf(g).accessors[1]!.componentType = 5126;
+        },
+      },
+      'two meshes': {
+        json: (g) => {
+          g.meshes = [...gltfOf(g).meshes, ...gltfOf(g).meshes];
+        },
+      },
+      'an extension inside the mesh': {
+        json: (g) => {
+          gltfOf(g).meshes[0]!.primitives[0]!.extensions = { KHR_materials_variants: {} };
+        },
+      },
+      'a node that moves the model': {
+        json: (g) => {
+          g.nodes = [{ mesh: 0, translation: [0, 1, 0] }];
+        },
+      },
+      'lines, not triangles': {
+        json: (g) => {
+          gltfOf(g).meshes[0]!.primitives[0]!.mode = 1;
+        },
+      },
+      'interleaved corners': {
+        json: (g) => {
+          gltfOf(g).bufferViews[0]!.byteStride = 16;
+        },
+      },
+      'an accessor outside the file': {
+        json: (g) => {
+          gltfOf(g).accessors[0]!.count = 400;
+        },
+      },
       // The last 2 bytes are the last triangle's last corner.
-      'a triangle naming a missing corner': { file: (glb) => { glb.writeUInt16LE(9, glb.length - 2); return glb; } },
+      'a triangle naming a missing corner': {
+        file: (glb) => {
+          glb.writeUInt16LE(9, glb.length - 2);
+          return glb;
+        },
+      },
       'over the triangle limit': { triangles: MODEL_LIMITS.triangles + 1 },
       'over the size limit': { file: (glb) => restate(Buffer.concat([glb, Buffer.alloc(MODEL_LIMITS.bytes)])) },
-      'an extra chunk': { file: (glb) => restate(Buffer.concat([glb, Buffer.from([4, 0, 0, 0]), Buffer.from('XTRA', 'latin1'), Buffer.from('more')])) },
+      'an extra chunk': {
+        file: (glb) =>
+          restate(Buffer.concat([glb, Buffer.from([4, 0, 0, 0]), Buffer.from('XTRA', 'latin1'), Buffer.from('more')])),
+      },
       'data after its stated length': { file: (glb) => Buffer.concat([glb, Buffer.from('after the end')]) },
       'another file': { file: () => Buffer.from('not a model at all, just some text') },
     };
@@ -649,7 +873,10 @@ test.describe('scene smoke test', () => {
     expect(shown, 'the model is on the figure').toBeDefined();
     expect(shown!.parent, 'the model is in the head, so it bobs with it').toBe(head);
     expect(shown!.scale.x, 'the model at its size').toBe(HEAD_PLACE.scale);
-    expect(standIn.every((part) => !part.visible), 'the stand-in head is hidden').toBe(true);
+    expect(
+      standIn.every((part) => !part.visible),
+      'the stand-in head is hidden',
+    ).toBe(true);
     expect((shown!.material as MeshStandardMaterial).vertexColors, 'the model shows its own colours').toBe(true);
     expect(shown!.geometry.getAttribute('normal'), 'shading directions worked out from the shape').toBeDefined();
     const box = new Box3().setFromObject(shown!);
@@ -700,9 +927,12 @@ test.describe('scene smoke test', () => {
     // The neck and the hands are that skin colour, and the stand-in's hair cap that hair colour.
     const { scene, art } = build({ season: 'summer', advent: false, light: true }, 'low');
     const { head, hands } = figureOf(scene);
-    const hex = (ob: Object3D) => `#${((ob as Mesh).material as MeshStandardMaterial).color.getHexString().toUpperCase()}`;
+    const hex = (ob: Object3D) =>
+      `#${((ob as Mesh).material as MeshStandardMaterial).color.getHexString().toUpperCase()}`;
     expect(hands.map(hex), 'the hands').toEqual([FIGURE_COLOURS.skin, FIGURE_COLOURS.skin]);
-    const neck = head.parent!.children.filter((ob) => ob instanceof Mesh && ob.position.distanceTo(head.position) < 0.2 && ob !== head);
+    const neck = head.parent!.children.filter(
+      (ob) => ob instanceof Mesh && ob.position.distanceTo(head.position) < 0.2 && ob !== head,
+    );
     expect(neck.map(hex), 'the neck, just under the head').toContain(FIGURE_COLOURS.skin);
     expect(head.children.map(hex), 'the stand-in hair cap').toContain(FIGURE_COLOURS.hair);
     art.dispose();
@@ -730,7 +960,8 @@ test.describe('scene smoke test', () => {
             for (const y of [box.min.y, box.max.y])
               for (const z of [box.min.z, box.max.z]) {
                 corner.set(x, y, z).project(camera);
-                const across = (corner.x + 1) / 2, down = (1 - corner.y) / 2;
+                const across = (corner.x + 1) / 2,
+                  down = (1 - corner.y) / 2;
                 on.left = Math.min(on.left, across);
                 on.right = Math.max(on.right, across);
                 on.top = Math.min(on.top, down);

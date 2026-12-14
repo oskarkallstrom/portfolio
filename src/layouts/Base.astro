@@ -24,6 +24,7 @@ const canonicalUrl = canonical && Astro.site ? new URL(Astro.url.pathname, Astro
 // <body id="top" tabindex="-1">: "Back to top" in the footer moves the view and keyboard focus to the top of the
 // page, so the next Tab reaches "Skip to content" first, as on a fresh page load.
 ---
+
 <!doctype html>
 <html lang="en">
   <head>
@@ -40,7 +41,9 @@ const canonicalUrl = canonical && Astro.site ? new URL(Astro.url.pathname, Astro
   <body id="top" tabindex="-1">
     {/* The scene's still image, fixed behind the page. SceneStill.astro picks the file. */}
     <div class="scene-still"></div>
-    <a class="skip-link" href="#main">Skip to content</a>
+    <a class="skip-link" href="#main">
+      Skip to content
+    </a>
     <Header siteName={profile.data.name} current={current} />
     <main id="main" tabindex="-1">
       <div class:list={['wrap', { 'wrap--narrow': width === 'narrow' }]}>

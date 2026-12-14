@@ -3,7 +3,14 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { ALLOWED_LABELS, FIXTURE, designPhrases, findDesignText, fingerprint, textItems } from '../scripts/design-text.mjs';
+import {
+  ALLOWED_LABELS,
+  FIXTURE,
+  designPhrases,
+  findDesignText,
+  fingerprint,
+  textItems,
+} from '../scripts/design-text.mjs';
 
 interface Fixture {
   source: { file: string; sha256: string };
@@ -70,7 +77,9 @@ test('no design stand-in text on any page', async () => {
     // Whole items only: "A made-up stand-in sentence, for the test, and more." holds the item but isn't it, and
     // "Dark" and "Moss" are separate text items, so "Dark Moss" isn't matched as a whole item. (Phrases catch longer copies.)
     expect(textItems('<p>Dark <em>Moss</em></p>')).toEqual(['Dark', 'Moss']);
-    expect(findDesignText('<p>About</p><p>Read my CV</p><p>Ada</p><p>Lovelace was here</p>', madeUp)).toEqual(['ada lovelace']);
+    expect(findDesignText('<p>About</p><p>Read my CV</p><p>Ada</p><p>Lovelace was here</p>', madeUp)).toEqual([
+      'ada lovelace',
+    ]);
     expect(findDesignText('<p>Nothing to see</p>', madeUp)).toEqual([]);
   });
 
@@ -80,20 +89,29 @@ test('no design stand-in text on any page', async () => {
       <p><span>01</span> <span>Short made-up rule</span> <span>Generic</span> <span>words here too</span></p></div>`;
     const generic = new Set(['01', 'Generic', 'Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta']);
     const phrases = designPhrases(design, (item) => !generic.has(item), 6);
-    expect(phrases.sort()).toEqual(['a made up sentence split by', 'made up sentence split by inline', 'up sentence split by inline markup'].sort());
+    expect(phrases.sort()).toEqual(
+      ['a made up sentence split by', 'made up sentence split by inline', 'up sentence split by inline markup'].sort(),
+    );
     const madeUp = { maxNameWords: 1, items: [], names: [], phraseWords: 6, phrases: phrases.map(fingerprint) };
-    expect(findDesignText('<p>Here: a made-up sentence split by inline markup, copied whole.</p>', madeUp)).toHaveLength(3);
+    expect(
+      findDesignText('<p>Here: a made-up sentence split by inline markup, copied whole.</p>', madeUp),
+    ).toHaveLength(3);
     expect(findDesignText('<p>Alpha, Beta, Gamma, Delta, Epsilon, Zeta</p>', madeUp)).toEqual([]);
     // Two sentences in separate blocks are not joined.
     expect(designPhrases('<p>One two three four</p><p>five six seven eight</p>', () => true, 6)).toEqual([]);
-    expect(designPhrases('<p>One two <b>three</b> four five six</p>', () => true, 6)).toEqual(['one two three four five six']);
+    expect(designPhrases('<p>One two <b>three</b> four five six</p>', () => true, 6)).toEqual([
+      'one two three four five six',
+    ]);
   });
 
   await test.step('every page in the build', () => {
     const pages = htmlFiles('dist');
     expect(pages.length, 'pages in dist/').toBeGreaterThanOrEqual(4);
     for (const file of pages) {
-      expect(findDesignText(readFileSync(file, 'utf8'), fixture), `design stand-in text in ${relative('dist', file)}`).toEqual([]);
+      expect(
+        findDesignText(readFileSync(file, 'utf8'), fixture),
+        `design stand-in text in ${relative('dist', file)}`,
+      ).toEqual([]);
     }
   });
 });

@@ -11,7 +11,8 @@ const KEY = Symbol.for('portfolio.sceneEntry');
 /** The built scene file's address, such as /_astro/scene.Ab12Cd34.js. Throws if the build hasn't made it. */
 export function sceneEntryUrl() {
   const file = /** @type {string | undefined} */ (/** @type {any} */ (globalThis)[KEY]);
-  if (!file) throw new Error('scene-entry: the scene file was not built (is the sceneEntry integration in astro.config.mjs?)');
+  if (!file)
+    throw new Error('scene-entry: the scene file was not built (is the sceneEntry integration in astro.config.mjs?)');
   return `/${file}`;
 }
 
@@ -43,7 +44,8 @@ export function sceneEntry() {
       },
       'astro:build:done': ({ dir }) => {
         const file = /** @type {any} */ (globalThis)[KEY];
-        if (!file || !existsSync(fileURLToPath(new URL(file, dir)))) throw new Error(`scene-entry: the scene file ${file ?? ''} is not in the build`);
+        if (!file || !existsSync(fileURLToPath(new URL(file, dir))))
+          throw new Error(`scene-entry: the scene file ${file ?? ''} is not in the build`);
       },
     },
   };

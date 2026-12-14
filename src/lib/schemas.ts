@@ -27,7 +27,11 @@ const optionalLink = (prefix: string) =>
 // YAML reads 2024 as a number; keep every date and year as text.
 const dateText = z.coerce.string().trim().min(1);
 
-const requiredText = (field: string) => z.string({ error: `${field} is required` }).trim().min(1, `${field} must not be empty`);
+const requiredText = (field: string) =>
+  z
+    .string({ error: `${field} is required` })
+    .trim()
+    .min(1, `${field} must not be empty`);
 
 /** True when `path`, written relative to src/content/, points into the personal folder (and nowhere else). */
 export function isInPersonalFolder(path: string): boolean {
@@ -66,7 +70,11 @@ export function profileSchema<T extends z.ZodType>(image: ImageHelper<T>) {
       })
       .superRefine((portrait, context) => {
         if (portrait.image && !portrait.alt) {
-          context.addIssue({ code: 'custom', path: ['alt'], message: 'portrait.alt is required when portrait.image is set' });
+          context.addIssue({
+            code: 'custom',
+            path: ['alt'],
+            message: 'portrait.alt is required when portrait.image is set',
+          });
         }
       })
       .optional(),
@@ -93,7 +101,8 @@ export interface HighlightGroup {
   items: string[];
 }
 
-const HIGHLIGHTS_SHAPE = 'highlights must be a list of bullets, or a list of areas, each with an area name and its items';
+const HIGHLIGHTS_SHAPE =
+  'highlights must be a list of bullets, or a list of areas, each with an area name and its items';
 
 export const cvSchema = z.object({
   experience: z
@@ -118,7 +127,8 @@ export const cvSchema = z.object({
               return z.NEVER;
             }
             // Read the list in the shape it has, so an error points at the area or bullet that is wrong.
-            const result = plain === list.length ? z.array(highlight).safeParse(list) : z.array(highlightArea).safeParse(list);
+            const result =
+              plain === list.length ? z.array(highlight).safeParse(list) : z.array(highlightArea).safeParse(list);
             if (!result.success) {
               for (const issue of result.error.issues) {
                 context.addIssue({ code: 'custom', message: issue.message, path: issue.path, input: list });
@@ -127,7 +137,9 @@ export const cvSchema = z.object({
             }
             const groups = result.data;
             if (groups.length === 0) return [];
-            return groups.every((item) => typeof item === 'string') ? [{ area: '', items: groups }] : (groups as HighlightGroup[]);
+            return groups.every((item) => typeof item === 'string')
+              ? [{ area: '', items: groups }]
+              : (groups as HighlightGroup[]);
           }),
       }),
     )

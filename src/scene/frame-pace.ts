@@ -60,11 +60,14 @@ export interface PaceWatch {
 }
 
 export function createPaceWatch(): PaceWatch {
-  let lastOffered = Number.NaN, lastDrawn = Number.NaN;
+  let lastOffered = Number.NaN,
+    lastDrawn = Number.NaN;
   let gaps: number[] = [];
   /** The last few middle gaps between offered frames that look like a screen's refresh. */
   const middles: number[] = [];
-  let sum = 0, count = 0, ignore = 0;
+  let sum = 0,
+    count = 0,
+    ignore = 0;
   return {
     offered(now) {
       const gap = now - lastOffered;

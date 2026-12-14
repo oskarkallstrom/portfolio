@@ -7,7 +7,11 @@ const { profile } = await loadContent();
 const { name } = profile.data;
 const email = contactLinks(profile.data).find((link) => link.kind === 'email');
 ---
-<Base title={`Privacy – ${name}`} description={`How ${name}'s website handles visitor data: no cookies and no analytics, hosting from Cloudflare, and your saved theme choice.`}>
+
+<Base
+  title={`Privacy – ${name}`}
+  description={`How ${name}'s website handles visitor data: no cookies and no analytics, hosting from Cloudflare, and your saved theme choice.`}
+>
   <div class="card glass page-card">
     <h1>Privacy</h1>
     <div class="prose" style="margin-top: 1.5rem">
@@ -40,10 +44,10 @@ const email = contactLinks(profile.data).find((link) => link.kind === 'email');
         To decide whether to start the About page's 3D background and how much detail to draw, the site's scripts read
         what your device can draw (WebGL 2 and its graphics hardware), the window's size, the screen's pixel density and
         refresh rate, the device's memory and processor cores, whether it uses touch, and whether you've asked for less
-        motion or to save data. The background also follows your local date (for the season) and your mouse pointer
-        (the view leans with it). All of this is read and used only in your browser: none of it is sent anywhere or
-        stored. The only trace is which of this site's own files your browser downloads: the background picture in the
-        version for your theme and window shape, and the 3D background's files only on a device that can draw it.
+        motion or to save data. The background also follows your local date (for the season) and your mouse pointer (the
+        view leans with it). All of this is read and used only in your browser: none of it is sent anywhere or stored.
+        The only trace is which of this site's own files your browser downloads: the background picture in the version
+        for your theme and window shape, and the 3D background's files only on a device that can draw it.
       </p>
     </section>
 
@@ -71,13 +75,13 @@ const email = contactLinks(profile.data).find((link) => link.kind === 'email');
     <section class="section prose" aria-labelledby="controller-heading">
       <h2 id="controller-heading">Who is responsible</h2>
       <p>
-        This site is run by {name}, who is responsible for the personal data it handles (the data controller).{
-          email && (
-            <>
-              {' '}Questions about privacy: <a href={email.href}>{email.display}</a>.
-            </>
-          )
-        }
+        This site is run by {name}, who is responsible for the personal data it handles (the data controller).
+        {email && (
+          <>
+            {' '}
+            Questions about privacy: <a href={email.href}>{email.display}</a>.
+          </>
+        )}
       </p>
     </section>
   </div>

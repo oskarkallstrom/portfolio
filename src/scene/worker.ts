@@ -17,7 +17,8 @@ async function load(url: string): Promise<MapData> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`map file: HTTP ${response.status}`);
   const data: unknown = await response.json();
-  if (!data || typeof data !== 'object' || !Array.isArray((data as MapData).b)) throw new Error('map file: no buildings');
+  if (!data || typeof data !== 'object' || !Array.isArray((data as MapData).b))
+    throw new Error('map file: no buildings');
   return data as MapData;
 }
 
@@ -44,6 +45,8 @@ scope.onmessage = (event) => {
           scope.postMessage(part, transfer);
         }),
       )
-      .catch((error: unknown) => scope.postMessage({ type: 'error', message: error instanceof Error ? error.message : String(error) }, []));
+      .catch((error: unknown) =>
+        scope.postMessage({ type: 'error', message: error instanceof Error ? error.message : String(error) }, []),
+      );
   }
 };

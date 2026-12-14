@@ -11,6 +11,7 @@ import { sceneEntryUrl } from '../../scripts/scene-entry.mjs';
 // The built scene file's address, from the build (scripts/scene-entry.mjs); the source file while developing.
 const src = import.meta.env.DEV ? '/src/scene/main.ts' : sceneEntryUrl();
 ---
+
 <script is:inline data-scene-loader data-src={src}>
   (function () {
     var loader = document.currentScript;

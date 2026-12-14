@@ -29,8 +29,11 @@ export function buildingIndex(rings: Float64Array, starts: Uint32Array, props: F
   const inside = (x: number, z: number, s: number, e: number): boolean => {
     let c = false;
     for (let i = s, j = e - 2; i < e; j = i, i += 2) {
-      const ax = rings[i]!, az = rings[i + 1]!, bx = rings[j]!, bz = rings[j + 1]!;
-      if ((az > z) !== (bz > z) && x < ax + ((z - az) * (bx - ax)) / (bz - az)) c = !c;
+      const ax = rings[i]!,
+        az = rings[i + 1]!,
+        bx = rings[j]!,
+        bz = rings[j + 1]!;
+      if (az > z !== bz > z && x < ax + ((z - az) * (bx - ax)) / (bz - az)) c = !c;
     }
     return c;
   };
@@ -38,7 +41,11 @@ export function buildingIndex(rings: Float64Array, starts: Uint32Array, props: F
     let m = 1e9;
     for (let i = s; i < e; i += 2) {
       const j = i + 2 < e ? i + 2 : s;
-      const ax = rings[i]!, az = rings[i + 1]!, dx = rings[j]! - ax, dz = rings[j + 1]! - az, L2 = dx * dx + dz * dz;
+      const ax = rings[i]!,
+        az = rings[i + 1]!,
+        dx = rings[j]! - ax,
+        dz = rings[j + 1]! - az,
+        L2 = dx * dx + dz * dz;
       const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0;
       m = Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t));
     }
@@ -50,9 +57,12 @@ export function buildingIndex(rings: Float64Array, starts: Uint32Array, props: F
       for (const b of grid.get(key(Math.floor(x / cell), Math.floor(z / cell))) || []) {
         const o = b * BUILDING_STRIDE;
         if (x < props[o]! || x > props[o + 2]! || z < props[o + 1]! || z > props[o + 3]!) continue;
-        const s = starts[b]!, e = starts[b + 1]!;
+        const s = starts[b]!,
+          e = starts[b + 1]!;
         if (!inside(x, z, s, e)) continue;
-        const h = props[o + 4]!, rh = props[o + 5]!, din = props[o + 6]!;
+        const h = props[o + 4]!,
+          rh = props[o + 5]!,
+          din = props[o + 6]!;
         top = Math.max(top, h + (din > 0 ? rh * Math.min(1, edgeD(x, z, s, e) / din) : rh) + 1);
       }
       return top;

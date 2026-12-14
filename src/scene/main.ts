@@ -117,7 +117,7 @@ export function start(webgl: Webgl): void {
   const onFrame = (frame: FrameInfo) => {
     // The season the scene was built for, from the scene itself.
     if (canvas.dataset.season !== frame.season) canvas.dataset.season = frame.season;
-    if (frame.advent !== ('christmas' in canvas.dataset)) canvas.toggleAttribute('data-christmas', frame.advent);
+    if (frame.advent !== 'christmas' in canvas.dataset) canvas.toggleAttribute('data-christmas', frame.advent);
     const nextMode = frame.night <= 0 ? 'day' : frame.night >= 1 ? 'night' : 'changing';
     if (nextMode !== mode) canvas.dataset.mode = mode = nextMode;
     const nextView = frame.progress < 0.0005 ? 'opening' : frame.progress > 0.9995 ? 'window' : 'path';

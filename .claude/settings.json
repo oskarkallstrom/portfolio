@@ -11,9 +11,7 @@
       "Bash(git push -f *)",
       "Bash(git push * main)"
     ],
-    "ask": [
-      "Edit(.github/workflows/**)"
-    ],
+    "ask": ["Edit(.github/workflows/**)"],
     "disableBypassPermissionsMode": "disable"
   }
 }

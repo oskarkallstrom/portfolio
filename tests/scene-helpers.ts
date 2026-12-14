@@ -7,7 +7,8 @@ import { expect, type Page } from '@playwright/test';
 export const SCENE_PAGE = '/?scene=force';
 /** The scene's files: its code with three.js, the background thread, the map file and the head model (which only
  *  comes once the page is scrolled to the room). */
-export const SCENE_FILE = /\/_astro\/scene\.[\w-]+\.js$|\/_astro\/worker-[\w-]+\.js$|\/map\/vasastan\.json$|\/_astro\/head\.[\w-]+\.glb$/;
+export const SCENE_FILE =
+  /\/_astro\/scene\.[\w-]+\.js$|\/_astro\/worker-[\w-]+\.js$|\/map\/vasastan\.json$|\/_astro\/head\.[\w-]+\.glb$/;
 /** The software renderer draws slowly, and slower still while other tests run beside it. */
 export const FIRST_FRAME_TIMEOUT = 90_000;
 /** A phone-sized window: the low setting, the quickest for the software renderer to draw. */
@@ -20,7 +21,9 @@ export const pauseButton = (page: Page) => page.locator('[data-scene-pause]');
 
 /** Waits until the scene has drawn its first frame with the whole city; the canvas then fades in over the still image. */
 export async function waitForFirstFrame(page: Page) {
-  await expect(page.locator('canvas.scene-canvas[data-shown]'), 'the scene draws its first frame').toHaveCount(1, { timeout: FIRST_FRAME_TIMEOUT });
+  await expect(page.locator('canvas.scene-canvas[data-shown]'), 'the scene draws its first frame').toHaveCount(1, {
+    timeout: FIRST_FRAME_TIMEOUT,
+  });
 }
 
 /** Every request for a scene file, as its path, in order. Chromium reports the background thread's requests (the map
@@ -57,7 +60,8 @@ export async function reportWebgl(page: Page, report: WebglReport) {
     const canvasProto = HTMLCanvasElement.prototype as unknown as { getContext: (...args: unknown[]) => unknown };
     const getContext = canvasProto.getContext;
     canvasProto.getContext = function (this: HTMLCanvasElement, type: unknown, attributes?: unknown) {
-      const caveatAsked = (attributes as { failIfMajorPerformanceCaveat?: boolean } | undefined)?.failIfMajorPerformanceCaveat;
+      const caveatAsked = (attributes as { failIfMajorPerformanceCaveat?: boolean } | undefined)
+        ?.failIfMajorPerformanceCaveat;
       if (type === 'webgl2' && (report.noWebgl2 || (report.caveat && caveatAsked))) return null;
       return getContext.call(this, type, attributes);
     };
@@ -86,38 +90,47 @@ interface FrameLog {
  * draw; the 30-frame cap test uses it. With `hz: 120` the browser offers a frame every 1/120 s, like a 120 Hz screen.
  */
 export async function logFrames(page: Page, { draw = true, hz = 0 }: { draw?: boolean; hz?: number } = {}) {
-  await page.addInitScript(({ draw, hz }: { draw: boolean; hz: number }) => {
-    const log: FrameLog = { frames: [], offered: 0 };
-    (window as unknown as { __sceneFrameLog: FrameLog }).__sceneFrameLog = log;
-    let inFrame = false;
-    const glProto = WebGL2RenderingContext.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
-    for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) {
-      const original = glProto[name]!;
-      glProto[name] = function (this: unknown, ...args: unknown[]) {
-        if (!inFrame) {
-          inFrame = true;
-          log.frames.push(performance.now());
-          setTimeout(() => (inFrame = false), 0);
-        }
-        return draw ? original.apply(this, args) : undefined;
-      };
-    }
-    if (hz) {
-      window.requestAnimationFrame = (callback) =>
-        window.setTimeout(() => {
-          log.offered++;
-          callback(performance.now());
-        }, 1000 / hz);
-      window.cancelAnimationFrame = (id) => window.clearTimeout(id);
-    } else {
-      const request = window.requestAnimationFrame.bind(window);
-      window.requestAnimationFrame = (callback) =>
-        request((time) => {
-          log.offered++;
-          callback(time);
-        });
-    }
-  }, { draw, hz });
+  await page.addInitScript(
+    ({ draw, hz }: { draw: boolean; hz: number }) => {
+      const log: FrameLog = { frames: [], offered: 0 };
+      (window as unknown as { __sceneFrameLog: FrameLog }).__sceneFrameLog = log;
+      let inFrame = false;
+      const glProto = WebGL2RenderingContext.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
+      for (const name of [
+        'drawArrays',
+        'drawElements',
+        'drawArraysInstanced',
+        'drawElementsInstanced',
+        'drawRangeElements',
+      ]) {
+        const original = glProto[name]!;
+        glProto[name] = function (this: unknown, ...args: unknown[]) {
+          if (!inFrame) {
+            inFrame = true;
+            log.frames.push(performance.now());
+            setTimeout(() => (inFrame = false), 0);
+          }
+          return draw ? original.apply(this, args) : undefined;
+        };
+      }
+      if (hz) {
+        window.requestAnimationFrame = (callback) =>
+          window.setTimeout(() => {
+            log.offered++;
+            callback(performance.now());
+          }, 1000 / hz);
+        window.cancelAnimationFrame = (id) => window.clearTimeout(id);
+      } else {
+        const request = window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame = (callback) =>
+          request((time) => {
+            log.offered++;
+            callback(time);
+          });
+      }
+    },
+    { draw, hz },
+  );
 }
 
 /** The frame log so far. */

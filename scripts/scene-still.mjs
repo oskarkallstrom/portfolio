@@ -11,7 +11,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
-import { SOURCE_QUALITY, STILL_DATE, STILL_FRAMINGS, STILL_MODES, STILL_SEASON, stillFile } from '../src/lib/scene-still.ts';
+import {
+  SOURCE_QUALITY,
+  STILL_DATE,
+  STILL_FRAMINGS,
+  STILL_MODES,
+  STILL_SEASON,
+  stillFile,
+} from '../src/lib/scene-still.ts';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const outDir = join(repo, 'src', 'assets', 'scene');
@@ -57,30 +64,46 @@ try {
   const address = server.httpServer?.address();
   if (!address || typeof address === 'string') throw new Error('no address for the page server');
   // The browser tests' flag: some Chrome versions refuse software WebGL without it (SPEC: "The 3D background").
-  browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--enable-unsafe-swiftshader'] });
+  browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH || undefined,
+    args: ['--enable-unsafe-swiftshader'],
+  });
   console.log(`Rendering the still images (${STILL_SEASON}, ${STILL_DATE}) into src/assets/scene/`);
   for (const mode of STILL_MODES) {
     for (const framing of STILL_FRAMINGS) {
-      const context = await browser.newContext({ viewport: { width: framing.width, height: framing.height }, deviceScaleFactor: 1 });
+      const context = await browser.newContext({
+        viewport: { width: framing.width, height: framing.height },
+        deviceScaleFactor: 1,
+      });
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', (error) => errors.push(error.message));
-      const query = new URLSearchParams({ light: mode.light ? '1' : '0', date: STILL_DATE, quality: String(SOURCE_QUALITY) });
+      const query = new URLSearchParams({
+        light: mode.light ? '1' : '0',
+        date: STILL_DATE,
+        quality: String(SOURCE_QUALITY),
+      });
       await page.goto(`http://127.0.0.1:${address.port}/?${query}`);
       await page.waitForFunction(() => '__still' in window, null, { timeout: 300_000 });
       const still = await page.evaluate(() => /** @type {any} */ (window).__still);
       await context.close();
-      if (still.error || errors.length) throw new Error(`${mode.name} ${framing.name}: ${still.error ?? errors.join('; ')}`);
+      if (still.error || errors.length)
+        throw new Error(`${mode.name} ${framing.name}: ${still.error ?? errors.join('; ')}`);
       // The engine draws at the window's size when the pixel budget allows; a different size would be another view.
       if (still.width !== framing.width || still.height !== framing.height) {
-        throw new Error(`${mode.name} ${framing.name}: drew ${still.width}×${still.height}, expected ${framing.width}×${framing.height}`);
+        throw new Error(
+          `${mode.name} ${framing.name}: drew ${still.width}×${still.height}, expected ${framing.width}×${framing.height}`,
+        );
       }
-      if (!still.url.startsWith('data:image/webp;base64,')) throw new Error(`${mode.name} ${framing.name}: the browser didn't write WebP`);
+      if (!still.url.startsWith('data:image/webp;base64,'))
+        throw new Error(`${mode.name} ${framing.name}: the browser didn't write WebP`);
       const bytes = Buffer.from(still.url.slice(still.url.indexOf(',') + 1), 'base64');
       const file = stillFile(mode.name, framing.name);
       writeFileSync(join(outDir, file), bytes);
       const sha = createHash('sha256').update(bytes).digest('hex');
-      console.log(`  ${file}  ${framing.width}×${framing.height}  ${(bytes.length / 1024).toFixed(0)} KB  SHA-256 ${sha}`);
+      console.log(
+        `  ${file}  ${framing.width}×${framing.height}  ${(bytes.length / 1024).toFixed(0)} KB  SHA-256 ${sha}`,
+      );
     }
   }
 } finally {

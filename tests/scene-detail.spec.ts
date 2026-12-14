@@ -36,13 +36,20 @@ test('phones get the low setting', async ({ browser, baseURL }) => {
     const { context, page } = await open(browser, baseURL, devices['Pixel 7'], { memory: 8, cores: 8 });
     await expect(sceneCanvas(page), 'a phone').toHaveAttribute('data-detail', 'low');
     await waitForFirstFrame(page);
-    expect(await sceneCanvas(page).evaluate(pixelRatio), 'low setting: pixel ratio at most 1.25').toBeLessThanOrEqual(1.25);
+    expect(await sceneCanvas(page).evaluate(pixelRatio), 'low setting: pixel ratio at most 1.25').toBeLessThanOrEqual(
+      1.25,
+    );
     await context.close();
   }
 
   // A desktop with a fine pointer, 8 GB and 8 cores, at a pixel ratio of 2: full setting, pixel ratio at most 1.75.
   {
-    const { context, page } = await open(browser, baseURL, { ...DESKTOP, deviceScaleFactor: 2 }, { memory: 8, cores: 8 });
+    const { context, page } = await open(
+      browser,
+      baseURL,
+      { ...DESKTOP, deviceScaleFactor: 2 },
+      { memory: 8, cores: 8 },
+    );
     await expect(sceneCanvas(page), 'a desktop').toHaveAttribute('data-detail', 'full');
     await waitForFirstFrame(page);
     const ratio = await sceneCanvas(page).evaluate(pixelRatio);
@@ -53,9 +60,24 @@ test('phones get the low setting', async ({ browser, baseURL }) => {
 
   // Each part of the rule on its own, on an otherwise full-setting desktop.
   for (const item of [
-    { label: '767 px wide', options: { ...DESKTOP, viewport: { width: 767, height: 900 } }, hints: { memory: 8, cores: 8 }, detail: 'low' },
-    { label: '768 px wide', options: { ...DESKTOP, viewport: { width: 768, height: 900 } }, hints: { memory: 8, cores: 8 }, detail: 'full' },
-    { label: 'a touch screen as the main pointer', options: { ...DESKTOP, hasTouch: true, isMobile: true }, hints: { memory: 8, cores: 8 }, detail: 'low' },
+    {
+      label: '767 px wide',
+      options: { ...DESKTOP, viewport: { width: 767, height: 900 } },
+      hints: { memory: 8, cores: 8 },
+      detail: 'low',
+    },
+    {
+      label: '768 px wide',
+      options: { ...DESKTOP, viewport: { width: 768, height: 900 } },
+      hints: { memory: 8, cores: 8 },
+      detail: 'full',
+    },
+    {
+      label: 'a touch screen as the main pointer',
+      options: { ...DESKTOP, hasTouch: true, isMobile: true },
+      hints: { memory: 8, cores: 8 },
+      detail: 'low',
+    },
     { label: '2 GB memory', options: DESKTOP, hints: { memory: 2, cores: 8 }, detail: 'low' },
     { label: '4 GB memory', options: DESKTOP, hints: { memory: 4, cores: 8 }, detail: 'full' },
     { label: '2 cores', options: DESKTOP, hints: { memory: 8, cores: 2 }, detail: 'low' },

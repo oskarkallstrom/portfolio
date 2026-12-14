@@ -34,7 +34,13 @@ test('about page shows hero, bio, key skills, roles, certifications and contact'
     // No hero tags: the hero holds the heading, the headline and location, the summary and the one link, nothing else.
     await expect(hero.locator('li, dl, ul, ol'), 'no tags in the hero').toHaveCount(0);
     await expect(hero.locator('a'), 'one link in the hero').toHaveCount(1);
-    const heroText = [profile.name, profile.headline, ...(profile.location ? [profile.location] : []), profile.summary, 'Read my CV'];
+    const heroText = [
+      profile.name,
+      profile.headline,
+      ...(profile.location ? [profile.location] : []),
+      profile.summary,
+      'Read my CV',
+    ];
     expect(squash(await hero.innerText()), 'the hero shows no other text').toBe(squash(heroText.join(' ')));
   });
 
@@ -45,18 +51,27 @@ test('about page shows hero, bio, key skills, roles, certifications and contact'
     await expect(bio).toBeVisible();
     expect(plainPunctuation(squash(await bio.innerText()))).toBe(markdownText(profile.body));
     const follows = await heading.evaluate(
-      (heading, bioElement) => Boolean(heading.compareDocumentPosition(bioElement as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
+      (heading, bioElement) =>
+        Boolean(heading.compareDocumentPosition(bioElement as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
       await bio.elementHandle(),
     );
     expect(follows, 'the bio comes after the heading').toBe(true);
     // The first letter is set apart, as an initial letter where the browser has it, otherwise floated and larger;
     // unless the bio's first word is a single letter (src/lib/drop-cap.ts, checked in tests/drop-cap.spec.ts).
-    const dropCap = await bio.locator('p').first().evaluate((paragraph) => {
-      const letter = getComputedStyle(paragraph, '::first-letter');
-      const initial = letter.getPropertyValue('initial-letter') || letter.getPropertyValue('-webkit-initial-letter');
-      return { initial, float: letter.float, larger: parseFloat(letter.fontSize) > parseFloat(getComputedStyle(paragraph).fontSize) };
-    });
-    const shown = (dropCap.initial !== '' && dropCap.initial !== 'normal') || (dropCap.float === 'left' && dropCap.larger);
+    const dropCap = await bio
+      .locator('p')
+      .first()
+      .evaluate((paragraph) => {
+        const letter = getComputedStyle(paragraph, '::first-letter');
+        const initial = letter.getPropertyValue('initial-letter') || letter.getPropertyValue('-webkit-initial-letter');
+        return {
+          initial,
+          float: letter.float,
+          larger: parseFloat(letter.fontSize) > parseFloat(getComputedStyle(paragraph).fontSize),
+        };
+      });
+    const shown =
+      (dropCap.initial !== '' && dropCap.initial !== 'normal') || (dropCap.float === 'left' && dropCap.larger);
     expect(shown, `drop cap shown (${JSON.stringify(dropCap)})`).toBe(canDropCap(profile.body));
   });
 
@@ -91,7 +106,11 @@ test('about page shows hero, bio, key skills, roles, certifications and contact'
         await expect(card).toContainText(title);
         const style = await card.evaluate((element) => {
           const css = getComputedStyle(element);
-          return { background: css.backgroundColor, radius: parseFloat(css.borderTopLeftRadius), border: parseFloat(css.borderTopWidth) };
+          return {
+            background: css.backgroundColor,
+            radius: parseFloat(css.borderTopLeftRadius),
+            border: parseFloat(css.borderTopWidth),
+          };
         });
         expect(style.background, `${name} card ${index + 1} has a fill`).not.toBe('rgba(0, 0, 0, 0)');
         expect(style.radius, `${name} card ${index + 1} has rounded corners`).toBeGreaterThan(0);
@@ -105,7 +124,9 @@ test('about page shows hero, bio, key skills, roles, certifications and contact'
   });
 
   await test.step('Contact: one link of each kind, and the email shown large', async () => {
-    const contact = main.locator('section', { has: page.getByRole('heading', { level: 2, name: 'Contact', exact: true }) });
+    const contact = main.locator('section', {
+      has: page.getByRole('heading', { level: 2, name: 'Contact', exact: true }),
+    });
     await expect(contact).toBeVisible();
 
     for (const prefix of ['https://www.linkedin.com/in/', 'https://github.com/', 'mailto:']) {
@@ -121,17 +142,22 @@ test('about page shows hero, bio, key skills, roles, certifications and contact'
     const email = contact.locator('a[href^="mailto:"]');
     const address = contactLinks(profile).find((link) => link.kind === 'email')?.display ?? '';
     await expect(email, 'the address is shown as text').toHaveText(address);
-    const size = (locator: typeof email) => locator.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+    const size = (locator: typeof email) =>
+      locator.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
     const emailSize = await size(email);
     for (const prefix of ['https://www.linkedin.com/in/', 'https://github.com/']) {
-      expect(emailSize, `email is larger than the ${prefix} link`).toBeGreaterThan(await size(contact.locator(`a[href^="${prefix}"]`)));
+      expect(emailSize, `email is larger than the ${prefix} link`).toBeGreaterThan(
+        await size(contact.locator(`a[href^="${prefix}"]`)),
+      );
     }
   });
 
   await test.step('no "Now" or "Local time" cards', async () => {
     // No heading or label starts with "Now" or "Local time", and no local time is shown anywhere.
     const labels = main.locator(':is(h1, h2, h3, h4, h5, h6, dt, .eyebrow, .label, .section-title)');
-    expect(await labels.allInnerTexts(), 'no "Now" or "Local time" heading or label').not.toContainEqual(expect.stringMatching(/^\s*(Now|Local time)\b/i));
+    expect(await labels.allInnerTexts(), 'no "Now" or "Local time" heading or label').not.toContainEqual(
+      expect.stringMatching(/^\s*(Now|Local time)\b/i),
+    );
     await expect(main.getByText(/^\s*Now\s*$/i), 'no element whose text is "Now"').toHaveCount(0);
     await expect(main.getByText(/Local time/i)).toHaveCount(0);
     await expect(main.locator('time:not([datetime*="-"])'), 'no clock').toHaveCount(0);

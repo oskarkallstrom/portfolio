@@ -29,9 +29,7 @@ export interface MapData {
 }
 
 /** From the page to the background thread. */
-export type ToWorker =
-  | { type: 'fetch'; url: string }
-  | { type: 'build'; detail: Detail; seed: number };
+export type ToWorker = { type: 'fetch'; url: string } | { type: 'build'; detail: Detail; seed: number };
 
 /** Vertex data for one mesh. Big buffers come in pieces of at most 49,152 vertices (world.ts). */
 export interface VertexData {

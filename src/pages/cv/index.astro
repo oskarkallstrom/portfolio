@@ -11,6 +11,7 @@ const { experience, education, certifications, skills, languages } = cv.data;
 const links = contactLinks(profile.data);
 const dates = (start: string | undefined, end: string) => (start ? `${start} – ${end}` : end);
 ---
+
 <Base
   title={`CV – ${name}`}
   description={`CV of ${name}, ${headline}: experience, education, certifications, skills and languages.`}
@@ -23,19 +24,17 @@ const dates = (start: string | undefined, end: string) => (start ? `${start} –
         <p class="role">{headline}</p>
       </hgroup>
       {location && <p class="headline">{location}</p>}
-      {
-        links.length > 0 && (
-          <ul class="cv-contact">
-            {links.map((link) => (
-              <li>
-                <a href={link.href} rel={link.kind === 'email' ? undefined : 'me'}>
-                  {link.display}
-                </a>
-              </li>
-            ))}
-          </ul>
-        )
-      }
+      {links.length > 0 && (
+        <ul class="cv-contact">
+          {links.map((link) => (
+            <li>
+              <a href={link.href} rel={link.kind === 'email' ? undefined : 'me'}>
+                {link.display}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
       <p class="no-print">
         <a class="button button--raised" href="/cv.pdf" download>
           <svg class="icon icon--arrow" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
@@ -55,101 +54,91 @@ const dates = (start: string | undefined, end: string) => (start ? `${start} –
     <section class="section card glass" aria-labelledby="experience-heading">
       <h2 id="experience-heading">Experience</h2>
       <div>
-        {
-          experience.map((job) => (
-            <div class="entry">
-              <div class="entry-head">
-                <h3>{job.role}</h3>
-                <p class="meta">
-                  {job.company}
-                  {job.location && `, ${job.location}`}
-                </p>
-                <p class="meta when">{dates(job.start, job.end)}</p>
-              </div>
-              {job.intro && <p class="intro">{job.intro}</p>}
-              {job.highlights.map((group) => (
-                <>
-                  {group.area && <h4 class="label area">{group.area}</h4>}
-                  <ul class="highlights">
-                    {group.items.map((item) => (
-                      <li>{item}</li>
-                    ))}
-                  </ul>
-                </>
-              ))}
+        {experience.map((job) => (
+          <div class="entry">
+            <div class="entry-head">
+              <h3>{job.role}</h3>
+              <p class="meta">
+                {job.company}
+                {job.location && `, ${job.location}`}
+              </p>
+              <p class="meta when">{dates(job.start, job.end)}</p>
             </div>
-          ))
-        }
+            {job.intro && <p class="intro">{job.intro}</p>}
+            {job.highlights.map((group) => (
+              <>
+                {group.area && <h4 class="label area">{group.area}</h4>}
+                <ul class="highlights">
+                  {group.items.map((item) => (
+                    <li>{item}</li>
+                  ))}
+                </ul>
+              </>
+            ))}
+          </div>
+        ))}
       </div>
     </section>
 
     <section class="section card glass" aria-labelledby="education-heading">
       <h2 id="education-heading">Education</h2>
       <div>
-        {
-          education.map((item) => (
-            <div class="entry">
-              <div class="entry-head">
-                <h3>{item.degree}</h3>
-                <p class="meta">
-                  {item.school}
-                  {item.location && `, ${item.location}`}
-                </p>
-                <p class="meta when">{dates(item.start, item.end)}</p>
-              </div>
+        {education.map((item) => (
+          <div class="entry">
+            <div class="entry-head">
+              <h3>{item.degree}</h3>
+              <p class="meta">
+                {item.school}
+                {item.location && `, ${item.location}`}
+              </p>
+              <p class="meta when">{dates(item.start, item.end)}</p>
             </div>
-          ))
-        }
+          </div>
+        ))}
       </div>
     </section>
 
     <section class="section card glass" aria-labelledby="certifications-heading">
       <h2 id="certifications-heading">Certifications</h2>
       <ul class="plain-list">
-        {
-          certifications.map((cert) => (
-            <li>
-              <strong>{cert.name}</strong>
-              {(cert.issuer || cert.year) && (
-                <span class="meta">, {[cert.issuer, cert.year].filter(Boolean).join(', ')}</span>
-              )}
-            </li>
-          ))
-        }
+        {certifications.map((cert) => (
+          <li>
+            <strong>{cert.name}</strong>
+            {(cert.issuer || cert.year) && (
+              <span class="meta">, {[cert.issuer, cert.year].filter(Boolean).join(', ')}</span>
+            )}
+          </li>
+        ))}
       </ul>
     </section>
 
     <section class="section card glass" aria-labelledby="skills-heading">
       <h2 id="skills-heading">Skills</h2>
       <dl class="skills">
-        {
-          skills.map((group) => (
-            <div>
-              <dt>{group.group}</dt>
-              <dd>
-                <ul class="chips">
-                  {group.items.map((item) => (
-                    <li>{item}</li>
-                  ))}
-                </ul>
-              </dd>
-            </div>
-          ))
-        }
+        {skills.map((group) => (
+          <div>
+            <dt>{group.group}</dt>
+            <dd>
+              <ul class="chips">
+                {group.items.map((item) => (
+                  <li>{item}</li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        ))}
       </dl>
     </section>
 
     <section class="section card glass" aria-labelledby="languages-heading">
       <h2 id="languages-heading">Languages</h2>
       <dl class="languages">
-        {
-          languages.map((item) => (
-            <>
-              <dt>{item.language}</dt>
-              <dd>{item.level}</dd>
-            </>
-          ))
-        }
+        {languages.map((item) => (
+          <>
+            <dt>{item.language}</dt>
+            <dd>{item.level}</dd>
+          </>
+        ))}
       </dl>
     </section>
   </article>

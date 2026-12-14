@@ -46,6 +46,13 @@ export function detailFor(device: DeviceInfo): Detail {
 /** The pixel ratio to draw at, as the design works it out: the screen's own, times `quality` (1 at
  *  first, lowered by the scene when frames come too slowly), capped by the setting and by a budget
  *  of pixels per frame, and never under 0.75. */
-export function pixelRatioFor(screenRatio: number, quality: number, maxRatio: number, width: number, height: number, budget: number): number {
+export function pixelRatioFor(
+  screenRatio: number,
+  quality: number,
+  maxRatio: number,
+  width: number,
+  height: number,
+  budget: number,
+): number {
   return Math.max(0.75, Math.min(screenRatio * quality, maxRatio, Math.sqrt(budget / (width * height))));
 }

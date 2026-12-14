@@ -31,11 +31,29 @@ interface Screen {
  *  time falls with the pixels drawn (the square of the pixel ratio; the engine's limits on the ratio aside). Returns how many of the
  *  rule's decisions found the frames too slow, of how many, whether one did in the last 3 seconds, how many times the
  *  pixel ratio dropped, and the average gap between drawn frames. */
-function simulate(screens: Screen[], { wobble = 0, cost = 0, slips = 0, shrink = false }: { wobble?: number; cost?: number; slips?: number; shrink?: boolean } = {}) {
+function simulate(
+  screens: Screen[],
+  {
+    wobble = 0,
+    cost = 0,
+    slips = 0,
+    shrink = false,
+  }: { wobble?: number; cost?: number; slips?: number; shrink?: boolean } = {},
+) {
   const timer = createFrameTimer();
   const pace = createPaceWatch();
-  let slow = 0, decisions = 0, drawn = 0, busyUntil = 0, start = 0, i = 0, first = Number.NaN, last = 0;
-  let quality = 1, drops = 0, slowAt = Number.NEGATIVE_INFINITY, shrinking = false;
+  let slow = 0,
+    decisions = 0,
+    drawn = 0,
+    busyUntil = 0,
+    start = 0,
+    i = 0,
+    first = Number.NaN,
+    last = 0;
+  let quality = 1,
+    drops = 0,
+    slowAt = Number.NEGATIVE_INFINITY,
+    shrinking = false;
   for (const { hz, seconds } of screens) {
     const period = 1000 / hz;
     for (let k = 0; k < hz * seconds; k++, i++) {
@@ -129,10 +147,16 @@ test.describe('frame pace rule (fake clock)', () => {
     expect(floor.drops, '3 a second at 60 Hz').toBe(4);
     expect(floor.lastSlow).toBe(true);
     // A screen that keeps up: none.
-    for (const hz of SCREENS) expect(simulate([{ hz, seconds: 30 }], { shrink: true, wobble: 0.5 }).drops, `${hz} Hz`).toBe(0);
+    for (const hz of SCREENS)
+      expect(simulate([{ hz, seconds: 30 }], { shrink: true, wobble: 0.5 }).drops, `${hz} Hz`).toBe(0);
     // A graphics card busy right up to the 40 ms the frame timer keeps on a 50, 72, 75 or 100 Hz screen leaves the
     // browser no frame to offer in between, but the screen's refresh learned before still holds: none.
-    for (const [hz, costs] of [[50, [21, 30, 39]], [72, [30, 40]], [75, [27, 35, 39]], [100, [31, 39]]] as const) {
+    for (const [hz, costs] of [
+      [50, [21, 30, 39]],
+      [72, [30, 40]],
+      [75, [27, 35, 39]],
+      [100, [31, 39]],
+    ] as const) {
       for (const cost of costs) {
         const busy = simulate([{ hz, seconds: 30 }], { cost, shrink: true, wobble: 0.5 });
         expect(busy.drops, `${hz} Hz with a graphics card that takes ${cost} ms a frame`).toBe(0);
@@ -146,7 +170,8 @@ test.describe('frame pace rule (fake clock)', () => {
     for (const gap of [45, 4000 / 144]) {
       const pace = createPaceWatch();
       const timer = createFrameTimer();
-      let slow = 0, drawn = 0;
+      let slow = 0,
+        drawn = 0;
       for (let i = 0; i < 2000; i++) {
         pace.offered(i * gap);
         if (!timer.due(i * gap)) continue;
@@ -163,7 +188,10 @@ test.describe('frame pace rule (fake clock)', () => {
     for (const from of [60, 120, 144, 240]) {
       for (const to of [50, 75, 100]) {
         for (let at = 7; at < 9; at += 0.02) {
-          const { slow } = simulate([{ hz: from, seconds: at }, { hz: to, seconds: 12 }]);
+          const { slow } = simulate([
+            { hz: from, seconds: at },
+            { hz: to, seconds: 12 },
+          ]);
           expect(slow, `${from} Hz, then ${to} Hz after ${at.toFixed(2)} s`).toBe(0);
         }
         // And at a few moments with frame times up to half a millisecond off. The known limit (SPEC.md's decision log):
@@ -171,7 +199,13 @@ test.describe('frame pace rule (fake clock)', () => {
         // lasts up to about 67 frames on the new one (in a sweep, 17 of 25,200 moves from 120 or 240 Hz to 50 or 75 Hz,
         // all but one with frame times a full millisecond off).
         for (const at of [7, 7.5, 8, 8.5]) {
-          const { slow } = simulate([{ hz: from, seconds: at }, { hz: to, seconds: 12 }], { wobble: 0.5 });
+          const { slow } = simulate(
+            [
+              { hz: from, seconds: at },
+              { hz: to, seconds: 12 },
+            ],
+            { wobble: 0.5 },
+          );
           expect(slow, `${from} Hz, then ${to} Hz after ${at} s, frame times up to 0.5 ms off`).toBe(0);
         }
       }
@@ -194,7 +228,17 @@ test.describe('frame pace rule (fake clock)', () => {
   });
 
   test('the gap the frame timer keeps, and the limit, by screen', () => {
-    const cases: [number, number][] = [[60, 1000 / 30], [120, 1000 / 30], [240, 1000 / 30], [50, 40], [75, 40], [100, 40], [144, 5000 / 144], [30, 1000 / 30], [22, 1000 / 30]];
+    const cases: [number, number][] = [
+      [60, 1000 / 30],
+      [120, 1000 / 30],
+      [240, 1000 / 30],
+      [50, 40],
+      [75, 40],
+      [100, 40],
+      [144, 5000 / 144],
+      [30, 1000 / 30],
+      [22, 1000 / 30],
+    ];
     for (const [hz, gap] of cases) expect(expectedGap(1000 / hz), `${hz} Hz`).toBeCloseTo(gap, 6);
     expect(slowLimit(1000 / 60), 'too slow at 60 Hz: over this many ms on average').toBeCloseTo(38.33, 1);
     expect(slowLimit(1000 / 75), 'too slow at 75 Hz').toBeCloseTo(46, 6);
@@ -202,7 +246,9 @@ test.describe('frame pace rule (fake clock)', () => {
     // draws every third refresh, up to 48 ms apart.
     for (let refresh = 3; refresh <= 100; refresh += 0.01) {
       const between = refresh > 1000 / 69 && refresh < 16;
-      expect(slowLimit(refresh), `refresh every ${refresh.toFixed(2)} ms`).toBeLessThanOrEqual(between ? 1.15 * 48 : 50.0001);
+      expect(slowLimit(refresh), `refresh every ${refresh.toFixed(2)} ms`).toBeLessThanOrEqual(
+        between ? 1.15 * 48 : 50.0001,
+      );
     }
   });
 });
@@ -210,15 +256,48 @@ test.describe('frame pace rule (fake clock)', () => {
 /** The browser offers frames every `before` ms until the first frame, then every `after` ms. Widths the drawing goes
  *  through once the scene draws, at a screen pixel ratio of `dpr`. With `action`, the test resizes the window or
  *  scrolls to the room for the head model once the scene draws. */
-const BROWSER: { label: string; before: number; after: number; dpr: number; widths: number[]; action?: 'resize' | 'head' }[] = [
+const BROWSER: {
+  label: string;
+  before: number;
+  after: number;
+  dpr: number;
+  widths: number[];
+  action?: 'resize' | 'head';
+}[] = [
   { label: 'stays on a 75 Hz screen that keeps up', before: 1000 / 75, after: 1000 / 75, dpr: 1, widths: [360] },
-  { label: 'stays on a browser that offers 30 frames a second (as in a power-saving mode)', before: 1000 / 30, after: 1000 / 30, dpr: 1, widths: [360] },
+  {
+    label: 'stays on a browser that offers 30 frames a second (as in a power-saving mode)',
+    before: 1000 / 30,
+    after: 1000 / 30,
+    dpr: 1,
+    widths: [360],
+  },
   // 0.85 of the screen's ratio, then the smallest pixel ratio the scene draws at (0.75; src/scene/detail.ts).
-  { label: 'drops on a 60 Hz screen whose frames come every 45 ms once the scene draws (22 a second)', before: 1000 / 60, after: 45, dpr: 1, widths: [360, 306, 270] },
+  {
+    label: 'drops on a 60 Hz screen whose frames come every 45 ms once the scene draws (22 a second)',
+    before: 1000 / 60,
+    after: 45,
+    dpr: 1,
+    widths: [360, 306, 270],
+  },
   // At a screen ratio of 2: down to 0.4 of it (0.8, 287 pixels), and no further.
   { label: 'drops to 0.4 of the screen ratio at the least', before: 1000 / 60, after: 45, dpr: 2, widths: [] },
-  { label: 'stays on a 60 Hz screen that keeps up while the window is resized', before: 1000 / 60, after: 1000 / 60, dpr: 1, widths: [360], action: 'resize' },
-  { label: 'stays on a 60 Hz screen that keeps up when the head model goes on', before: 1000 / 60, after: 1000 / 60, dpr: 1, widths: [360], action: 'head' },
+  {
+    label: 'stays on a 60 Hz screen that keeps up while the window is resized',
+    before: 1000 / 60,
+    after: 1000 / 60,
+    dpr: 1,
+    widths: [360],
+    action: 'resize',
+  },
+  {
+    label: 'stays on a 60 Hz screen that keeps up when the head model goes on',
+    before: 1000 / 60,
+    after: 1000 / 60,
+    dpr: 1,
+    widths: [360],
+    action: 'head',
+  },
 ];
 
 /** How long the page stands still after a new drawing size or the head model, in the test's frame times: what a
@@ -229,71 +308,86 @@ for (const item of BROWSER) {
   test.describe(() => {
     test.use({ deviceScaleFactor: item.dpr });
     test(`pixel ratio ${item.label}`, async ({ page }) => {
-      await page.addInitScript(({ before, after, stall }) => {
-        const gl = WebGL2RenderingContext.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
-        for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements'])
-          gl[name] = () => {
-            drewAt = document.querySelector<HTMLCanvasElement>('canvas.scene-canvas')?.width ?? -1;
+      await page.addInitScript(
+        ({ before, after, stall }) => {
+          const gl = WebGL2RenderingContext.prototype as unknown as Record<string, (...args: unknown[]) => unknown>;
+          for (const name of [
+            'drawArrays',
+            'drawElements',
+            'drawArraysInstanced',
+            'drawElementsInstanced',
+            'drawRangeElements',
+          ])
+            gl[name] = () => {
+              drewAt = document.querySelector<HTMLCanvasElement>('canvas.scene-canvas')?.width ?? -1;
+            };
+          // `lost`: ticks whose drawn frame was cleared by a new drawing size after it, so the screen never showed it.
+          const state = { offered: 0, widths: [] as number[], stalls: 0, lost: 0 };
+          (window as unknown as { __pace: typeof state }).__pace = state;
+          let drewAt = -1;
+          // One timer stands in for the screen: each tick is a refresh, and every callback asked for before it runs in it
+          // with the same time, as in a browser (Playwright's own waiting asks for frames too). After a tick that finds
+          // a new drawing size or the head model on, the next refresh comes `stall` ms later.
+          let time = performance.now();
+          let waiting = new Map<number, FrameRequestCallback>();
+          let id = 0;
+          let ticking = false;
+          let seen = '';
+          let late = false;
+          const tick = () => {
+            ticking = false;
+            const shown = performance.getEntriesByName('scene-first-frame').length > 0;
+            time += (shown ? after : before) + (late ? stall : 0);
+            late = false;
+            const run = waiting;
+            waiting = new Map();
+            drewAt = -1;
+            for (const callback of run.values()) {
+              try {
+                callback(time);
+              } catch (error) {
+                setTimeout(() => {
+                  throw error;
+                });
+              }
+            }
+            const canvas = document.querySelector<HTMLCanvasElement>('canvas.scene-canvas');
+            if (shown && canvas) {
+              state.offered++;
+              if (drewAt >= 0 && drewAt !== canvas.width) state.lost++;
+              if (state.widths.at(-1) !== canvas.width) state.widths.push(canvas.width);
+              const now = `${canvas.width}×${canvas.height} ${canvas.dataset.head}`;
+              if (seen && now !== seen) {
+                late = true;
+                state.stalls++;
+              }
+              seen = now;
+            }
+            schedule();
           };
-        // `lost`: ticks whose drawn frame was cleared by a new drawing size after it, so the screen never showed it.
-        const state = { offered: 0, widths: [] as number[], stalls: 0, lost: 0 };
-        (window as unknown as { __pace: typeof state }).__pace = state;
-        let drewAt = -1;
-        // One timer stands in for the screen: each tick is a refresh, and every callback asked for before it runs in it
-        // with the same time, as in a browser (Playwright's own waiting asks for frames too). After a tick that finds
-        // a new drawing size or the head model on, the next refresh comes `stall` ms later.
-        let time = performance.now();
-        let waiting = new Map<number, FrameRequestCallback>();
-        let id = 0;
-        let ticking = false;
-        let seen = '';
-        let late = false;
-        const tick = () => {
-          ticking = false;
-          const shown = performance.getEntriesByName('scene-first-frame').length > 0;
-          time += (shown ? after : before) + (late ? stall : 0);
-          late = false;
-          const run = waiting;
-          waiting = new Map();
-          drewAt = -1;
-          for (const callback of run.values()) {
-            try {
-              callback(time);
-            } catch (error) {
-              setTimeout(() => { throw error; });
-            }
-          }
-          const canvas = document.querySelector<HTMLCanvasElement>('canvas.scene-canvas');
-          if (shown && canvas) {
-            state.offered++;
-            if (drewAt >= 0 && drewAt !== canvas.width) state.lost++;
-            if (state.widths.at(-1) !== canvas.width) state.widths.push(canvas.width);
-            const now = `${canvas.width}×${canvas.height} ${canvas.dataset.head}`;
-            if (seen && now !== seen) {
-              late = true;
-              state.stalls++;
-            }
-            seen = now;
-          }
-          schedule();
-        };
-        const schedule = () => {
-          if (ticking || !waiting.size) return;
-          ticking = true;
-          window.setTimeout(tick, 8);
-        };
-        window.requestAnimationFrame = (callback) => {
-          waiting.set(++id, callback);
-          schedule();
-          return id;
-        };
-        window.cancelAnimationFrame = (handle) => void waiting.delete(handle);
-      }, { ...item, stall: STALL_MS });
+          const schedule = () => {
+            if (ticking || !waiting.size) return;
+            ticking = true;
+            window.setTimeout(tick, 8);
+          };
+          window.requestAnimationFrame = (callback) => {
+            waiting.set(++id, callback);
+            schedule();
+            return id;
+          };
+          window.cancelAnimationFrame = (handle) => void waiting.delete(handle);
+        },
+        { ...item, stall: STALL_MS },
+      );
       await page.goto(SCENE_PAGE);
       await waitForFirstFrame(page);
       const offered = () => page.evaluate(() => (window as unknown as { __pace: { offered: number } }).__pace.offered);
       const waitOffered = (count: number) =>
-        page.waitForFunction((count) => (window as unknown as { __pace: { offered: number } }).__pace.offered >= count, count, { timeout: 60_000, polling: 100 });
+        page.waitForFunction(
+          (count) => (window as unknown as { __pace: { offered: number } }).__pace.offered >= count,
+          count,
+          { timeout: 60_000, polling: 100 },
+        );
       // One window of drawn frames (and one more frame), at one drawn frame per this many offered.
       const span = (PACE_WINDOW + 1) * Math.ceil(32 / item.after);
       if (item.action === 'resize') {
@@ -306,11 +400,15 @@ for (const item of BROWSER) {
       }
       if (item.action === 'head') {
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-        await expect(sceneCanvas(page), 'the head model goes on').toHaveAttribute('data-head', 'model', { timeout: 30_000 });
+        await expect(sceneCanvas(page), 'the head model goes on').toHaveAttribute('data-head', 'model', {
+          timeout: 30_000,
+        });
       }
       // Then seven of the scene's decisions.
       await waitOffered((await offered()) + 7 * span + 10);
-      const state = await page.evaluate(() => (window as unknown as { __pace: { widths: number[]; stalls: number; lost: number } }).__pace);
+      const state = await page.evaluate(
+        () => (window as unknown as { __pace: { widths: number[]; stalls: number; lost: number } }).__pace,
+      );
       const final = await sceneCanvas(page).evaluate((canvas: HTMLCanvasElement) => canvas.width);
       // The scene sets a lower pixel ratio right before it draws, not after: no drawn frame is cleared unseen.
       expect(state.lost, 'drawn frames cleared by a new size after them').toBe(0);

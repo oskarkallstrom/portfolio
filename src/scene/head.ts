@@ -25,18 +25,24 @@ export const HEAD_PLACE = { scale: 0.22, centre: { x: 0, y: 0.38, z: -0.03 } } a
 const GLB = 0x46546c67; // "glTF"
 const JSON_CHUNK = 0x4e4f534a; // "JSON"
 const BIN_CHUNK = 0x004e4942; // "BIN\0"
-const FLOAT = 5126, UNSIGNED_BYTE = 5121, UNSIGNED_SHORT = 5123, UNSIGNED_INT = 5125;
+const FLOAT = 5126,
+  UNSIGNED_BYTE = 5121,
+  UNSIGNED_SHORT = 5123,
+  UNSIGNED_INT = 5125;
 const BYTES: Record<number, number> = { [FLOAT]: 4, [UNSIGNED_BYTE]: 1, [UNSIGNED_SHORT]: 2, [UNSIGNED_INT]: 4 };
 const WIDTH: Record<string, number> = { SCALAR: 1, VEC3: 3, VEC4: 4 };
 /** What a glTF file may hold besides its mesh: the rest (textures, materials, skins, animations, cameras) is refused. */
 const ALLOWED = new Set(['asset', 'buffers', 'bufferViews', 'accessors', 'meshes', 'nodes', 'scenes', 'scene']);
 
 type Json = Record<string, unknown>;
-const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isObject = (value: unknown): value is Json =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 const isCount = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0;
 /** Whether any object in a JSON value has the key. */
 const hasKey = (value: unknown, key: string): boolean =>
-  Array.isArray(value) ? value.some((item) => hasKey(item, key)) : isObject(value) && (key in value || Object.values(value).some((item) => hasKey(item, key)));
+  Array.isArray(value)
+    ? value.some((item) => hasKey(item, key))
+    : isObject(value) && (key in value || Object.values(value).some((item) => hasKey(item, key)));
 
 function refuse(why: string): never {
   throw new Error(`head model refused: ${why}`);
@@ -53,8 +59,10 @@ export function readHead(file: ArrayBuffer): HeadModel {
   if (d.getUint32(16, true) !== JSON_CHUNK || jsonLength % 4 !== 0) refuse('no JSON chunk');
   const binHead = 20 + jsonLength;
   if (binHead + 8 > file.byteLength) refuse('no binary chunk');
-  const binLength = d.getUint32(binHead, true), bin = binHead + 8;
-  if (d.getUint32(binHead + 4, true) !== BIN_CHUNK || bin + binLength !== file.byteLength) refuse('not just a JSON chunk and a binary chunk');
+  const binLength = d.getUint32(binHead, true),
+    bin = binHead + 8;
+  if (d.getUint32(binHead + 4, true) !== BIN_CHUNK || bin + binLength !== file.byteLength)
+    refuse('not just a JSON chunk and a binary chunk');
 
   let gltf: unknown;
   try {
@@ -68,10 +76,18 @@ export function readHead(file: ArrayBuffer): HeadModel {
   if (!isObject(gltf.asset) || gltf.asset.version !== '2.0') refuse('not glTF 2.0');
   const { buffers, bufferViews, accessors, meshes, nodes } = gltf;
   // One node that holds the mesh as it is: a node that moves, turns or scales it would be ignored here, so it is refused.
-  if (nodes !== undefined && (!Array.isArray(nodes) || nodes.length !== 1 || !isObject(nodes[0]) || Object.keys(nodes[0]).join() !== 'mesh' || nodes[0].mesh !== 0)) {
+  if (
+    nodes !== undefined &&
+    (!Array.isArray(nodes) ||
+      nodes.length !== 1 ||
+      !isObject(nodes[0]) ||
+      Object.keys(nodes[0]).join() !== 'mesh' ||
+      nodes[0].mesh !== 0)
+  ) {
     refuse('not one node that holds the mesh as it is');
   }
-  if (!Array.isArray(buffers) || buffers.length !== 1 || !isObject(buffers[0]) || 'uri' in buffers[0]) refuse('not one buffer in the file');
+  if (!Array.isArray(buffers) || buffers.length !== 1 || !isObject(buffers[0]) || 'uri' in buffers[0])
+    refuse('not one buffer in the file');
   if (!Array.isArray(bufferViews) || !Array.isArray(accessors)) refuse('no buffer views or accessors');
   if (!Array.isArray(meshes) || meshes.length !== 1 || !isObject(meshes[0])) refuse('not one mesh');
   const primitives = meshes[0].primitives;
@@ -80,21 +96,32 @@ export function readHead(file: ArrayBuffer): HeadModel {
   if (primitive.mode !== undefined && primitive.mode !== 4) refuse('not triangles');
   if ('targets' in primitive || 'material' in primitive) refuse('it has morph targets or a material');
   const attributes = primitive.attributes;
-  if (!isObject(attributes) || Object.keys(attributes).sort().join() !== 'COLOR_0,POSITION') refuse('not just positions and colours');
+  if (!isObject(attributes) || Object.keys(attributes).sort().join() !== 'COLOR_0,POSITION')
+    refuse('not just positions and colours');
 
   /** A copy of an accessor's bytes, which must be tightly packed and inside the binary chunk. */
-  const take = (index: unknown, type: string, componentTypes: number[], normalized: boolean): { bytes: ArrayBuffer; count: number; componentType: number } => {
+  const take = (
+    index: unknown,
+    type: string,
+    componentTypes: number[],
+    normalized: boolean,
+  ): { bytes: ArrayBuffer; count: number; componentType: number } => {
     const a: unknown = isCount(index) ? accessors[index] : undefined;
-    if (!isObject(a) || a.type !== type || !componentTypes.includes(a.componentType as number) || 'sparse' in a) refuse(`an accessor is not ${type} of the right number type`);
-    if (!!a.normalized !== normalized || !isCount(a.count) || a.count === 0) refuse('an accessor has the wrong count or scale');
+    if (!isObject(a) || a.type !== type || !componentTypes.includes(a.componentType as number) || 'sparse' in a)
+      refuse(`an accessor is not ${type} of the right number type`);
+    if (!!a.normalized !== normalized || !isCount(a.count) || a.count === 0)
+      refuse('an accessor has the wrong count or scale');
     const v: unknown = isCount(a.bufferView) ? bufferViews[a.bufferView] : undefined;
     if (!isObject(v) || v.buffer !== 0 || !isCount(v.byteLength)) refuse('an accessor has no buffer view');
-    const componentType = a.componentType as number, width = WIDTH[type]! * BYTES[componentType]!;
+    const componentType = a.componentType as number,
+      width = WIDTH[type]! * BYTES[componentType]!;
     if (v.byteStride !== undefined && v.byteStride !== width) refuse('an accessor is interleaved');
-    const viewStart = v.byteOffset ?? 0, accessorStart = a.byteOffset ?? 0;
+    const viewStart = v.byteOffset ?? 0,
+      accessorStart = a.byteOffset ?? 0;
     if (!isCount(viewStart) || !isCount(accessorStart)) refuse('a buffer view has a bad offset');
     const length = a.count * width;
-    if (accessorStart + length > v.byteLength || viewStart + v.byteLength > binLength) refuse('an accessor reaches outside the file');
+    if (accessorStart + length > v.byteLength || viewStart + v.byteLength > binLength)
+      refuse('an accessor reaches outside the file');
     const start = bin + viewStart + accessorStart;
     return { bytes: file.slice(start, start + length), count: a.count, componentType };
   };

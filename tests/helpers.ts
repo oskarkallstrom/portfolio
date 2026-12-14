@@ -44,7 +44,10 @@ export async function isDark(page: Page): Promise<boolean> {
 
 /** Relative luminance of a CSS rgb() or rgba() color, 0 (black) to 1 (white). */
 export function luminance(color: string): number {
-  const parts = color.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+  const parts = color
+    .match(/[\d.]+/g)
+    ?.slice(0, 3)
+    .map(Number);
   if (!parts || parts.length < 3) throw new Error(`Not an rgb color: ${color}`);
   const [r, g, b] = parts.map((value) => {
     const channel = value / 255;
@@ -65,12 +68,18 @@ export function readContentFile(file: string): { data: Record<string, Yaml>; bod
   if (!match) throw new Error(`No front matter in ${file}`);
   const lines = (match[1] ?? '')
     .split(/\r?\n/)
-    .map((raw, index) => ({ number: index + 2, indent: raw.length - raw.trimStart().length, text: stripComment(raw).trim() }))
+    .map((raw, index) => ({
+      number: index + 2,
+      indent: raw.length - raw.trimStart().length,
+      text: stripComment(raw).trim(),
+    }))
     .filter((line) => line.text !== '');
   let position = 0;
 
   const fail = (message: string): never => {
-    throw new Error(`${file}:${lines[position]?.number ?? '?'}: ${message} (the test reader supports plain YAML maps, lists and text only)`);
+    throw new Error(
+      `${file}:${lines[position]?.number ?? '?'}: ${message} (the test reader supports plain YAML maps, lists and text only)`,
+    );
   };
 
   function scalar(text: string): Yaml {
@@ -128,7 +137,8 @@ export function readContentFile(file: string): { data: Record<string, Yaml>; bod
 
   const data = block(0);
   if (position < lines.length) fail('unexpected indentation');
-  if (data === null || typeof data !== 'object' || Array.isArray(data)) throw new Error(`Front matter of ${file} is not a map`);
+  if (data === null || typeof data !== 'object' || Array.isArray(data))
+    throw new Error(`Front matter of ${file} is not a map`);
   return { data, body: (match[2] ?? '').trim() };
 }
 
@@ -178,10 +188,5 @@ export function markdownText(markdown: string): string {
  * typographic forms in the content files then compare the same, whichever way Astro curls a quote.
  */
 export function plainPunctuation(text: string): string {
-  return text
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/—/g, '---')
-    .replace(/–/g, '--')
-    .replace(/…/g, '...');
+  return text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/—/g, '---').replace(/–/g, '--').replace(/…/g, '...');
 }

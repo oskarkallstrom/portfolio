@@ -4,6 +4,7 @@ import { loadContent } from '../lib/content';
 
 const { profile } = await loadContent();
 ---
+
 <Base title={`Page not found – ${profile.data.name}`} description="This page doesn't exist." canonical={false}>
   <div class="card glass stack">
     <h1>Page not found</h1>
@@ -11,11 +12,12 @@ const { profile } = await loadContent();
       <p>The address may be mistyped, or the page has moved.</p>
     </div>
     <p class="cta">
-      <a class="button--raised" href="/"
-        >Go to the home page<svg class="icon icon--arrow" viewBox="0 0 16 16" aria-hidden="true" focusable="false"
-          ><path d="M3 8h10M9 4l4 4-4 4"></path></svg
-        ></a
-      >
+      <a class="button--raised" href="/">
+        Go to the home page
+        <svg class="icon icon--arrow" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path d="M3 8h10M9 4l4 4-4 4"></path>
+        </svg>
+      </a>
     </p>
   </div>
 </Base>

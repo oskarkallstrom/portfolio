@@ -45,7 +45,8 @@ function slicesOf(events: TraceEvent[], pid: number, tid: number): Slice[] {
     else if (event.ph === 'B') open.push(event);
     else if (event.ph === 'E') {
       const begin = open.pop();
-      if (!begin || (event.name && event.name !== begin.name)) throw new Error(`trace: "${event.name}" ends without its begin`);
+      if (!begin || (event.name && event.name !== begin.name))
+        throw new Error(`trace: "${event.name}" ends without its begin`);
       slices.push({ ...begin, ph: 'X', dur: event.ts - begin.ts });
     }
   }
@@ -73,15 +74,23 @@ test('setup never blocks the page for long', { tag: '@timing' }, async ({ page }
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOWDOWN });
   const events: TraceEvent[] = [];
   cdp.on('Tracing.dataCollected', ({ value }) => events.push(...(value as unknown as TraceEvent[])));
-  const traced = new Promise<boolean>((resolve) => cdp.once('Tracing.tracingComplete', (done) => resolve(done.dataLossOccurred)));
+  const traced = new Promise<boolean>((resolve) =>
+    cdp.once('Tracing.tracingComplete', (done) => resolve(done.dataLossOccurred)),
+  );
   // toplevel: the main thread's tasks; gpu: its waits for the graphics process; blink.user_timing: the first frame.
   await cdp.send('Tracing.start', { categories: 'toplevel,gpu,blink.user_timing', transferMode: 'ReportEvents' });
 
   await page.goto(SCENE_PAGE);
   await waitForFirstFrame(page);
-  await expect(page.locator('canvas.scene-canvas'), 'a phone-sized window: the low setting').toHaveAttribute('data-detail', 'low');
+  await expect(page.locator('canvas.scene-canvas'), 'a phone-sized window: the low setting').toHaveAttribute(
+    'data-detail',
+    'low',
+  );
   const firstFrame = await page.evaluate(() => performance.getEntriesByName('scene-first-frame')[0]!.startTime);
-  await page.waitForFunction((until) => performance.now() > until, firstFrame + AFTER_FIRST_FRAME_MS, { timeout: 60_000, polling: 250 });
+  await page.waitForFunction((until) => performance.now() > until, firstFrame + AFTER_FIRST_FRAME_MS, {
+    timeout: 60_000,
+    polling: 250,
+  });
   await cdp.send('Tracing.end');
   expect(await traced, 'the trace lost no events').toBe(false);
 
@@ -91,9 +100,11 @@ test('setup never blocks the page for long', { tag: '@timing' }, async ({ page }
   const navigation = mark!.ts - mark!.args!.data!.startTime! * 1000;
   const until = mark!.ts + AFTER_FIRST_FRAME_MS * 1000;
   const main = slicesOf(events, mark!.pid, mark!.tid);
-  const tasks = outermost(main.filter((s) => s.name === 'ThreadControllerImpl::RunTask' && s.ts >= navigation && s.ts <= until));
+  const tasks = outermost(
+    main.filter((s) => s.name === 'ThreadControllerImpl::RunTask' && s.ts >= navigation && s.ts <= until),
+  );
   const waits = main.filter((s) => s.name === GRAPHICS_WAIT);
-  expect(tasks.length, 'the trace has the page\'s tasks').toBeGreaterThan(0);
+  expect(tasks.length, "the trace has the page's tasks").toBeGreaterThan(0);
 
   const measured = tasks.map((task) => {
     const inside = waits.filter((w) => w.ts >= task.ts && w.ts + w.dur <= task.ts + task.dur);
@@ -101,23 +112,40 @@ test('setup never blocks the page for long', { tag: '@timing' }, async ({ page }
     return { task, at: (task.ts - navigation) / 1000, total: task.dur / 1000, own: (task.dur - waiting) / 1000 };
   });
   const long = measured.filter((task) => task.total > 50);
-  const worst = long.reduce((a, b) => (b.own > a.own ? b : a), { task: undefined as Slice | undefined, at: 0, total: 0, own: 0 });
+  const worst = long.reduce((a, b) => (b.own > a.own ? b : a), {
+    task: undefined as Slice | undefined,
+    at: 0,
+    total: 0,
+    own: 0,
+  });
   // For a failure: what the worst task's time went to, by the named steps directly inside it (for reading only).
   const steps = new Map<string, number>();
   const { task: worstTask } = worst;
   if (worstTask) {
-    const inside = main.filter((s) => s !== worstTask && s.ts >= worstTask.ts && s.ts + s.dur <= worstTask.ts + worstTask.dur);
+    const inside = main.filter(
+      (s) => s !== worstTask && s.ts >= worstTask.ts && s.ts + s.dur <= worstTask.ts + worstTask.dur,
+    );
     for (const s of outermost(inside)) steps.set(s.name, (steps.get(s.name) ?? 0) + s.dur / 1000);
   }
-  const where = [...steps].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, ms]) => `${name} ${Math.round(ms)} ms`).join(', ');
+  const where = [...steps]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([name, ms]) => `${name} ${Math.round(ms)} ms`)
+    .join(', ');
   const longestTotal = Math.max(0, ...long.map((task) => task.total));
-  const list = long.map((task) => `${Math.round(task.own)} ms own of ${Math.round(task.total)} ms at ${Math.round(task.at)} ms`).join(', ');
+  const list = long
+    .map((task) => `${Math.round(task.own)} ms own of ${Math.round(task.total)} ms at ${Math.round(task.at)} ms`)
+    .join(', ');
   // Printed as well, so a passing run in CI shows how much room is left.
-  console.log(`AC-39: longest own work ${Math.round(worst.own)} ms (task at ${Math.round(worst.at)} ms); first frame at ${Math.round(firstFrame)} ms`);
-  test.info().annotations.push(
-    { type: 'longest own work', description: `${Math.round(worst.own)} ms (task at ${Math.round(worst.at)} ms)` },
-    { type: 'longest task with the wait for the software renderer', description: `${Math.round(longestTotal)} ms` },
+  console.log(
+    `AC-39: longest own work ${Math.round(worst.own)} ms (task at ${Math.round(worst.at)} ms); first frame at ${Math.round(firstFrame)} ms`,
   );
+  test
+    .info()
+    .annotations.push(
+      { type: 'longest own work', description: `${Math.round(worst.own)} ms (task at ${Math.round(worst.at)} ms)` },
+      { type: 'longest task with the wait for the software renderer', description: `${Math.round(longestTotal)} ms` },
+    );
   expect(
     worst.own,
     `longest own work ${Math.round(worst.own)} ms; first frame at ${Math.round(firstFrame)} ms; tasks over 50 ms: ${list || 'none'}; ` +

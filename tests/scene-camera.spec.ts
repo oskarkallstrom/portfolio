@@ -17,7 +17,10 @@ async function watchView(page: Page) {
     const canvas = document.querySelector<HTMLCanvasElement>('canvas.scene-canvas')!;
     const views: string[] = [];
     (window as unknown as { __views: string[] }).__views = views;
-    new MutationObserver(() => views.push(canvas.dataset.view ?? '')).observe(canvas, { attributes: true, attributeFilter: ['data-view'] });
+    new MutationObserver(() => views.push(canvas.dataset.view ?? '')).observe(canvas, {
+      attributes: true,
+      attributeFilter: ['data-view'],
+    });
   });
 }
 const views = (page: Page) => page.evaluate(() => (window as unknown as { __views: string[] }).__views.splice(0));
@@ -31,11 +34,15 @@ test('camera follows the scroll to the window', async ({ page }) => {
   await watchView(page);
 
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await expect(sceneCanvas(page), 'scrolled to the bottom: at the window').toHaveAttribute('data-view', 'window', { timeout: 30_000 });
+  await expect(sceneCanvas(page), 'scrolled to the bottom: at the window').toHaveAttribute('data-view', 'window', {
+    timeout: 30_000,
+  });
   expect(await views(page), 'it eases along the path to the window').toEqual(['path', 'window']);
 
   // Back to the top in one jump, as the "Back to top" link does.
   await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(sceneCanvas(page), 'back at the top: the opening view').toHaveAttribute('data-view', 'opening', { timeout: 30_000 });
+  await expect(sceneCanvas(page), 'back at the top: the opening view').toHaveAttribute('data-view', 'opening', {
+    timeout: 30_000,
+  });
   expect(await views(page), 'it eases back along the path').toEqual(['path', 'opening']);
 });
