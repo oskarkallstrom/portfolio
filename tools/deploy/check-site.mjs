@@ -94,7 +94,8 @@ async function runChecks() {
   /** Previews must tell search engines not to list them; the real site must not. @param {string} path @param {Headers} headers */
   const checkRobots = (path, headers) => {
     const header = headers.get('x-robots-tag') ?? '';
-    if (isPreview) check(/noindex/i.test(header), `${path} tells search engines not to list it (X-Robots-Tag: "${header}")`);
+    if (isPreview)
+      check(/noindex/i.test(header), `${path} tells search engines not to list it (X-Robots-Tag: "${header}")`);
     else check(!/noindex/i.test(header), `${path} may be listed by search engines (X-Robots-Tag: "${header}")`);
   };
 
@@ -144,7 +145,10 @@ async function runChecks() {
   const missing = await get('/no-such-page/', { page: true });
   check(missing.status === 404, `/no-such-page/ answers 404 (got ${missing.status})`);
   const isOwn404 = missing.body.equals(await local('404.html'));
-  check(isOwn404, `/no-such-page/ shows the site’s 404 page (matches dist/404.html${isOwn404 ? '' : `; got "${snippet(missing)}"`})`);
+  check(
+    isOwn404,
+    `/no-such-page/ shows the site’s 404 page (matches dist/404.html${isOwn404 ? '' : `; got "${snippet(missing)}"`})`,
+  );
   checkRobots('/no-such-page/', missing.headers);
 
   // 5. A missing file that isn't a page (a missing image, say) also answers 404. The real site shows its 404 page
@@ -153,7 +157,10 @@ async function runChecks() {
   check(missingFile.status === 404, `/no-such-file.png answers 404 (got ${missingFile.status})`);
   if (!isPreview) {
     const isOwn = missingFile.body.equals(await local('404.html'));
-    check(isOwn, `/no-such-file.png shows the site’s 404 page (matches dist/404.html${isOwn ? '' : `; got "${snippet(missingFile)}"`})`);
+    check(
+      isOwn,
+      `/no-such-file.png shows the site’s 404 page (matches dist/404.html${isOwn ? '' : `; got "${snippet(missingFile)}"`})`,
+    );
   }
   checkRobots('/no-such-file.png', missingFile.headers);
 

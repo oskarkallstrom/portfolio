@@ -58,9 +58,11 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # ESLint (eslint.config.mjs): likely mistakes in the code. The layout check (npm run format:check) joins this job
-      # once the repo has been through Prettier.
+      # ESLint (eslint.config.mjs): likely mistakes in the code.
       - run: npm run lint
+      # Prettier (.prettierrc.json): fails when a file isn't in Prettier's layout, and lists those files. To fix one, run
+      # `npm run format` and commit the result. The files it leaves alone are in .prettierignore.
+      - run: npm run format:check
 
   build:
     name: Build

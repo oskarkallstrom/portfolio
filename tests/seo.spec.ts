@@ -16,9 +16,9 @@ test('pages are indexable', async ({ page, request }) => {
     const description = await page.locator('meta[name="description"]').getAttribute('content');
     expect(description?.trim(), `${name} has a meta description`).toBeTruthy();
 
-    const robots = await page.locator('meta[name="robots"], meta[name="googlebot"]').evaluateAll((metas) =>
-      metas.map((meta) => meta.getAttribute('content') ?? ''),
-    );
+    const robots = await page
+      .locator('meta[name="robots"], meta[name="googlebot"]')
+      .evaluateAll((metas) => metas.map((meta) => meta.getAttribute('content') ?? ''));
     expect(robots.join(' '), `${name} has no noindex`).not.toMatch(/noindex/i);
     expect(response?.headers()['x-robots-tag'] ?? '', `${name} has no noindex header`).not.toMatch(/noindex/i);
   }

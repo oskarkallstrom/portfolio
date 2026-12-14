@@ -23,7 +23,7 @@ const CASES = [
   ['Pacific/Auckland', '2026-11-30T12:00:00Z', '2026-12-01 01:00', 'winter', true],
 ] as const;
 
-test('season follows the visitor\'s date', async ({ browser, baseURL }) => {
+test("season follows the visitor's date", async ({ browser, baseURL }) => {
   for (const [timezoneId, moment, local, season, christmas] of CASES) {
     const context = await browser.newContext({ baseURL, viewport: SMALL, timezoneId });
     const page = await context.newPage();

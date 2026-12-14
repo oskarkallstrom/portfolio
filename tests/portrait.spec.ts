@@ -3,7 +3,18 @@
 // made-up metadata, and checks that the built copies carry none (AC-48).
 import { expect, test } from '@playwright/test';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { checkBuiltFiles, checkFile } from '../scripts/personal-images.mjs';
@@ -73,7 +84,12 @@ test('portrait hidden without a photo, optimized with one', async ({ page }) => 
     });
 
     await test.step('no portrait image: no image, no empty frame, no alt text', async () => {
-      buildWith(['portrait:', '  image: ""', '  alt: "A neutral hidden alt text"', '  caption: "A neutral hidden caption"']);
+      buildWith([
+        'portrait:',
+        '  image: ""',
+        '  alt: "A neutral hidden alt text"',
+        '  caption: "A neutral hidden caption"',
+      ]);
       await page.goto(`${origin}/`);
       await expect(page.locator('main h1')).toHaveCount(1);
       await expect(page.locator('main img, main picture, main figure, main .portrait')).toHaveCount(0);
@@ -84,10 +100,13 @@ test('portrait hidden without a photo, optimized with one', async ({ page }) => 
 
     // The test image carries made-up EXIF, GPS and text metadata, so the build has something to strip (AC-48).
     const testImage = join(root, 'src/assets/personal/neutral-test.png');
-    writeFileSync(testImage, neutralPng(1200, 1500, [
-      { type: 'eXIf', data: madeUpExif() },
-      { type: 'tEXt', data: Buffer.from('Comment\0Made-up test text', 'latin1') },
-    ]));
+    writeFileSync(
+      testImage,
+      neutralPng(1200, 1500, [
+        { type: 'eXIf', data: madeUpExif() },
+        { type: 'tEXt', data: Buffer.from('Comment\0Made-up test text', 'latin1') },
+      ]),
+    );
     expect(checkFile(testImage, { portrait: true }), 'the source image carries metadata').toEqual([
       'neutral-test.png: carries metadata: EXIF',
       'neutral-test.png: carries metadata: GPS',
@@ -95,17 +114,25 @@ test('portrait hidden without a photo, optimized with one', async ({ page }) => 
     ]);
     const image = page.locator('main figure img');
 
-    await test.step('with Astro\'s own image helper, a bad portrait fails the build and names the field', async () => {
+    await test.step("with Astro's own image helper, a bad portrait fails the build and names the field", async () => {
       copyFileSync(testImage, join(root, 'src/assets/elsewhere.png'));
       buildWith(
         ['portrait:', '  image: "../assets/elsewhere.png"', '  alt: "A neutral grey-green test gradient"'],
         'portrait.image must be a file in src/assets/personal/',
       );
-      buildWith(['portrait:', '  image: "../assets/personal/neutral-test.png"', '  alt: ""'], 'portrait.alt is required when portrait.image is set');
+      buildWith(
+        ['portrait:', '  image: "../assets/personal/neutral-test.png"', '  alt: ""'],
+        'portrait.alt is required when portrait.image is set',
+      );
     });
 
     await test.step('a portrait without a caption has no caption element', async () => {
-      buildWith(['portrait:', '  image: "../assets/personal/neutral-test.png"', '  alt: "A neutral grey-green test gradient"', '  caption: ""']);
+      buildWith([
+        'portrait:',
+        '  image: "../assets/personal/neutral-test.png"',
+        '  alt: "A neutral grey-green test gradient"',
+        '  caption: ""',
+      ]);
       await page.goto(`${origin}/`);
       await expect(image).toHaveCount(1);
       await expect(image).toHaveAttribute('alt', 'A neutral grey-green test gradient');
@@ -125,7 +152,9 @@ test('portrait hidden without a photo, optimized with one', async ({ page }) => 
       await expect(image).toBeVisible();
       await expect(image).toHaveAttribute('alt', 'A neutral grey-green test gradient');
       await expect(page.locator('main figure figcaption')).toHaveText('A neutral test caption');
-      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
+      await expect
+        .poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0))
+        .toBe(true);
 
       const attributes = await image.evaluate((element: HTMLImageElement) => ({
         width: element.getAttribute('width'),
@@ -149,8 +178,11 @@ test('portrait hidden without a photo, optimized with one', async ({ page }) => 
         expect(url, `${url} is WebP or AVIF`).toMatch(/\.(webp|avif)(\?|$)/);
         const response = await page.request.get(new URL(url, `${origin}/`).href).catch(() => null);
         // page.request doesn't go through page.route, so read the file from the build instead.
-        const bytes = response?.ok() ? await response.body() : readFileSync(join(dist, new URL(url, `${origin}/`).pathname));
-        const isWebp = bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP';
+        const bytes = response?.ok()
+          ? await response.body()
+          : readFileSync(join(dist, new URL(url, `${origin}/`).pathname));
+        const isWebp =
+          bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP';
         const isAvif = bytes.subarray(4, 12).toString('latin1') === 'ftypavif';
         expect(isWebp || isAvif, `${url} holds WebP or AVIF data`).toBe(true);
       }
@@ -173,7 +205,9 @@ test('portrait hidden without a photo, optimized with one', async ({ page }) => 
         // Where each card's first lines start, measured from the card's top. A card stretched taller than its text
         // keeps these the same only if its text stays at the top.
         const offsets = (card: HTMLElement, selectors: string[]) =>
-          selectors.map((selector) => Math.round(card.querySelector(selector)!.getBoundingClientRect().top - card.getBoundingClientRect().top));
+          selectors.map((selector) =>
+            Math.round(card.querySelector(selector)!.getBoundingClientRect().top - card.getBoundingClientRect().top),
+          );
         return {
           grid: box(grid),
           bio: box(bio),
@@ -199,7 +233,10 @@ test('portrait hidden without a photo, optimized with one', async ({ page }) => 
       expect(Math.abs(actual - expected), `${what}: ${actual} against ${expected}`).toBeLessThanOrEqual(1);
     type Layout = Awaited<ReturnType<typeof aboutLayout>>;
     const keepsShape = (layout: Layout) =>
-      expect(Math.abs(layout.img.height / layout.img.width / layout.shape - 1), 'the photo keeps its own shape').toBeLessThan(0.01);
+      expect(
+        Math.abs(layout.img.height / layout.img.width / layout.shape - 1),
+        'the photo keeps its own shape',
+      ).toBeLessThan(0.01);
     /** The photo fills the card inside its border and padding, down to the caption if there is one. */
     const fillsCard = (layout: Layout) => {
       near(layout.img.left, layout.figure.left + layout.edge.left, 'photo left');
@@ -237,9 +274,13 @@ test('portrait hidden without a photo, optimized with one', async ({ page }) => 
         near(layout.bio.width, layout.grid.width, `${width} px: bio across the full width`);
         expect(layout.figure.top, `${width} px: portrait under the bio`).toBeGreaterThan(layout.bio.bottom);
         near(layout.skills.top, layout.figure.top, `${width} px: key skills beside the portrait`);
-        expect(layout.skills.left, `${width} px: key skills right of the portrait`).toBeGreaterThan(layout.figure.right);
+        expect(layout.skills.left, `${width} px: key skills right of the portrait`).toBeGreaterThan(
+          layout.figure.right,
+        );
         keepsShape(layout);
-        expect(layout.skills.height, `${width} px: the key skills card is stretched`).toBeGreaterThan(wide!.skills.height + 50);
+        expect(layout.skills.height, `${width} px: the key skills card is stretched`).toBeGreaterThan(
+          wide!.skills.height + 50,
+        );
         expect(layout.text.skills, `${width} px: the key skills start at the top`).toEqual(wide!.text.skills);
       }
 
@@ -270,12 +311,18 @@ test('portrait hidden without a photo, optimized with one', async ({ page }) => 
 
     await test.step('the bio and the key skills keep to the top of their cards when the portrait is taller', async () => {
       writeFileSync(join(root, 'src/assets/personal/neutral-tall.png'), neutralPng(600, 1500));
-      buildWith(['portrait:', '  image: "../assets/personal/neutral-tall.png"', '  alt: "A tall neutral grey-green test gradient"']);
+      buildWith([
+        'portrait:',
+        '  image: "../assets/personal/neutral-tall.png"',
+        '  alt: "A tall neutral grey-green test gradient"',
+      ]);
       const tall = await layoutAt(1280);
       // Without a caption, the photo fills the card down to its padding.
       expect(tall.caption).toBeNull();
       fillsCard(tall);
-      expect(tall.bio.height, 'the bio card is stretched beside the tall portrait').toBeGreaterThan(wide!.bio.height + 50);
+      expect(tall.bio.height, 'the bio card is stretched beside the tall portrait').toBeGreaterThan(
+        wide!.bio.height + 50,
+      );
       expect(tall.skills.height, 'the key skills card is stretched too').toBeGreaterThan(wide!.skills.height + 50);
       expect(tall.text, 'the text starts where it does in cards that fit it').toEqual(wide!.text);
     });

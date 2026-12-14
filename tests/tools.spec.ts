@@ -98,7 +98,13 @@ test('map tool stays out of the build and CI', () => {
     .filter((path) => path !== '')
     .filter((path) => !/\.md$/.test(path) && path !== '.gitignore' && !path.startsWith(`${TOOL}/`))
     .filter((path) => path !== 'tests/tools.spec.ts');
-  for (const config of ['package.json', '.github/workflows/ci.yml', 'astro.config.mjs', 'playwright.config.ts', 'lighthouserc.json']) {
+  for (const config of [
+    'package.json',
+    '.github/workflows/ci.yml',
+    'astro.config.mjs',
+    'playwright.config.ts',
+    'lighthouserc.json',
+  ]) {
     expect(files, 'the scan covers the build and CI files').toContain(config);
   }
 

@@ -74,7 +74,10 @@ test('no drawing while hidden or off screen', async ({ page }) => {
   // The tab is hidden: the browser reports it through document.visibilityState and a visibilitychange event.
   const setHidden = (hidden: boolean) =>
     page.evaluate((hidden) => {
-      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => (hidden ? 'hidden' : 'visible'),
+      });
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
       document.dispatchEvent(new Event('visibilitychange'));
     }, hidden);
@@ -121,7 +124,13 @@ test('frame rate is capped at 30 while the scene sets up too (120 Hz screen)', a
     let inTask = false;
     /** The time of the animation frame being run, as the scene gets it. */
     let frameTime: number | null = null;
-    for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']) {
+    for (const name of [
+      'drawArrays',
+      'drawElements',
+      'drawArraysInstanced',
+      'drawElementsInstanced',
+      'drawRangeElements',
+    ]) {
       gl[name] = function (this: object) {
         if (!inTask && toCanvas.get(this) !== false) {
           inTask = true;
@@ -149,9 +158,15 @@ test('frame rate is capped at 30 while the scene sets up too (120 Hz screen)', a
   const frames = await page.evaluate(() => (window as unknown as { __canvasFrames: number[] }).__canvasFrames.slice());
   const before = frames.filter((at) => at < firstFrame - 1);
   expect(before.length, 'the scene draws to the canvas while it sets up').toBeGreaterThan(2);
-  const gaps = frames.filter((at) => at <= firstFrame + 1000).slice(1).map((at, i) => at - frames[i]!);
+  const gaps = frames
+    .filter((at) => at <= firstFrame + 1000)
+    .slice(1)
+    .map((at, i) => at - frames[i]!);
   // The frame timer draws a frame only when at least 32 ms have passed since the last one (src/scene/frame-timer.ts).
-  expect(Math.min(...gaps), `shortest time between frames drawn to the canvas (${frames.length} frames)`).toBeGreaterThanOrEqual(31.99);
+  expect(
+    Math.min(...gaps),
+    `shortest time between frames drawn to the canvas (${frames.length} frames)`,
+  ).toBeGreaterThanOrEqual(31.99);
 });
 
 for (const hz of [60, 120]) {
@@ -178,7 +193,9 @@ for (const hz of [60, 120]) {
         `(${frames.length} frames in ${seconds.toFixed(2)} s)`,
     );
     expect(offered, `the browser offered about ${hz} frames a second`).toBeGreaterThan(hz * 0.75);
-    expect(drawn, `frames drawn a second (${frames.length} frames in ${seconds.toFixed(2)} s)`).toBeLessThanOrEqual(30.5);
+    expect(drawn, `frames drawn a second (${frames.length} frames in ${seconds.toFixed(2)} s)`).toBeLessThanOrEqual(
+      30.5,
+    );
     expect(drawn, 'the scene still draws at about 30 a second').toBeGreaterThan(25);
   });
 }

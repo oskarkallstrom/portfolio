@@ -20,7 +20,9 @@ test('site works without JavaScript', async ({ browser, baseURL }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'CV', exact: true }).click();
   await expect(page).toHaveURL(/\/cv\/$/);
-  const pdf = await page.request.get((await page.getByRole('link', { name: 'Download PDF' }).getAttribute('href')) ?? '');
+  const pdf = await page.request.get(
+    (await page.getByRole('link', { name: 'Download PDF' }).getAttribute('href')) ?? '',
+  );
   expect(pdf.status()).toBe(200);
   await page.getByRole('link', { name: 'Privacy' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible();

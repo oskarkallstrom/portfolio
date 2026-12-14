@@ -33,7 +33,9 @@ const validCv = {
 /** The paths and messages of every problem the schema reports. */
 async function problems(schema: z.ZodType, data: unknown) {
   const result = await schema.safeParseAsync(data);
-  return result.success ? [] : result.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message }));
+  return result.success
+    ? []
+    : result.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message }));
 }
 
 test('content schema accepts the new fields and rejects invalid ones', async () => {
@@ -43,7 +45,11 @@ test('content schema accepts the new fields and rejects invalid ones', async () 
 
     const parsed = await profile.parseAsync(validProfile);
     expect(parsed.keySkills).toHaveLength(3);
-    expect(parsed.portrait).toEqual({ image: { src: '../assets/personal/portrait.jpg' }, alt: 'A person by a window.', caption: 'At home' });
+    expect(parsed.portrait).toEqual({
+      image: { src: '../assets/personal/portrait.jpg' },
+      alt: 'A person by a window.',
+      caption: 'At home',
+    });
     expect((await cvSchema.parseAsync(validCv)).languages).toEqual(validCv.languages);
   });
 
@@ -52,29 +58,48 @@ test('content schema accepts the new fields and rejects invalid ones', async () 
     expect(await problems(profile, withoutPortrait)).toEqual([]);
 
     // No image yet, as the real profile.md ships until the photo is added; the alt text doesn't matter then.
-    const empty = await profile.parseAsync({ ...validProfile, portrait: { image: '', alt: '[PLACEHOLDER] Alt text', caption: '' } });
+    const empty = await profile.parseAsync({
+      ...validProfile,
+      portrait: { image: '', alt: '[PLACEHOLDER] Alt text', caption: '' },
+    });
     expect(empty.portrait?.image).toBeUndefined();
   });
 
   await test.step('key skills must be exactly three', async () => {
     for (const keySkills of [['One.', 'Two.'], ['One.', 'Two.', 'Three.', 'Four.'], []]) {
       const found = await problems(profile, { ...validProfile, keySkills });
-      expect(found, `${keySkills.length} key skills`).toEqual([{ path: 'keySkills', message: 'keySkills must have exactly three items' }]);
+      expect(found, `${keySkills.length} key skills`).toEqual([
+        { path: 'keySkills', message: 'keySkills must have exactly three items' },
+      ]);
     }
-    expect((await problems(profile, { ...validProfile, keySkills: ['One.', '', 'Three.'] }))[0]?.path).toBe('keySkills.1');
+    expect((await problems(profile, { ...validProfile, keySkills: ['One.', '', 'Three.'] }))[0]?.path).toBe(
+      'keySkills.1',
+    );
     const { keySkills: _keySkills, ...withoutKeySkills } = validProfile;
     expect((await problems(profile, withoutKeySkills))[0]?.path).toBe('keySkills');
   });
 
   await test.step('a portrait image needs alt text', async () => {
-    const found = await problems(profile, { ...validProfile, portrait: { image: '../assets/personal/portrait.jpg', alt: '' } });
+    const found = await problems(profile, {
+      ...validProfile,
+      portrait: { image: '../assets/personal/portrait.jpg', alt: '' },
+    });
     expect(found).toEqual([{ path: 'portrait.alt', message: 'portrait.alt is required when portrait.image is set' }]);
   });
 
   await test.step('a portrait image only comes from src/assets/personal/', async () => {
-    for (const image of ['../assets/portrait.jpg', '../assets/personal/../portrait.jpg', '/src/assets/personal/portrait.jpg', 'https://example.com/portrait.jpg', '../assets/personal/']) {
+    for (const image of [
+      '../assets/portrait.jpg',
+      '../assets/personal/../portrait.jpg',
+      '/src/assets/personal/portrait.jpg',
+      'https://example.com/portrait.jpg',
+      '../assets/personal/',
+    ]) {
       const found = await problems(profile, { ...validProfile, portrait: { ...validProfile.portrait, image } });
-      expect(found.map((problem) => problem.path), image).toEqual(['portrait.image']);
+      expect(
+        found.map((problem) => problem.path),
+        image,
+      ).toEqual(['portrait.image']);
       expect(found[0]?.message).toContain('src/assets/personal/');
     }
     expect(isInPersonalFolder('../assets/personal/sub/portrait.webp')).toBe(true);
@@ -83,7 +108,9 @@ test('content schema accepts the new fields and rejects invalid ones', async () 
   await test.step('every language needs a level', async () => {
     const found = await problems(cvSchema, { ...validCv, languages: [{ language: 'Swedish' }] });
     expect(found).toEqual([{ path: 'languages.0.level', message: 'languages.level is required' }]);
-    expect((await problems(cvSchema, { ...validCv, languages: [{ language: 'Swedish', level: '' }] }))[0]?.path).toBe('languages.0.level');
+    expect((await problems(cvSchema, { ...validCv, languages: [{ language: 'Swedish', level: '' }] }))[0]?.path).toBe(
+      'languages.0.level',
+    );
     expect((await problems(cvSchema, { ...validCv, languages: [] }))[0]?.path).toBe('languages');
   });
 });
@@ -110,7 +137,9 @@ test('a role takes an intro line and bullets, plain or grouped under areas', asy
 
   await test.step('the intro is optional', async () => {
     expect((await cvSchema.parseAsync(validCv)).experience[0]?.intro).toBe('');
-    expect((await cvSchema.parseAsync(withHighlights([], { intro: '  Led the team.  ' }))).experience[0]?.intro).toBe('Led the team.');
+    expect((await cvSchema.parseAsync(withHighlights([], { intro: '  Led the team.  ' }))).experience[0]?.intro).toBe(
+      'Led the team.',
+    );
   });
 
   await test.step('mixing plain bullets and areas in one role is rejected, naming the field', async () => {
@@ -128,7 +157,11 @@ test('a role takes an intro line and bullets, plain or grouped under areas', asy
       { area: { items: ['One.'] }, path: 'area', message: 'highlights.area is required' },
       { area: { area: '', items: ['One.'] }, path: 'area', message: 'highlights.area must not be empty' },
       { area: { area: 'Product' }, path: 'items', message: 'highlights.items must be a list of bullets' },
-      { area: { area: 'Product', items: [] }, path: 'items', message: 'highlights.items must have at least one bullet' },
+      {
+        area: { area: 'Product', items: [] },
+        path: 'items',
+        message: 'highlights.items must have at least one bullet',
+      },
     ];
     for (const { area, path, message } of cases) {
       // The second area is the wrong one, so the path shows which.

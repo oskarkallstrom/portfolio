@@ -12,29 +12,34 @@ const items = [
 ] as const;
 const monogram = initials(siteName);
 ---
+
 <header class="site-header">
   <div class="wrap">
     <div class="site-header__inner glass">
       <a class="site-name" href="/">
-        {monogram && <span class="monogram" aria-hidden="true">{monogram}</span>}
+        {monogram && (
+          <span class="monogram" aria-hidden="true">
+            {monogram}
+          </span>
+        )}
         <span>{siteName}</span>
       </a>
       <div class="site-header__end">
         <nav aria-label="Main">
           <ul class="nav-list">
-            {
-              items.map((item) => (
-                <li>
-                  <a href={item.href} aria-current={current === item.key ? 'page' : undefined}>
-                    {item.label}
-                  </a>
-                </li>
-              ))
-            }
+            {items.map((item) => (
+              <li>
+                <a href={item.href} aria-current={current === item.key ? 'page' : undefined}>
+                  {item.label}
+                </a>
+              </li>
+            ))}
           </ul>
         </nav>
         <button type="button" class="theme-toggle" data-theme-toggle aria-pressed="false" title="Dark theme" hidden>
-          <span class="theme-toggle__track" aria-hidden="true"><span class="theme-toggle__knob"></span></span>
+          <span class="theme-toggle__track" aria-hidden="true">
+            <span class="theme-toggle__knob"></span>
+          </span>
           <span class="visually-hidden">Dark theme</span>
         </button>
         {
@@ -42,7 +47,14 @@ const monogram = initials(siteName);
              scene draws its first frame (src/scene/main.ts), and goes again if the scene stops for good, so it shows only
              while the scene runs. Its space is held from the first paint (global.css), so nothing moves when it shows. */
           current === 'about' && (
-            <button type="button" class="scene-pause" data-scene-pause aria-pressed="false" title="Pause background" hidden>
+            <button
+              type="button"
+              class="scene-pause"
+              data-scene-pause
+              aria-pressed="false"
+              title="Pause background"
+              hidden
+            >
               <span class="scene-pause__icon" aria-hidden="true"></span>
               <span class="visually-hidden">Pause background</span>
             </button>

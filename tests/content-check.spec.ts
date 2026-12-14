@@ -61,7 +61,12 @@ test('release check catches the new placeholder fields', () => {
       '  - "[PLACEHOLDER] test key skill 2"',
       '  - "[PLACEHOLDER] test key skill 3"',
     ]);
-    profile = setField(profile, 'portrait', ['portrait:', '  image: ""', '  alt: "[PLACEHOLDER] test alt"', '  caption: ""']);
+    profile = setField(profile, 'portrait', [
+      'portrait:',
+      '  image: ""',
+      '  alt: "[PLACEHOLDER] test alt"',
+      '  caption: ""',
+    ]);
     let cv = readFileSync(join('src', 'content', 'cv.md'), 'utf8');
     cv = setField(cv, 'languages', [
       'languages:',

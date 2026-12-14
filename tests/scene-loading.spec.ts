@@ -29,9 +29,21 @@ interface Case {
 const NOT_CAPABLE: Case[] = [
   { label: "this machine's own software renderer", path: '/' },
   { label: 'a major performance caveat', path: '/', report: { caveat: true, renderer: HARDWARE } },
-  { label: 'SwiftShader by name', path: '/', report: { renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)' } },
+  {
+    label: 'SwiftShader by name',
+    path: '/',
+    report: {
+      renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
+    },
+  },
   { label: 'llvmpipe by name', path: '/', report: { renderer: 'llvmpipe (LLVM 15.0.7, 256 bits)' } },
-  { label: 'Microsoft Basic Render Driver by name', path: '/', report: { renderer: 'ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)' } },
+  {
+    label: 'Microsoft Basic Render Driver by name',
+    path: '/',
+    report: {
+      renderer: 'ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    },
+  },
   { label: 'no WebGL 2', path: '/', report: { noWebgl2: true, renderer: HARDWARE } },
   // `?scene=force` skips only the software-renderer check.
   { label: 'reduced motion, with ?scene=force', path: SCENE_PAGE, reducedMotion: true },
@@ -46,7 +58,11 @@ const LOADS: Case[] = [
 ];
 
 async function open(browser: Browser, baseURL: string | undefined, item: Case) {
-  const context = await browser.newContext({ baseURL, viewport: SMALL, reducedMotion: item.reducedMotion ? 'reduce' : 'no-preference' });
+  const context = await browser.newContext({
+    baseURL,
+    viewport: SMALL,
+    reducedMotion: item.reducedMotion ? 'reduce' : 'no-preference',
+  });
   const page = await context.newPage();
   if (item.report) await reportWebgl(page, item.report);
   if (item.saveData) {
@@ -63,7 +79,10 @@ async function open(browser: Browser, baseURL: string | undefined, item: Case) {
 /** The scene's three files, once each request has been made. */
 async function expectSceneFiles(requests: string[], label: string) {
   await expect
-    .poll(() => new Set(requests.map((path) => path.replace(/\/_astro\/(scene|worker)[.-][\w-]+\.js$/, '/_astro/$1.js'))), { message: `scene files requested: ${label}`, timeout: 30_000 })
+    .poll(
+      () => new Set(requests.map((path) => path.replace(/\/_astro\/(scene|worker)[.-][\w-]+\.js$/, '/_astro/$1.js'))),
+      { message: `scene files requested: ${label}`, timeout: 30_000 },
+    )
     .toEqual(new Set(['/_astro/scene.js', '/_astro/worker.js', '/map/vasastan.json']));
 }
 
@@ -89,7 +108,9 @@ test('scene loads after the load event, only on capable devices', async ({ brows
     await page.goto(SCENE_PAGE, { waitUntil: 'domcontentloaded' });
     await holding;
     await page.waitForTimeout(1500);
-    expect(await page.evaluate(() => document.readyState), 'the held still image holds back the load event').not.toBe('complete');
+    expect(await page.evaluate(() => document.readyState), 'the held still image holds back the load event').not.toBe(
+      'complete',
+    );
     expect(requests, 'no scene file before the load event').toEqual([]);
 
     release();

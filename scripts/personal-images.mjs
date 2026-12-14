@@ -121,24 +121,50 @@ function jpegFindings(bytes) {
     }
     if (marker === 0xe1 && body.toString('latin1', 0, 6) === 'Exif\0\0') found.push(...exifFindings(body));
     else if (marker === 0xe1 && body.toString('latin1', 0, 28) === 'http://ns.adobe.com/xap/1.0/') found.push('XMP');
-    else if (marker === 0xe1 && body.toString('latin1', 0, 35) === 'http://ns.adobe.com/xmp/extension/') found.push('XMP');
+    else if (marker === 0xe1 && body.toString('latin1', 0, 35) === 'http://ns.adobe.com/xmp/extension/')
+      found.push('XMP');
     else if (marker === 0xed) found.push('IPTC');
     else if (marker === 0xfe) found.push('comment');
     // APP0 (JFIF), APP2 holding a colour profile and APP14 (Adobe colour transform) describe how to draw the image.
     // Any other application segment can carry data about the photo (APP2 also holds the Multi-Picture Format index of
     // extra pictures), so it counts as metadata.
-    else if (marker === 0xe2 && body.toString('latin1', 0, 12) !== 'ICC_PROFILE\0') found.push('APP2 segment (not a colour profile)');
+    else if (marker === 0xe2 && body.toString('latin1', 0, 12) !== 'ICC_PROFILE\0')
+      found.push('APP2 segment (not a colour profile)');
     // APP0 is allowed only as a plain JFIF header: a JFIF thumbnail or a JFXX extension holds a small copy of the photo.
-    else if (marker === 0xe0 && body.toString('latin1', 0, 5) === 'JFIF\0' && (body[12] ?? 0) * (body[13] ?? 0) > 0) found.push('thumbnail (APP0)');
-    else if (marker === 0xe0 && body.toString('latin1', 0, 5) !== 'JFIF\0') found.push('APP0 segment (not a plain JFIF header)');
-    else if (marker >= 0xe0 && marker <= 0xef && ![0xe0, 0xe2, 0xee].includes(marker)) found.push(`APP${marker - 0xe0} segment`);
+    else if (marker === 0xe0 && body.toString('latin1', 0, 5) === 'JFIF\0' && (body[12] ?? 0) * (body[13] ?? 0) > 0)
+      found.push('thumbnail (APP0)');
+    else if (marker === 0xe0 && body.toString('latin1', 0, 5) !== 'JFIF\0')
+      found.push('APP0 segment (not a plain JFIF header)');
+    else if (marker >= 0xe0 && marker <= 0xef && ![0xe0, 0xe2, 0xee].includes(marker))
+      found.push(`APP${marker - 0xe0} segment`);
     at += 2 + length;
   }
   return found;
 }
 
 /** PNG chunks that only describe how to draw the image (or animate it). Any other ancillary chunk counts as metadata. */
-const PNG_DRAWING_CHUNKS = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'cHRM', 'gAMA', 'iCCP', 'sBIT', 'sRGB', 'cICP', 'mDCV', 'cLLI', 'bKGD', 'hIST', 'pHYs', 'sPLT', 'acTL', 'fcTL', 'fdAT']);
+const PNG_DRAWING_CHUNKS = new Set([
+  'IHDR',
+  'PLTE',
+  'IDAT',
+  'IEND',
+  'tRNS',
+  'cHRM',
+  'gAMA',
+  'iCCP',
+  'sBIT',
+  'sRGB',
+  'cICP',
+  'mDCV',
+  'cLLI',
+  'bKGD',
+  'hIST',
+  'pHYs',
+  'sPLT',
+  'acTL',
+  'fcTL',
+  'fdAT',
+]);
 
 /** @param {Buffer} bytes */
 function pngFindings(bytes) {
@@ -208,7 +234,8 @@ function walkBoxes(bytes, visit) {
     visit(type, body);
     if (type in containers) {
       // iinf has a version/flags field and an entry count before its child boxes.
-      const skip = type === 'iinf' ? (body[0] === 0 ? 6 : 8) : containers[/** @type {keyof typeof containers} */ (type)];
+      const skip =
+        type === 'iinf' ? (body[0] === 0 ? 6 : 8) : containers[/** @type {keyof typeof containers} */ (type)];
       walkBoxes(body.subarray(skip), visit);
     }
     at += size;
@@ -292,14 +319,35 @@ export function imageSize(bytes) {
  */
 const GLTF_OBJECTS = {
   root: {
-    extensionsUsed: 'list', extensionsRequired: 'list', accessors: 'accessor[]', animations: 'animation[]', asset: 'asset',
-    buffers: 'buffer[]', bufferViews: 'bufferView[]', cameras: 'camera[]', images: 'image[]', materials: 'material[]',
-    meshes: 'mesh[]', nodes: 'node[]', samplers: 'sampler[]', scene: 0, scenes: 'scene[]', skins: 'skin[]', textures: 'texture[]',
+    extensionsUsed: 'list',
+    extensionsRequired: 'list',
+    accessors: 'accessor[]',
+    animations: 'animation[]',
+    asset: 'asset',
+    buffers: 'buffer[]',
+    bufferViews: 'bufferView[]',
+    cameras: 'camera[]',
+    images: 'image[]',
+    materials: 'material[]',
+    meshes: 'mesh[]',
+    nodes: 'node[]',
+    samplers: 'sampler[]',
+    scene: 0,
+    scenes: 'scene[]',
+    skins: 'skin[]',
+    textures: 'texture[]',
   },
   asset: { copyright: 'text', generator: 'text', version: 'version', minVersion: 'version' },
   accessor: {
-    bufferView: 0, byteOffset: 0, componentType: 0, normalized: 0, count: 0,
-    type: ['SCALAR', 'VEC2', 'VEC3', 'VEC4', 'MAT2', 'MAT3', 'MAT4'], max: 0, min: 0, sparse: 'sparse',
+    bufferView: 0,
+    byteOffset: 0,
+    componentType: 0,
+    normalized: 0,
+    count: 0,
+    type: ['SCALAR', 'VEC2', 'VEC3', 'VEC4', 'MAT2', 'MAT3', 'MAT4'],
+    max: 0,
+    min: 0,
+    sparse: 'sparse',
   },
   sparse: { count: 0, indices: 'sparseIndices', values: 'sparseValues' },
   sparseIndices: { bufferView: 0, byteOffset: 0, componentType: 0 },
@@ -315,11 +363,21 @@ const GLTF_OBJECTS = {
   perspective: { aspectRatio: 0, yfov: 0, zfar: 0, znear: 0 },
   image: { uri: 'uri', mimeType: ['image/jpeg', 'image/png'], bufferView: 0 },
   material: {
-    pbrMetallicRoughness: 'pbrMetallicRoughness', normalTexture: 'normalTextureInfo', occlusionTexture: 'occlusionTextureInfo',
-    emissiveTexture: 'textureInfo', emissiveFactor: 0, alphaMode: ['OPAQUE', 'MASK', 'BLEND'], alphaCutoff: 0, doubleSided: 0,
+    pbrMetallicRoughness: 'pbrMetallicRoughness',
+    normalTexture: 'normalTextureInfo',
+    occlusionTexture: 'occlusionTextureInfo',
+    emissiveTexture: 'textureInfo',
+    emissiveFactor: 0,
+    alphaMode: ['OPAQUE', 'MASK', 'BLEND'],
+    alphaCutoff: 0,
+    doubleSided: 0,
   },
   pbrMetallicRoughness: {
-    baseColorFactor: 0, baseColorTexture: 'textureInfo', metallicFactor: 0, roughnessFactor: 0, metallicRoughnessTexture: 'textureInfo',
+    baseColorFactor: 0,
+    baseColorTexture: 'textureInfo',
+    metallicFactor: 0,
+    roughnessFactor: 0,
+    metallicRoughnessTexture: 'textureInfo',
   },
   textureInfo: { index: 0, texCoord: 0 },
   normalTextureInfo: { index: 0, texCoord: 0, scale: 0 },
@@ -351,7 +409,9 @@ function gltfMetadata(value, type = 'root', path = '') {
     if (key === 'extensions') {
       if (!isObject(item)) return [`glTF value not in the glTF standard at ${at}`];
       return Object.keys(item).map((extension) =>
-        extension === 'KHR_xmp_json_ld' ? `XMP (KHR_xmp_json_ld) at ${at}.${extension}` : `glTF extension at ${at}.${extension}`,
+        extension === 'KHR_xmp_json_ld'
+          ? `XMP (KHR_xmp_json_ld) at ${at}.${extension}`
+          : `glTF extension at ${at}.${extension}`,
       );
     }
     if (!Object.hasOwn(fields, key)) return [`glTF field not in the glTF standard at ${at}`];
@@ -362,9 +422,13 @@ function gltfMetadata(value, type = 'root', path = '') {
 /** The findings in one glTF value of the given kind (see GLTF_OBJECTS). */
 function gltfValue(item, kind, at) {
   const odd = [`glTF value not in the glTF standard at ${at}`];
-  if (kind === 'list') return [`glTF extensions listed in ${at}: ${Array.isArray(item) ? item.join(', ') : String(item)}`];
+  if (kind === 'list')
+    return [`glTF extensions listed in ${at}: ${Array.isArray(item) ? item.join(', ') : String(item)}`];
   if (kind === 0) {
-    const plain = typeof item === 'number' || typeof item === 'boolean' || (Array.isArray(item) && item.every((entry) => typeof entry === 'number'));
+    const plain =
+      typeof item === 'number' ||
+      typeof item === 'boolean' ||
+      (Array.isArray(item) && item.every((entry) => typeof entry === 'number'));
     return plain ? [] : odd;
   }
   if (kind === 'text' || kind === 'uri') return typeof item === 'string' ? [] : odd;
@@ -377,7 +441,10 @@ function gltfValue(item, kind, at) {
       ...(Number.isInteger(index) ? [] : [`glTF value not in the glTF standard at ${at}.${name}`]),
     ]);
   }
-  if (kind.endsWith('[]')) return Array.isArray(item) ? item.flatMap((entry, index) => gltfValue(entry, kind.slice(0, -2), `${at}[${index}]`)) : odd;
+  if (kind.endsWith('[]'))
+    return Array.isArray(item)
+      ? item.flatMap((entry, index) => gltfValue(entry, kind.slice(0, -2), `${at}[${index}]`))
+      : odd;
   return isObject(item) ? gltfMetadata(item, kind, at) : odd;
 }
 
@@ -466,13 +533,17 @@ function unusedBufferBytes(gltf, buffers) {
     if (!read.has(index) || !isObject(accessor)) continue;
     const size = (COMPONENT_BYTES[accessor.componentType] ?? 0) * (TYPE_COMPONENTS[accessor.type] ?? 0);
     const view = viewOf(accessor.bufferView);
-    if (view && size > 0) mark(view.marks, view.start + (accessor.byteOffset ?? 0), accessor.count ?? 0, size, view.stride ?? size);
+    if (view && size > 0)
+      mark(view.marks, view.start + (accessor.byteOffset ?? 0), accessor.count ?? 0, size, view.stride ?? size);
     const sparse = accessor.sparse;
     if (isObject(sparse)) {
-      const indices = viewOf(sparse.indices?.bufferView), values = viewOf(sparse.values?.bufferView);
+      const indices = viewOf(sparse.indices?.bufferView),
+        values = viewOf(sparse.values?.bufferView);
       const indexSize = COMPONENT_BYTES[sparse.indices?.componentType] ?? 0;
-      if (indices) mark(indices.marks, indices.start + (sparse.indices.byteOffset ?? 0), sparse.count ?? 0, indexSize, indexSize);
-      if (values && size > 0) mark(values.marks, values.start + (sparse.values.byteOffset ?? 0), sparse.count ?? 0, size, size);
+      if (indices)
+        mark(indices.marks, indices.start + (sparse.indices.byteOffset ?? 0), sparse.count ?? 0, indexSize, indexSize);
+      if (values && size > 0)
+        mark(values.marks, values.start + (sparse.values.byteOffset ?? 0), sparse.count ?? 0, size, size);
     }
   }
   for (const image of listOf(gltf.images)) {
@@ -483,7 +554,7 @@ function unusedBufferBytes(gltf, buffers) {
     if (!data) return 0;
     const marks = used[buffer];
     let unused = 0;
-    for (let at = 0; at < data.length; ) {
+    for (let at = 0; at < data.length;) {
       if (marks[at]) {
         at++;
         continue;
@@ -507,7 +578,15 @@ function checkImageBytes(bytes, name, limit, byteLimit = Infinity) {
   const problems = [];
   const kind = sniff(bytes);
   const findings =
-    kind === 'jpeg' ? jpegFindings(bytes) : kind === 'png' ? pngFindings(bytes) : kind === 'webp' ? webpFindings(bytes) : kind === 'avif' ? avifFindings(bytes) : null;
+    kind === 'jpeg'
+      ? jpegFindings(bytes)
+      : kind === 'png'
+        ? pngFindings(bytes)
+        : kind === 'webp'
+          ? webpFindings(bytes)
+          : kind === 'avif'
+            ? avifFindings(bytes)
+            : null;
   if (!findings) return [`${name}: not a JPEG, PNG, WebP or AVIF image`];
   for (const finding of [...new Set(findings)]) problems.push(`${name}: carries metadata: ${finding}`);
   const size = imageSize(bytes);
@@ -516,7 +595,9 @@ function checkImageBytes(bytes, name, limit, byteLimit = Infinity) {
     problems.push(`${name}: ${size.width}×${size.height} px is larger than ${limit} px on its long side`);
   }
   if (bytes.length > byteLimit) {
-    problems.push(`${name}: ${bytes.length.toLocaleString('en-US')} bytes is more than ${byteLimit / 1000} KB (${byteLimit.toLocaleString('en-US')} bytes)`);
+    problems.push(
+      `${name}: ${bytes.length.toLocaleString('en-US')} bytes is more than ${byteLimit / 1000} KB (${byteLimit.toLocaleString('en-US')} bytes)`,
+    );
   }
   return problems;
 }
@@ -561,29 +642,41 @@ function checkModelBytes(bytes, name, { textureLimit, byteLimit, triangleLimit }
   }
   if (!isObject(gltf)) return [`${name}: the glTF JSON isn't an object`];
   const problems = gltfMetadata(gltf).map((finding) => `${name}: carries metadata: ${finding}`);
-  for (const key of repeatedKeys(json)) problems.push(`${name}: carries metadata: glTF key written twice in one object: ${key}`);
+  for (const key of repeatedKeys(json))
+    problems.push(`${name}: carries metadata: glTF key written twice in one object: ${key}`);
   for (const key of Object.keys(isObject(gltf.asset) ? gltf.asset : {})) {
-    if (key !== 'version' && key !== 'extras' && key !== 'extensions') problems.push(`${name}: carries metadata: glTF asset field ${key}`);
+    if (key !== 'version' && key !== 'extras' && key !== 'extensions')
+      problems.push(`${name}: carries metadata: glTF asset field ${key}`);
   }
   problems.push(...fileProblems);
   // Each buffer's bytes: a .glb file's first buffer is its binary chunk; any other is embedded as a data link.
   const buffers = listOf(gltf.buffers).map((buffer, index) => {
     if (isGlb && index === 0 && buffer?.uri === undefined) return bin;
     const uri = buffer?.uri;
-    if (typeof uri === 'string' && /^data:[^,]*;base64,/.test(uri)) return Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64');
-    problems.push(typeof uri === 'string' ? `${name}: buffer ${index} is a separate file, not in the model (${uri})` : `${name}: buffer ${index}'s data can't be found`);
+    if (typeof uri === 'string' && /^data:[^,]*;base64,/.test(uri))
+      return Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64');
+    problems.push(
+      typeof uri === 'string'
+        ? `${name}: buffer ${index} is a separate file, not in the model (${uri})`
+        : `${name}: buffer ${index}'s data can't be found`,
+    );
     return null;
   });
   for (const [index, unused] of unusedBufferBytes(gltf, buffers).entries()) {
     const where = isGlb && index === 0 && buffers[0] === bin ? 'the binary chunk' : `buffer ${index}`;
-    if (unused > 0) problems.push(`${name}: carries metadata: ${unused.toLocaleString('en-US')} unused bytes in ${where}`);
+    if (unused > 0)
+      problems.push(`${name}: carries metadata: ${unused.toLocaleString('en-US')} unused bytes in ${where}`);
   }
   if (bytes.length > byteLimit) {
-    problems.push(`${name}: ${bytes.length.toLocaleString('en-US')} bytes is more than ${byteLimit / 1000} KB (${byteLimit.toLocaleString('en-US')} bytes)`);
+    problems.push(
+      `${name}: ${bytes.length.toLocaleString('en-US')} bytes is more than ${byteLimit / 1000} KB (${byteLimit.toLocaleString('en-US')} bytes)`,
+    );
   }
   const triangles = gltfTriangles(gltf);
   if (triangles > triangleLimit) {
-    problems.push(`${name}: ${triangles.toLocaleString('en-US')} triangles is more than ${triangleLimit.toLocaleString('en-US')}`);
+    problems.push(
+      `${name}: ${triangles.toLocaleString('en-US')} triangles is more than ${triangleLimit.toLocaleString('en-US')}`,
+    );
   }
   for (const [index, image] of listOf(gltf.images).entries()) {
     const label = `${name} texture ${index}`;
@@ -617,12 +710,17 @@ export function checkFile(file, { sizes = true, portrait = false } = {}) {
   const extension = extname(file).toLowerCase();
   const name = basename(file);
   if (MODEL_TYPES.has(extension)) {
-    const limits = sizes ? { textureLimit: TEXTURE_LIMIT, byteLimit: MODEL_BYTES, triangleLimit: MODEL_TRIANGLES } : { textureLimit: Infinity, byteLimit: Infinity, triangleLimit: Infinity };
+    const limits = sizes
+      ? { textureLimit: TEXTURE_LIMIT, byteLimit: MODEL_BYTES, triangleLimit: MODEL_TRIANGLES }
+      : { textureLimit: Infinity, byteLimit: Infinity, triangleLimit: Infinity };
     return checkModelBytes(bytes, name, limits);
   }
-  if (!IMAGE_TYPES.has(extension)) return [`${name}: not an allowed type (${[...IMAGE_TYPES, ...MODEL_TYPES].join(', ')})`];
+  if (!IMAGE_TYPES.has(extension))
+    return [`${name}: not an allowed type (${[...IMAGE_TYPES, ...MODEL_TYPES].join(', ')})`];
   if (!sizes) return checkImageBytes(bytes, name, Infinity);
-  return portrait ? checkImageBytes(bytes, name, PORTRAIT_LIMIT) : checkImageBytes(bytes, name, IMAGE_LIMIT, IMAGE_BYTES);
+  return portrait
+    ? checkImageBytes(bytes, name, PORTRAIT_LIMIT)
+    : checkImageBytes(bytes, name, IMAGE_LIMIT, IMAGE_BYTES);
 }
 
 /** Drops a YAML comment (# outside quotes, at the start or after a space), as the tests' content reader does. */
@@ -684,7 +782,9 @@ export function portraitFile() {
  * @returns {string[]}
  */
 export function contentImages(text) {
-  return [...text.matchAll(/!\[[^\]]*\]\s*[([][^)\]]*[)\]]?|<(?:img|picture|source|svg|image)\b[^>]*>?/gi)].map((match) => match[0]);
+  return [...text.matchAll(/!\[[^\]]*\]\s*[([][^)\]]*[)\]]?|<(?:img|picture|source|svg|image)\b[^>]*>?/gi)].map(
+    (match) => match[0],
+  );
 }
 
 /**
@@ -721,7 +821,8 @@ export function checkPersonalFolder(folder = PERSONAL_FOLDER, { portrait = portr
   for (const file of files) {
     const expected = listed.get(file);
     if (!expected) problems.push(`${file}: not listed in ${APPROVED_FILE}`);
-    else if (sha256(readFileSync(join(folder, file))) !== expected) problems.push(`${file}: SHA-256 differs from the approved fingerprint`);
+    else if (sha256(readFileSync(join(folder, file))) !== expected)
+      problems.push(`${file}: SHA-256 differs from the approved fingerprint`);
     problems.push(...checkFile(join(folder, file), { portrait: file === portrait }));
   }
   for (const file of listed.keys()) {
@@ -737,9 +838,18 @@ export function checkPersonalFolder(folder = PERSONAL_FOLDER, { portrait = portr
  */
 export function checkBuiltFiles(dir) {
   const files = readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && (IMAGE_TYPES.has(extname(entry.name).toLowerCase()) || MODEL_TYPES.has(extname(entry.name).toLowerCase())))
+    .filter(
+      (entry) =>
+        entry.isFile() &&
+        (IMAGE_TYPES.has(extname(entry.name).toLowerCase()) || MODEL_TYPES.has(extname(entry.name).toLowerCase())),
+    )
     .map((entry) => join(entry.parentPath, entry.name));
-  return { files, problems: files.flatMap((file) => checkFile(file, { sizes: false }).map((problem) => `${relative(dir, file)}: ${problem}`)) };
+  return {
+    files,
+    problems: files.flatMap((file) =>
+      checkFile(file, { sizes: false }).map((problem) => `${relative(dir, file)}: ${problem}`),
+    ),
+  };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -763,7 +873,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
       : isPortrait
         ? `the portrait's: ${PORTRAIT_LIMIT} px`
         : `${IMAGE_LIMIT} px and ${IMAGE_BYTES / 1000} KB`;
-    console.log(`${file}\n  SHA-256: ${sha256(bytes)}\n  bytes: ${statSync(file).size}${size ? `\n  size: ${size.width}×${size.height} px` : ''}\n  limits: ${limits}`);
+    console.log(
+      `${file}\n  SHA-256: ${sha256(bytes)}\n  bytes: ${statSync(file).size}${size ? `\n  size: ${size.width}×${size.height} px` : ''}\n  limits: ${limits}`,
+    );
     for (const problem of problems) console.log(`  problem: ${problem}`);
     if (problems.length === 0) console.log('  no metadata found, within size');
     failed ||= problems.length > 0;

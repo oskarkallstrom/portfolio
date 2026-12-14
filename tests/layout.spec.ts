@@ -16,9 +16,17 @@ async function hasHorizontalScroll(page: Page) {
 async function expectCanvasFits(page: Page, label: string) {
   // The scene resizes its drawing on the window's resize event, which can come a moment after the new layout.
   await expect
-    .poll(() => page.locator('canvas.scene-canvas').evaluate((canvas: HTMLCanvasElement) => Math.abs(canvas.width / canvas.height - canvas.clientWidth / canvas.clientHeight)), {
-      message: `the drawing has the canvas's shape: ${label}`,
-    })
+    .poll(
+      () =>
+        page
+          .locator('canvas.scene-canvas')
+          .evaluate((canvas: HTMLCanvasElement) =>
+            Math.abs(canvas.width / canvas.height - canvas.clientWidth / canvas.clientHeight),
+          ),
+      {
+        message: `the drawing has the canvas's shape: ${label}`,
+      },
+    )
     .toBeLessThan(0.02);
   const fit = await page.locator('canvas.scene-canvas').evaluate((canvas: HTMLCanvasElement) => ({
     width: canvas.clientWidth,
@@ -29,7 +37,9 @@ async function expectCanvasFits(page: Page, label: string) {
   expect(fit.width, `canvas as wide as the window: ${label}`).toBe(fit.window.width);
   // As tall as the window with a phone's toolbars hidden (100lvh), so at least as tall as the window.
   expect(fit.height, `canvas at least as tall as the window: ${label}`).toBeGreaterThanOrEqual(fit.window.height);
-  expect(Math.abs(fit.drawing - fit.width / fit.height), `the drawing has the canvas's shape: ${label}`).toBeLessThan(0.02);
+  expect(Math.abs(fit.drawing - fit.width / fit.height), `the drawing has the canvas's shape: ${label}`).toBeLessThan(
+    0.02,
+  );
 }
 
 test('no horizontal scroll at 360 and 1280 px, also after resizing with the scene running', async ({ page }) => {
@@ -50,7 +60,9 @@ test('no horizontal scroll at 360 and 1280 px, also after resizing with the scen
 
   // The window resized from 1280 to 360 px while the scene runs (the loop above ends at 1280 px).
   await page.setViewportSize({ width: 360, height: 800 });
-  await expect.poll(() => page.locator('canvas.scene-canvas').evaluate((canvas: HTMLCanvasElement) => canvas.clientWidth)).toBe(360);
+  await expect
+    .poll(() => page.locator('canvas.scene-canvas').evaluate((canvas: HTMLCanvasElement) => canvas.clientWidth))
+    .toBe(360);
   expect(await hasHorizontalScroll(page), 'About after resizing to 360 px').toBe(false);
   await expectCanvasFits(page, 'resized from 1280 to 360 px');
 
@@ -60,7 +72,9 @@ test('no horizontal scroll at 360 and 1280 px, also after resizing with the scen
   await waitForFirstFrame(page);
   await expectCanvasFits(page, 'phone in portrait');
   await page.setViewportSize({ width: 844, height: 390 });
-  await expect.poll(() => page.locator('canvas.scene-canvas').evaluate((canvas: HTMLCanvasElement) => canvas.clientWidth)).toBe(844);
+  await expect
+    .poll(() => page.locator('canvas.scene-canvas').evaluate((canvas: HTMLCanvasElement) => canvas.clientWidth))
+    .toBe(844);
   expect(await hasHorizontalScroll(page), 'About after turning the phone').toBe(false);
   await expectCanvasFits(page, 'phone turned to landscape');
   await expect(page.locator('canvas.scene-canvas[data-shown]'), 'the scene keeps running').toHaveCount(1);

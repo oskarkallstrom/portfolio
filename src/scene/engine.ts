@@ -1,7 +1,18 @@
 // Runs the scene on a canvas: the renderer, the background thread that builds the city, the frame
 // cap, and the scroll, mouse and canvas size. Ported from the design's engine. About starts it from
 // main.ts once the inline loader has decided that the scene runs at all.
-import { Group, Mesh, PerspectiveCamera, PMREMGenerator, Scene, Texture, WebGLRenderer, type BufferGeometry, type Material, type Object3D } from 'three';
+import {
+  Group,
+  Mesh,
+  PerspectiveCamera,
+  PMREMGenerator,
+  Scene,
+  Texture,
+  WebGLRenderer,
+  type BufferGeometry,
+  type Material,
+  type Object3D,
+} from 'three';
 import { createArt, type Art, type Pointer } from './art';
 import { pixelRatioFor, type Detail } from './detail';
 import { ROOM_AT } from './face';
@@ -131,7 +142,13 @@ export function startScene(o: SceneOptions): SceneHandle {
   const ease = Math.min(1, Math.max(0, o.scrollEase ?? SCROLL_EASE));
   let light = o.light;
 
-  const renderer = new WebGLRenderer({ canvas, context: o.context, antialias: true, alpha: true, powerPreference: 'low-power' });
+  const renderer = new WebGLRenderer({
+    canvas,
+    context: o.context,
+    antialias: true,
+    alpha: true,
+    powerPreference: 'low-power',
+  });
   renderer.setClearColor(0x000000, 0);
   // Checking each shader for errors makes the page wait for the graphics card to finish compiling it, which can block
   // the page for a long time (AC-39). three.js advises turning the check off in production; it stays on while developing.
@@ -149,23 +166,46 @@ export function startScene(o: SceneOptions): SceneHandle {
   }
   /** The house's facade, once the background thread has sent it. */
   let facade: VertexData | undefined;
-  const setup = createArt({ renderer, scene, camera, detail: o.detail, environment: pmrem, season, advent, light, facade: () => facade });
+  const setup = createArt({
+    renderer,
+    scene,
+    camera,
+    detail: o.detail,
+    environment: pmrem,
+    season,
+    advent,
+    light,
+    facade: () => facade,
+  });
   let art: Art | null = null;
 
   const send = (message: ToWorker) => worker.postMessage(message);
   send({ type: 'fetch', url: o.mapUrl });
   const queue: FromWorker[] = [];
-  let built = false, added = false, firstFrame = false, stopped = false, running = true;
+  let built = false,
+    added = false,
+    firstFrame = false,
+    stopped = false,
+    running = true;
 
   const ptr: Pointer = { has: false, nx: 0, ny: 0 };
   const timer = createFrameTimer();
   const pace = createPaceWatch();
-  let t0 = 0, lt = 0, prog = 0, eased = 0, raf = 0, quality = 1, pausedAt = -1;
+  let t0 = 0,
+    lt = 0,
+    prog = 0,
+    eased = 0,
+    raf = 0,
+    quality = 1,
+    pausedAt = -1;
   /** The pixel ratio is to drop before the next frame drawn. */
   let shrink = false;
-  let width = 0, height = 0, ratio = 0;
+  let width = 0,
+    height = 0,
+    ratio = 0;
   /** The head model: asked for (at most once), and read and waiting to go on the figure, or on it. */
-  let headAsked = false, headShown = false;
+  let headAsked = false,
+    headShown = false;
   let headModel: HeadModel | null = null;
 
   /** Asks for the head model once, when the scroll first reaches the room and the first frame is drawn: right after the
@@ -203,7 +243,8 @@ export function startScene(o: SceneOptions): SceneHandle {
    *  hidden (global.css), so a phone's toolbars coming and going don't make it start over at a new size. */
   const size = () => {
     if (!art) return;
-    const w = Math.max(1, canvas.clientWidth || window.innerWidth), h = Math.max(1, canvas.clientHeight || window.innerHeight);
+    const w = Math.max(1, canvas.clientWidth || window.innerWidth),
+      h = Math.max(1, canvas.clientHeight || window.innerHeight);
     const r = pixelRatioFor(window.devicePixelRatio || 1, quality, art.dpr, w, h, art.budget);
     if (w === width && h === height && r === ratio) return;
     width = w;
@@ -244,7 +285,8 @@ export function startScene(o: SceneOptions): SceneHandle {
     for (const program of renderer.info.programs ?? []) {
       if (read.has(program)) continue;
       read.add(program);
-      let since = -1, sinceMs = 0;
+      let since = -1,
+        sinceMs = 0;
       const step = () => {
         // A shader three.js has let go of in the meantime is skipped.
         if (!renderer.info.programs?.includes(program)) return;
@@ -281,9 +323,13 @@ export function startScene(o: SceneOptions): SceneHandle {
         materials.add(m);
       }
     });
-    for (let i = 0; i < shapes.length; ) {
+    for (let i = 0; i < shapes.length;) {
       const step: BufferGeometry[] = [];
-      for (let n = 0; i < shapes.length && (!step.length || n + shapes[i]!.attributes.position!.count <= SPHERE_VERTICES_PER_STEP); i++) {
+      for (
+        let n = 0;
+        i < shapes.length && (!step.length || n + shapes[i]!.attributes.position!.count <= SPHERE_VERTICES_PER_STEP);
+        i++
+      ) {
         n += shapes[i]!.attributes.position!.count;
         step.push(shapes[i]!);
       }
@@ -429,7 +475,8 @@ export function startScene(o: SceneOptions): SceneHandle {
     askHead();
   };
   const onMove = (e: PointerEvent) => {
-    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    const w = Math.max(1, window.innerWidth),
+      h = Math.max(1, window.innerHeight);
     ptr.nx = (e.clientX / w) * 2 - 1;
     ptr.ny = 1 - (e.clientY / h) * 2;
     ptr.has = true;

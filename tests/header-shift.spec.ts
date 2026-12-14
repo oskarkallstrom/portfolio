@@ -61,7 +61,9 @@ const loadState = (page: Page) =>
   }));
 
 const domContentLoaded = (page: Page) =>
-  page.waitForFunction(() => (window as unknown as { __loadState: { domContentLoaded: boolean } }).__loadState.domContentLoaded);
+  page.waitForFunction(
+    () => (window as unknown as { __loadState: { domContentLoaded: boolean } }).__loadState.domContentLoaded,
+  );
 
 /** Waits until the browser has drawn two more frames. */
 const frames = (page: Page) =>
@@ -83,7 +85,10 @@ const knobSide = (page: Page) =>
 
 for (const mode of ['parse', 'DOMContentLoaded'] as const) {
   for (const scheme of ['light', 'dark'] as const) {
-    test(`theme switch is in place from the first paint (${scheme} device, ${mode} held)`, async ({ browser, baseURL }) => {
+    test(`theme switch is in place from the first paint (${scheme} device, ${mode} held)`, async ({
+      browser,
+      baseURL,
+    }) => {
       for (const width of [360, 412, 1280]) {
         const context = await browser.newContext({ baseURL, colorScheme: scheme, viewport: { width, height: 823 } });
         const page = await context.newPage();
@@ -95,7 +100,8 @@ for (const mode of ['parse', 'DOMContentLoaded'] as const) {
           await expect(page.locator(mode === 'parse' ? '.site-header' : '#main h1')).toBeVisible();
           await frames(page);
           const held = await loadState(page);
-          if (mode === 'parse') expect(held.readyState, `${label}: the browser is still reading the HTML`).toBe('loading');
+          if (mode === 'parse')
+            expect(held.readyState, `${label}: the browser is still reading the HTML`).toBe('loading');
           else expect(held.domContentLoaded, `${label}: DOMContentLoaded is held back`).toBe(false);
 
           const toggle = page.locator('[data-theme-toggle]');
@@ -103,7 +109,9 @@ for (const mode of ['parse', 'DOMContentLoaded'] as const) {
           expect.soft(await knobSide(page), `${label}: the knob shows the ${scheme} theme`).toBe(scheme);
           if (mode === 'DOMContentLoaded') {
             // The page is parsed: the switch's state for screen readers is set without waiting for DOMContentLoaded.
-            await expect.soft(toggle, `${label}: aria-pressed is set once the page is parsed`).toHaveAttribute('aria-pressed', String(scheme === 'dark'));
+            await expect
+              .soft(toggle, `${label}: aria-pressed is set once the page is parsed`)
+              .toHaveAttribute('aria-pressed', String(scheme === 'dark'));
           }
           const before = { header: await box(page, '.site-header'), knob: await box(page, '.theme-toggle__knob') };
           const mainBefore = mode === 'DOMContentLoaded' ? await box(page, 'main') : null;
@@ -124,7 +132,10 @@ for (const mode of ['parse', 'DOMContentLoaded'] as const) {
 }
 
 test('the knob shows a saved choice from the first paint', async ({ browser, baseURL }) => {
-  for (const [scheme, saved] of [['light', 'dark'], ['dark', 'light']] as const) {
+  for (const [scheme, saved] of [
+    ['light', 'dark'],
+    ['dark', 'light'],
+  ] as const) {
     const context = await browser.newContext({ baseURL, colorScheme: scheme, viewport: { width: 412, height: 823 } });
     await context.addInitScript((theme) => localStorage.setItem('theme', theme), saved);
     const page = await context.newPage();
@@ -190,7 +201,9 @@ test('nothing in the header moves when the pause button appears', async ({ page 
     const toggle = await box(page, '[data-theme-toggle]');
     const pause = await box(page, '[data-scene-pause]');
     expect.soft(pause, `${width} px: the pause button shows in the space held for it`).toEqual(held);
-    expect.soft(pause.x, `${width} px: the pause button is right of the theme switch`).toBeGreaterThan(toggle.x + toggle.width - 1);
+    expect
+      .soft(pause.x, `${width} px: the pause button is right of the theme switch`)
+      .toBeGreaterThan(toggle.x + toggle.width - 1);
     expect.soft(pause.y, `${width} px: on the same row`).toBe(toggle.y + (toggle.height - pause.height) / 2);
   }
 });
@@ -200,7 +213,9 @@ test('the held space is out of reach for the keyboard, screen readers and the mo
   await page.goto('/');
   await expect(page.locator('[data-scene-pause]')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Pause background' }), 'not in the accessibility tree').toHaveCount(0);
-  expect(await page.locator('header').ariaSnapshot(), 'not in the accessibility tree').not.toContain('Pause background');
+  expect(await page.locator('header').ariaSnapshot(), 'not in the accessibility tree').not.toContain(
+    'Pause background',
+  );
   let passedSwitch = false;
   for (let presses = 0; presses < 12; presses++) {
     await page.keyboard.press('Tab');
@@ -213,10 +228,10 @@ test('the held space is out of reach for the keyboard, screen readers and the mo
   }
   expect(passedSwitch, 'Tab went past the theme switch, where the pause button would come next').toBe(true);
   const space = await box(page, '[data-scene-pause]');
-  const hit = await page.evaluate(
-    ({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-scene-pause]'),
-    { x: space.x + space.width / 2, y: space.y + space.height / 2 },
-  );
+  const hit = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-scene-pause]'), {
+    x: space.x + space.width / 2,
+    y: space.y + space.height / 2,
+  });
   expect(hit, 'a click on the space reaches no button').toBe(false);
   // Shown, it is found by the same checks.
   await page.locator('[data-scene-pause]').evaluate((button: HTMLElement) => (button.hidden = false));
@@ -258,9 +273,10 @@ test('nothing in the header moves when reduced motion changes during a visit', a
       const before = await Promise.all(parts.map((part) => box(page, part)));
       await page.emulateMedia({ reducedMotion: later });
       const after = await Promise.all(parts.map((part) => box(page, part)));
-      parts.forEach((part, i) => expect.soft(after[i], `${width} px, ${atLoad} then ${later}: ${part} doesn't move`).toEqual(before[i]));
+      parts.forEach((part, i) =>
+        expect.soft(after[i], `${width} px, ${atLoad} then ${later}: ${part} doesn't move`).toEqual(before[i]),
+      );
       await context.close();
     }
   }
 });
-

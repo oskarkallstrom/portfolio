@@ -44,7 +44,12 @@ async function computed(page: Page, property: 'background-color' | 'color' | 'bo
 }
 
 /** Hovers the button: it lifts 2 px and keeps its fill and text colour, then settles when the pointer leaves. */
-async function expectLiftOnHover(page: Page, button: Locator, label: string, colours: { background: string; text: string }) {
+async function expectLiftOnHover(
+  page: Page,
+  button: Locator,
+  label: string,
+  colours: { background: string; text: string },
+) {
   await button.hover();
   await expect(button, `${label} lifts 2 px on hover`).toHaveCSS('transform', LIFTED);
   await expect(button, `${label} keeps its fill on hover`).toHaveCSS('background-color', colours.background);
@@ -54,12 +59,17 @@ async function expectLiftOnHover(page: Page, button: Locator, label: string, col
 }
 
 for (const theme of THEMES) {
-  test(`buttons are raised, lift on hover, and the logos follow the brand rules (${theme.label} theme)`, async ({ page }) => {
+  test(`buttons are raised, lift on hover, and the logos follow the brand rules (${theme.label} theme)`, async ({
+    page,
+  }) => {
     for (const { path, names } of RAISED) {
       await test.step(`raised buttons on ${path}`, async () => {
         await open(page, path, theme);
         // Raised glass: the raised panel colour (see-through, as glass) with Ink or Fog text and a line-coloured border.
-        const colours = { background: await computed(page, 'background-color', 'var(--glass-raised)'), text: await computed(page, 'color', 'var(--text)') };
+        const colours = {
+          background: await computed(page, 'background-color', 'var(--glass-raised)'),
+          text: await computed(page, 'color', 'var(--text)'),
+        };
         const line = await computed(page, 'border-top-color', 'var(--line)');
         const accent = await computed(page, 'border-top-color', 'var(--accent)');
         for (const name of names) {
@@ -70,7 +80,9 @@ for (const theme of THEMES) {
           await expect(button, `${name} has Ink or Fog text`).toHaveCSS('color', colours.text);
           await expect(button, `${name} has a thin border`).toHaveCSS('border-top-width', '1px');
           await expect(button, `${name} has a line-coloured border`).toHaveCSS('border-top-color', line);
-          expect(await button.evaluate((el) => getComputedStyle(el).boxShadow), `${name} casts a shadow`).not.toBe('none');
+          expect(await button.evaluate((el) => getComputedStyle(el).boxShadow), `${name} casts a shadow`).not.toBe(
+            'none',
+          );
           await expectLiftOnHover(page, button, name, colours);
           await button.hover();
           await expect(button, `${name} gets an accent border on hover`).toHaveCSS('border-top-color', accent);
@@ -84,10 +96,15 @@ for (const theme of THEMES) {
       await open(page, '/', theme);
       const email = page.getByRole('main').locator('a[href^="mailto:"]');
       await expect(email).toHaveCount(1);
-      const colours = { background: await computed(page, 'background-color', 'var(--accent)'), text: await computed(page, 'color', 'var(--bg)') };
+      const colours = {
+        background: await computed(page, 'background-color', 'var(--accent)'),
+        text: await computed(page, 'color', 'var(--bg)'),
+      };
       await expect(email).toHaveCSS('background-color', colours.background);
       await expect(email).toHaveCSS('color', colours.text);
-      expect(await email.evaluate((el) => getComputedStyle(el).boxShadow), 'the email button casts a shadow').not.toBe('none');
+      expect(await email.evaluate((el) => getComputedStyle(el).boxShadow), 'the email button casts a shadow').not.toBe(
+        'none',
+      );
       await expectLiftOnHover(page, email, 'The email button', colours);
     });
 

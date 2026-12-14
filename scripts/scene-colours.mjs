@@ -69,7 +69,8 @@ export const SCROLL_POSITIONS = 10;
 export const LIVE_CLOCK = /** @type {const} */ ({ framesPerPosition: 2, frameGapMs: 5000 });
 
 const sha256 = (/** @type {Buffer | string} */ bytes) => createHash('sha256').update(bytes).digest('hex');
-const version = (/** @type {string} */ name, root = repo) => JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version;
+const version = (/** @type {string} */ name, root = repo) =>
+  JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')).version;
 /** The versions of Astro and sharp, which encode the still image's served files. */
 const encoderVersions = (root = repo) => ({ astro: version('astro', root), sharp: version('sharp', root) });
 
@@ -94,7 +95,9 @@ export function stillFingerprint(root = repo) {
   const files = [
     'src/lib/scene-still.ts',
     'src/components/SceneStill.astro',
-    ...readdirSync(join(root, 'src/assets/scene')).sort().map((name) => `src/assets/scene/${name}`),
+    ...readdirSync(join(root, 'src/assets/scene'))
+      .sort()
+      .map((name) => `src/assets/scene/${name}`),
   ];
   return {
     files: Object.fromEntries(files.map((file) => [file, sha256(readFileSync(join(root, file)))])),
@@ -110,9 +113,14 @@ export function servedStills(distDir = join(repo, 'dist'), root = repo) {
   const sources = readdirSync(join(root, 'src/assets/scene')).map((name) => name.slice(0, name.lastIndexOf('.')));
   const assets = join(distDir, '_astro');
   const names = existsSync(assets) ? readdirSync(assets) : [];
-  const served = names.filter((name) => /\.(avif|webp|png|jpe?g)$/.test(name) && sources.includes(name.split('.')[0] ?? '')).sort();
+  const served = names
+    .filter((name) => /\.(avif|webp|png|jpe?g)$/.test(name) && sources.includes(name.split('.')[0] ?? ''))
+    .sort();
   const missing = sources.filter((source) => !served.some((name) => name.split('.')[0] === source));
-  if (missing.length) throw new Error(`${distDir} serves no file made from ${missing.map((source) => `src/assets/scene/${source}`).join(', ')}: run \`npm run build\` first`);
+  if (missing.length)
+    throw new Error(
+      `${distDir} serves no file made from ${missing.map((source) => `src/assets/scene/${source}`).join(', ')}: run \`npm run build\` first`,
+    );
   return Object.fromEntries(served.map((name) => [name, sha256(readFileSync(join(assets, name)))]));
 }
 
@@ -137,7 +145,10 @@ export function servedStillCss(distDir = join(repo, 'dist')) {
         start = i + 1;
       } else if (css[i] === '}') {
         const block = open.pop();
-        if (block?.prelude.includes('scene-still')) rules.push([...open.map((outer) => outer.prelude), `${block.prelude}{${css.slice(block.from, i)}}`].join(' '));
+        if (block?.prelude.includes('scene-still'))
+          rules.push(
+            [...open.map((outer) => outer.prelude), `${block.prelude}{${css.slice(block.from, i)}}`].join(' '),
+          );
         start = i + 1;
       }
     }
@@ -176,10 +187,17 @@ function contentsOf(/** @type {string} */ dir) {
 }
 
 /** Notes, for the build folder `outDir`, the still image's fingerprint it was built from and what the folder holds. */
-export function noteBuild(/** @type {string} */ outDir, /** @type {ReturnType<typeof stillFingerprint>} */ inputs, cacheDir = ASTRO_CACHE) {
+export function noteBuild(
+  /** @type {string} */ outDir,
+  /** @type {ReturnType<typeof stillFingerprint>} */ inputs,
+  cacheDir = ASTRO_CACHE,
+) {
   const file = buildRecord(outDir, cacheDir);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify({ outDir: resolve(outDir), inputs, contents: contentsOf(outDir) }, null, 2) + '\n');
+  writeFileSync(
+    file,
+    JSON.stringify({ outDir: resolve(outDir), inputs, contents: contentsOf(outDir) }, null, 2) + '\n',
+  );
 }
 
 /** The note a finished build left for `outDir`, or undefined. */
@@ -196,7 +214,8 @@ function noteFor(/** @type {string} */ outDir) {
 export const builtFrom = (/** @type {string} */ outDir) => noteFor(outDir)?.inputs;
 
 /** Whether the build folder `outDir` still holds what its build wrote there, as its note describes. */
-export const asBuilt = (/** @type {string} */ outDir) => noteFor(resolve(outDir))?.contents === contentsOf(resolve(outDir));
+export const asBuilt = (/** @type {string} */ outDir) =>
+  noteFor(resolve(outDir))?.contents === contentsOf(resolve(outDir));
 
 /** What differs between the still image's inputs when a build was made and now, in words. */
 function stillChanges(/** @type {any} */ built, /** @type {ReturnType<typeof stillFingerprint>} */ now) {
@@ -204,7 +223,7 @@ function stillChanges(/** @type {any} */ built, /** @type {ReturnType<typeof sti
   const changes = [
     ...files.filter((file) => built.files?.[file] !== now.files[file]),
     ...(built.stillRule === now.stillRule ? [] : ['the .scene-still rule in src/styles/global.css']),
-    ...(/** @type {const} */ (['astro', 'sharp']))
+    .../** @type {const} */ (['astro', 'sharp'])
       .filter((name) => built.encoder?.[name] !== now.encoder[name])
       .map((name) => `${name} (built with ${built.encoder?.[name]}, now ${now.encoder[name]})`),
     ...(built.blur === now.blur ? [] : [`the glass blur (built with ${built.blur}, now ${now.blur})`]),
@@ -278,7 +297,12 @@ export function liveFingerprint() {
   const css = readFileSync(join(repo, 'src/styles/global.css'), 'utf8');
   const rule = css.match(/\n\.scene-canvas \{[^}]*\}/)?.[0];
   if (!rule) throw new Error('no .scene-canvas rule in src/styles/global.css');
-  const files = [...readdirSync(join(repo, 'src/scene')).sort().map((name) => `src/scene/${name}`), 'public/map/vasastan.json'];
+  const files = [
+    ...readdirSync(join(repo, 'src/scene'))
+      .sort()
+      .map((name) => `src/scene/${name}`),
+    'public/map/vasastan.json',
+  ];
   return {
     files: Object.fromEntries(files.map((file) => [file, sha256(readFileSync(join(repo, file)))])),
     canvasRule: sha256(rule),
@@ -291,21 +315,29 @@ export function liveFingerprint() {
 
 /** Every distinct colour in a screenshot, as cells 8 levels wide per channel, each named by its darker corner. */
 async function coloursIn(/** @type {import('@playwright/test').Page} */ page, /** @type {Buffer} */ shot) {
-  const cells = await page.evaluate(async (dataUrl) => {
-    const picture = new Image();
-    picture.src = dataUrl;
-    await picture.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = picture.width;
-    canvas.height = picture.height;
-    const context2d = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-    context2d.drawImage(picture, 0, 0);
-    const { data } = context2d.getImageData(0, 0, canvas.width, canvas.height);
-    const found = new Set();
-    for (let i = 0; i < data.length; i += 4) found.add(((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3));
-    return [...found];
-  }, `data:image/png;base64,${shot.toString('base64')}`);
-  return cells.map((cell) => '#' + [cell >> 10, (cell >> 5) & 31, cell & 31].map((level) => (level * 8).toString(16).padStart(2, '0')).join(''));
+  const cells = await page.evaluate(
+    async (dataUrl) => {
+      const picture = new Image();
+      picture.src = dataUrl;
+      await picture.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = picture.width;
+      canvas.height = picture.height;
+      const context2d = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+      context2d.drawImage(picture, 0, 0);
+      const { data } = context2d.getImageData(0, 0, canvas.width, canvas.height);
+      const found = new Set();
+      for (let i = 0; i < data.length; i += 4)
+        found.add(((data[i] >> 3) << 10) | ((data[i + 1] >> 3) << 5) | (data[i + 2] >> 3));
+      return [...found];
+    },
+    `data:image/png;base64,${shot.toString('base64')}`,
+  );
+  return cells.map(
+    (cell) =>
+      '#' +
+      [cell >> 10, (cell >> 5) & 31, cell & 31].map((level) => (level * 8).toString(16).padStart(2, '0')).join(''),
+  );
 }
 
 // Requests to this made-up origin are answered from the build folder; everything else is blocked.
@@ -317,17 +349,27 @@ const ORIGIN = 'http://colours.localhost';
  * @param {string} distDir
  * @returns {Promise<Record<string, Record<string, string[]>>>} theme → window size → colours
  */
-export async function measureStill(distDir, { executablePath = process.env.CHROME_PATH || undefined, source = repo } = {}) {
+export async function measureStill(
+  distDir,
+  { executablePath = process.env.CHROME_PATH || undefined, source = repo } = {},
+) {
   const root = resolve(distDir);
   await access(join(root, MEASURED_PAGE, 'index.html'));
   // The fingerprint is taken from the source, so the build must have been made from the same inputs.
   const now = stillFingerprint(source);
   const note = noteFor(root);
-  if (!note?.inputs) throw new Error(`${root} has no note of what its still image was built from: run \`npm run build\` first`);
+  if (!note?.inputs)
+    throw new Error(`${root} has no note of what its still image was built from: run \`npm run build\` first`);
   const changes = stillChanges(note.inputs, now);
-  if (changes.length) throw new Error(`${root} was built from other inputs than the source has (${changes.join(', ')}): run \`npm run build\` first`);
+  if (changes.length)
+    throw new Error(
+      `${root} was built from other inputs than the source has (${changes.join(', ')}): run \`npm run build\` first`,
+    );
   // Files that changed after the build (another build that leaves no note, or files copied in) aren't what it noted.
-  if (note.contents !== contentsOf(root)) throw new Error(`${root} isn't the build its note describes (its files changed after that build): run \`npm run build\` first`);
+  if (note.contents !== contentsOf(root))
+    throw new Error(
+      `${root} isn't the build its note describes (its files changed after that build): run \`npm run build\` first`,
+    );
   const blur = glassBlur(source);
   const browser = await chromium.launch({ executablePath });
   /** @type {Record<string, Record<string, string[]>>} */
@@ -350,7 +392,9 @@ export async function measureStill(distDir, { executablePath = process.env.CHROM
             return route.fulfill({ status: 404, body: '' });
           }
         });
-        const image = page.waitForResponse((response) => /\/_astro\/[^/]+\.(avif|webp)$/.test(response.url()) && response.ok());
+        const image = page.waitForResponse(
+          (response) => /\/_astro\/[^/]+\.(avif|webp)$/.test(response.url()) && response.ok(),
+        );
         await page.goto(`${ORIGIN}/${MEASURED_PAGE}/`, { waitUntil: 'load' });
         const file = (await image).url().split('/').pop();
         // Only the still image, under a layer blurred like the glass (the same `--blur` the glass uses).
@@ -362,17 +406,28 @@ export async function measureStill(distDir, { executablePath = process.env.CHROM
           const measure = Object.assign(document.createElement('div'), { id: 'measure' });
           document.body.append(measure);
           const style = getComputedStyle(measure);
-          return { visibility: style.visibility, filter: style.backdropFilter, blur: getComputedStyle(document.body).getPropertyValue('--blur').trim() };
+          return {
+            visibility: style.visibility,
+            filter: style.backdropFilter,
+            blur: getComputedStyle(document.body).getPropertyValue('--blur').trim(),
+          };
         });
         // The fingerprint names the blur in global.css, so a build made before it changed must not be measured.
-        if (layer.blur !== blur) throw new Error(`${root} has the glass blur ${layer.blur || '(none)'}, but src/styles/global.css has ${blur}: run \`npm run build\` first`);
-        if (layer.visibility !== 'visible' || layer.filter !== layer.blur) throw new Error(`the blur layer isn't working: ${JSON.stringify(layer)}`);
+        if (layer.blur !== blur)
+          throw new Error(
+            `${root} has the glass blur ${layer.blur || '(none)'}, but src/styles/global.css has ${blur}: run \`npm run build\` first`,
+          );
+        if (layer.visibility !== 'visible' || layer.filter !== layer.blur)
+          throw new Error(`the blur layer isn't working: ${JSON.stringify(layer)}`);
         await page.waitForTimeout(500);
         const shot = await page.screenshot({ type: 'png' });
         const cells = await coloursIn(page, shot);
         await context.close();
         // A page background with no image would give a handful of colours; the image gives hundreds.
-        if (cells.length < 20) throw new Error(`${theme} ${sizeKey(size)}: only ${cells.length} colours; did the still image (${file}) load?`);
+        if (cells.length < 20)
+          throw new Error(
+            `${theme} ${sizeKey(size)}: only ${cells.length} colours; did the still image (${file}) load?`,
+          );
         colours[theme][sizeKey(size)] = cells.sort();
         console.log(`  ${theme} ${sizeKey(size)}: ${cells.length} colours from ${file}`);
       }
@@ -420,7 +475,13 @@ startScene({
  * @param {{ executablePath?: string, themes?: readonly (typeof THEMES)[number][], sizes?: readonly (typeof LIVE_SIZES)[number][], looks?: readonly (typeof LIVE_LOOKS)[number][], positions?: number }} [options]
  * @returns {Promise<Record<string, Record<string, string[]>>>} theme → window width → colours
  */
-export async function measureLive({ executablePath = process.env.CHROME_PATH || undefined, themes = THEMES, sizes = LIVE_SIZES, looks = LIVE_LOOKS, positions = SCROLL_POSITIONS } = {}) {
+export async function measureLive({
+  executablePath = process.env.CHROME_PATH || undefined,
+  themes = THEMES,
+  sizes = LIVE_SIZES,
+  looks = LIVE_LOOKS,
+  positions = SCROLL_POSITIONS,
+} = {}) {
   const { createServer } = await import('vite');
   const glassBlurValue = glassBlur();
   const work = mkdtempSync(join(tmpdir(), 'scene-colours-'));
@@ -448,11 +509,18 @@ export async function measureLive({ executablePath = process.env.CHROME_PATH || 
       for (const size of sizes) {
         const found = new Set();
         for (const look of looks) {
-          const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1 });
+          const context = await browser.newContext({
+            viewport: { width: size.width, height: size.height },
+            deviceScaleFactor: 1,
+          });
           const page = await context.newPage();
           const errors = /** @type {string[]} */ ([]);
           page.on('pageerror', (error) => errors.push(error.message));
-          const query = new URLSearchParams({ detail: size.detail, light: theme === 'light' ? '1' : '0', date: look.date });
+          const query = new URLSearchParams({
+            detail: size.detail,
+            light: theme === 'light' ? '1' : '0',
+            date: look.date,
+          });
           const where = `${theme} ${look.name} ${size.width} px`;
           // The page's clock (Playwright's fake one) stands still from the start and moves only when the script moves it,
           // so nothing on the screen depends on how fast this machine draws. Its date doesn't matter: the look's date is
@@ -479,7 +547,9 @@ export async function measureLive({ executablePath = process.env.CHROME_PATH || 
             firstAt: /** @type {number} */ (/** @type {any} */ (window).__scene.firstAt),
             width: /** @type {HTMLCanvasElement} */ (document.querySelector('canvas')).width,
           }));
-          const layer = await page.evaluate(() => getComputedStyle(/** @type {Element} */ (document.querySelector('#measure'))).backdropFilter);
+          const layer = await page.evaluate(
+            () => getComputedStyle(/** @type {Element} */ (document.querySelector('#measure'))).backdropFilter,
+          );
           if (layer !== glassBlurValue) throw new Error(`${where}: the blur layer isn't working (${layer})`);
           let cells = 0;
           for (let step = 0; step < positions; step++) {
@@ -488,7 +558,10 @@ export async function measureLive({ executablePath = process.env.CHROME_PATH || 
             const before = await page.evaluate(() => ({ .../** @type {any} */ (window).__scene }));
             // The first scroll into the room asks for the head model. It downloads and is read while the clock stands
             // still, so it's on the figure in the frames drawn here.
-            const headAsked = before.hasHead && target >= before.roomAt && !before.head ? page.waitForResponse((response) => response.url() === before.headUrl) : undefined;
+            const headAsked =
+              before.hasHead && target >= before.roomAt && !before.head
+                ? page.waitForResponse((response) => response.url() === before.headUrl)
+                : undefined;
             await page.evaluate(
               (target) =>
                 new Promise((resolve) => {
@@ -526,13 +599,21 @@ export async function measureLive({ executablePath = process.env.CHROME_PATH || 
               width: /** @type {HTMLCanvasElement} */ (document.querySelector('canvas')).width,
             }));
             if (after.error) throw new Error(`${at}: ${after.error}`);
-            if (after.frames !== before.frames + LIVE_CLOCK.framesPerPosition) throw new Error(`${at}: ${after.frames - before.frames} frames drawn, not ${LIVE_CLOCK.framesPerPosition}`);
+            if (after.frames !== before.frames + LIVE_CLOCK.framesPerPosition)
+              throw new Error(
+                `${at}: ${after.frames - before.frames} frames drawn, not ${LIVE_CLOCK.framesPerPosition}`,
+              );
             if (Math.abs(after.progress - target) >= 1e-6) throw new Error(`${at}: the camera is at ${after.progress}`);
-            if (after.hasHead && target >= after.roomAt && !after.head) throw new Error(`${at}: the head model isn't on the figure`);
-            if (after.width !== start.width) throw new Error(`${at}: the scene changed its drawing size (from ${start.width} to ${after.width} pixels wide)`);
+            if (after.hasHead && target >= after.roomAt && !after.head)
+              throw new Error(`${at}: the head model isn't on the figure`);
+            if (after.width !== start.width)
+              throw new Error(
+                `${at}: the scene changed its drawing size (from ${start.width} to ${after.width} pixels wide)`,
+              );
             const shot = await page.screenshot({ type: 'png' });
             // The clock stood still, so the screenshot shows the last frame drawn.
-            if ((await page.evaluate(() => /** @type {any} */ (window).__scene.frames)) !== after.frames) throw new Error(`${at}: a frame was drawn during the screenshot`);
+            if ((await page.evaluate(() => /** @type {any} */ (window).__scene.frames)) !== after.frames)
+              throw new Error(`${at}: a frame was drawn during the screenshot`);
             const list = await coloursIn(page, shot);
             cells += list.length;
             for (const colour of list) found.add(colour);
@@ -541,7 +622,8 @@ export async function measureLive({ executablePath = process.env.CHROME_PATH || 
           await context.close();
           if (state.error || errors.length) throw new Error(`${where}: ${state.error ?? errors.join('; ')}`);
           // A blank canvas would give one colour per frame; the scene gives hundreds.
-          if (cells < 20 * positions) throw new Error(`${where}: only ${cells} colours over ${positions} frames; did the scene draw?`);
+          if (cells < 20 * positions)
+            throw new Error(`${where}: only ${cells} colours over ${positions} frames; did the scene draw?`);
           console.log(`  ${where}: ${found.size} colours so far`);
         }
         colours[theme][String(size.width)] = [...found].sort();
@@ -556,25 +638,35 @@ export async function measureLive({ executablePath = process.env.CHROME_PATH || 
 }
 
 function contentType(/** @type {string} */ file) {
-  const types = { '.html': 'text/html', '.avif': 'image/avif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.json': 'application/json' };
+  const types = {
+    '.html': 'text/html',
+    '.avif': 'image/avif',
+    '.webp': 'image/webp',
+    '.svg': 'image/svg+xml',
+    '.json': 'application/json',
+  };
   return Object.entries(types).find(([extension]) => file.endsWith(extension))?.[1] ?? 'application/octet-stream';
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  console.log('Measuring the still image\'s colours from dist/ (run `npm run build` first)');
+  console.log("Measuring the still image's colours from dist/ (run `npm run build` first)");
   const still = await measureStill(join(repo, 'dist'));
   // Taken now, from the build just measured: a build or an edit during the live scene's minutes mustn't change it.
   const stillPrint = stillColoursFingerprint(join(repo, 'dist'));
-  console.log('Measuring the live scene\'s colours from src/scene/ (several minutes on the software renderer)');
+  console.log("Measuring the live scene's colours from src/scene/ (several minutes on the software renderer)");
   const live = await measureLive();
   const fixture = {
     about:
-      'AC-38: every distinct colour behind the glass, filtered like the glass (blur and colour boost), in each theme\'s mode: of the still image by window size, and of the live scene by window width (its four seasons and Christmas at 10 scroll positions, shown 10, 20 … 100 seconds into the scene). Each is the darker corner of its cell, 8 levels wide per channel; the test takes the worse of both corners. Made by `npm run scene:colours`; the fingerprints name what the colours depend on.',
+      "AC-38: every distinct colour behind the glass, filtered like the glass (blur and colour boost), in each theme's mode: of the still image by window size, and of the live scene by window width (its four seasons and Christmas at 10 scroll positions, shown 10, 20 … 100 seconds into the scene). Each is the darker corner of its cell, 8 levels wide per channel; the test takes the worse of both corners. Made by `npm run scene:colours`; the fingerprints name what the colours depend on.",
     still: { fingerprint: stillPrint, colours: still },
     live: { fingerprint: liveFingerprint(), colours: live },
   };
   // One line per list of colours, so a new measurement shows as a short diff.
-  const text = JSON.stringify(fixture, (_key, value) => (Array.isArray(value) ? `@@${JSON.stringify(value)}` : value), 2).replace(/"@@(\[.*?\])"/g, (_, list) => list.replace(/\\"/g, '"'));
+  const text = JSON.stringify(
+    fixture,
+    (_key, value) => (Array.isArray(value) ? `@@${JSON.stringify(value)}` : value),
+    2,
+  ).replace(/"@@(\[.*?\])"/g, (_, list) => list.replace(/\\"/g, '"'));
   writeFileSync(join(repo, FIXTURE), text + '\n');
   console.log(`Wrote ${FIXTURE}`);
 }

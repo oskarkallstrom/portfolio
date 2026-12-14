@@ -24,16 +24,23 @@ async function expectStill(page: Page, mode: 'day' | 'night', label: string, err
   await expect(sceneCanvas(page), `no canvas: ${label}`).toHaveCount(0);
   await expect(pauseButton(page), `no pause button: ${label}`).toBeHidden();
   await expect(page.locator('.scene-still'), `still image shown: ${label}`).toBeVisible();
-  const background = await page.locator('.scene-still').evaluate((element) => getComputedStyle(element).backgroundImage);
+  const background = await page
+    .locator('.scene-still')
+    .evaluate((element) => getComputedStyle(element).backgroundImage);
   expect(background, `the ${mode} version of the still image: ${label}`).toMatch(new RegExp(`/_astro/${mode}-`));
   expect(errors, `no error on the page: ${label}`).toEqual([]);
 }
 
 test.describe('still image without JavaScript, with reduced motion and on WebGL failure', () => {
-  test('without JavaScript, with reduced motion, and when WebGL 2 can\'t start', async ({ browser, baseURL }) => {
+  test("without JavaScript, with reduced motion, and when WebGL 2 can't start", async ({ browser, baseURL }) => {
     // Without JavaScript, in both themes.
     for (const scheme of ['light', 'dark'] as const) {
-      const context = await browser.newContext({ baseURL, viewport: SMALL, colorScheme: scheme, javaScriptEnabled: false });
+      const context = await browser.newContext({
+        baseURL,
+        viewport: SMALL,
+        colorScheme: scheme,
+        javaScriptEnabled: false,
+      });
       const page = await context.newPage();
       const errors = recordPageErrors(page);
       await page.goto(SCENE_PAGE, { waitUntil: 'load' });
@@ -43,7 +50,12 @@ test.describe('still image without JavaScript, with reduced motion and on WebGL 
 
     // Reduced motion from the start, even with ?scene=force.
     {
-      const context = await browser.newContext({ baseURL, viewport: SMALL, colorScheme: 'dark', reducedMotion: 'reduce' });
+      const context = await browser.newContext({
+        baseURL,
+        viewport: SMALL,
+        colorScheme: 'dark',
+        reducedMotion: 'reduce',
+      });
       const page = await context.newPage();
       const errors = recordPageErrors(page);
       const requests = recordSceneRequests(page);

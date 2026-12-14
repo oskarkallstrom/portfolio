@@ -34,11 +34,30 @@ export const ALLOWED_LABELS = [
   'one street is fictional · map file (ODbL)',
 ];
 
-const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', middot: '·', copy: '©', mdash: '—', ndash: '–', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', hellip: '…' };
+const ENTITIES = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  middot: '·',
+  copy: '©',
+  mdash: '—',
+  ndash: '–',
+  rsquo: '’',
+  lsquo: '‘',
+  rdquo: '”',
+  ldquo: '“',
+  hellip: '…',
+};
 
 function decode(text) {
   return text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (match, code) => {
-    if (code[0] === '#') return String.fromCodePoint(code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10));
+    if (code[0] === '#')
+      return String.fromCodePoint(
+        code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10),
+      );
     return ENTITIES[code.toLowerCase()] ?? match;
   });
 }
@@ -81,7 +100,9 @@ export function textItems(html) {
       items.push(decode(part));
     }
   }
-  return items.map((item) => item.replace(/\s+/g, ' ').trim()).filter((item) => normalize(item) !== '' && !item.includes('{{'));
+  return items
+    .map((item) => item.replace(/\s+/g, ' ').trim())
+    .filter((item) => normalize(item) !== '' && !item.includes('{{'));
 }
 
 /** The words of some text, normalized, for finding names inside longer text. */
@@ -92,12 +113,14 @@ export function words(text) {
 /** Every run of `length` words in `text`'s words, joined by spaces. */
 function runs(wordList, length) {
   const result = [];
-  for (let start = 0; start + length <= wordList.length; start++) result.push(wordList.slice(start, start + length).join(' '));
+  for (let start = 0; start + length <= wordList.length; start++)
+    result.push(wordList.slice(start, start + length).join(' '));
   return result;
 }
 
 /** Tags that end a run of text: a sentence doesn't continue across them, while it does across inline tags. */
-const BLOCK_TAG = /<\/?(?:address|article|aside|blockquote|body|br|button|dd|details|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|head|header|hr|html|label|li|main|nav|ol|option|p|pre|section|select|summary|table|tbody|td|tfoot|th|thead|title|tr|ul)\b[^>]*>/gi;
+const BLOCK_TAG =
+  /<\/?(?:address|article|aside|blockquote|body|br|button|dd|details|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|head|header|hr|html|label|li|main|nav|ol|option|p|pre|section|select|summary|table|tbody|td|tfoot|th|thead|title|tr|ul)\b[^>]*>/gi;
 
 /**
  * The runs of `phraseWords` words in a design's stand-in sentences. Inline markup (such as <em> or <a>) can split a
@@ -147,7 +170,8 @@ export function findDesignText(html, fixture) {
   for (let length = 1; length <= fixture.maxNameWords; length++) {
     found.push(...runs(pageWords, length).filter((run) => namePrints.has(fingerprint(run))));
   }
-  if (fixture.phraseWords) found.push(...runs(pageWords, fixture.phraseWords).filter((run) => phrasePrints.has(fingerprint(run))));
+  if (fixture.phraseWords)
+    found.push(...runs(pageWords, fixture.phraseWords).filter((run) => phrasePrints.has(fingerprint(run))));
   return [...new Set(found)];
 }
 
@@ -196,5 +220,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     phrases: phrases.map(fingerprint).sort(),
   };
   writeFileSync(FIXTURE, `${JSON.stringify(fixture, null, 2)}\n`);
-  console.log(`Wrote ${FIXTURE}: ${checked.length} items, ${names.length} names, ${phrases.length} phrases (of ${designItems.length} design text items).`);
+  console.log(
+    `Wrote ${FIXTURE}: ${checked.length} items, ${names.length} names, ${phrases.length} phrases (of ${designItems.length} design text items).`,
+  );
 }

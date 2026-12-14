@@ -84,7 +84,9 @@ test('PDF matches the CV page', async ({ page }) => {
   for (const area of areas) {
     const name = words(area);
     expect(count(printed, name), `the printed page shows the area "${area}"`).toBeGreaterThan(0);
-    expect(count(words(raw), name), `PDF has the area "${area}" as words, as often as the page`).toBeGreaterThanOrEqual(count(printed, name));
+    expect(count(words(raw), name), `PDF has the area "${area}" as words, as often as the page`).toBeGreaterThanOrEqual(
+      count(printed, name),
+    );
   }
   const skills = cv.skills.flatMap((group) => group.items);
   expect(skills.length).toBeGreaterThan(0);
@@ -100,7 +102,9 @@ test('PDF matches the CV page', async ({ page }) => {
 
 test('PDF has no scene image', async ({ page }) => {
   // The check finds a picture where there is one: a PDF of a page with a made-up image.
-  await page.setContent(`<img src="data:image/png;base64,${neutralPng(40, 30).toString('base64')}" width="40" height="30" alt="">`);
+  await page.setContent(
+    `<img src="data:image/png;base64,${neutralPng(40, 30).toString('base64')}" width="40" height="30" alt="">`,
+  );
   expect(await pdfImages(new Uint8Array(await page.pdf())), 'the check sees an image').toBeGreaterThan(0);
 
   const images = await pdfImages(new Uint8Array(readFileSync(join(process.cwd(), 'dist', 'cv.pdf'))));

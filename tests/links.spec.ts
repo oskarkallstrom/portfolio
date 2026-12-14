@@ -8,7 +8,9 @@ test('no broken internal links', async ({ page, request, baseURL }) => {
 
   for (const { path } of PAGES) {
     await page.goto(path);
-    const hrefs = await page.locator('a[href]').evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''));
+    const hrefs = await page
+      .locator('a[href]')
+      .evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''));
     for (const href of hrefs) {
       if (href.startsWith('#')) {
         await expect(page.locator(href), `target of ${href} on ${path}`).toHaveCount(1);

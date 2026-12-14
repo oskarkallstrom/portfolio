@@ -20,10 +20,13 @@ async function watchMode(page: Page) {
     const canvas = document.querySelector<HTMLCanvasElement>('canvas.scene-canvas')!;
     const changes: { mode: string; at: number }[] = [];
     (window as unknown as { __modes: typeof changes }).__modes = changes;
-    new MutationObserver(() => changes.push({ mode: canvas.dataset.mode ?? '', at: performance.now() })).observe(canvas, {
-      attributes: true,
-      attributeFilter: ['data-mode'],
-    });
+    new MutationObserver(() => changes.push({ mode: canvas.dataset.mode ?? '', at: performance.now() })).observe(
+      canvas,
+      {
+        attributes: true,
+        attributeFilter: ['data-mode'],
+      },
+    );
   });
 }
 
@@ -32,28 +35,35 @@ async function reach(page: Page, mode: 'day' | 'night', since: number) {
   await expect(sceneCanvas(page), `the scene reaches ${mode}`).toHaveAttribute('data-mode', mode, { timeout: 15_000 });
   const changes = await page.evaluate(() => (window as unknown as { __modes: { mode: string; at: number }[] }).__modes);
   const reached = changes.find((change) => change.mode === mode && change.at >= since);
-  return { ms: (reached?.at ?? Number.POSITIVE_INFINITY) - since, modes: changes.filter((change) => change.at >= since).map((change) => change.mode) };
+  return {
+    ms: (reached?.at ?? Number.POSITIVE_INFINITY) - since,
+    modes: changes.filter((change) => change.at >= since).map((change) => change.mode),
+  };
 }
 
 /** The average brightness (0 to 1) of what the canvas shows, with the page's content and the still image hidden. */
 async function sceneBrightness(page: Page): Promise<number> {
   const style = await page.addStyleTag({
-    content: 'html { background: rgb(128, 128, 128) !important; } body { background: transparent !important; } body > :not(canvas.scene-canvas) { visibility: hidden !important; }',
+    content:
+      'html { background: rgb(128, 128, 128) !important; } body { background: transparent !important; } body > :not(canvas.scene-canvas) { visibility: hidden !important; }',
   });
   const shot = await page.screenshot();
   await style.evaluate((element) => (element as HTMLStyleElement).remove());
-  return page.evaluate(async (url) => {
-    const picture = new Image();
-    picture.src = url;
-    await picture.decode();
-    const canvas = Object.assign(document.createElement('canvas'), { width: picture.width, height: picture.height });
-    const context = canvas.getContext('2d')!;
-    context.drawImage(picture, 0, 0);
-    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    let sum = 0;
-    for (let i = 0; i < data.length; i += 4) sum += 0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]!;
-    return sum / (data.length / 4) / 255;
-  }, `data:image/png;base64,${shot.toString('base64')}`);
+  return page.evaluate(
+    async (url) => {
+      const picture = new Image();
+      picture.src = url;
+      await picture.decode();
+      const canvas = Object.assign(document.createElement('canvas'), { width: picture.width, height: picture.height });
+      const context = canvas.getContext('2d')!;
+      context.drawImage(picture, 0, 0);
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) sum += 0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]!;
+      return sum / (data.length / 4) / 255;
+    },
+    `data:image/png;base64,${shot.toString('base64')}`,
+  );
 }
 
 const toggle = (page: Page) => page.locator('[data-theme-toggle]');
@@ -89,7 +99,9 @@ test('scene follows the theme switch', async ({ browser, baseURL }) => {
     await recordFirstMode(page);
     await page.goto(SCENE_PAGE);
     await waitForFirstFrame(page);
-    expect(await firstMode(page), `first frame: ${start.scheme} device, saved ${start.saved ?? 'nothing'}`).toBe(start.mode);
+    expect(await firstMode(page), `first frame: ${start.scheme} device, saved ${start.saved ?? 'nothing'}`).toBe(
+      start.mode,
+    );
     await context.close();
   }
 
@@ -122,11 +134,17 @@ test('scene follows the theme switch', async ({ browser, baseURL }) => {
     await expect(sceneCanvas(page)).toHaveAttribute('data-mode', 'day');
     const day = await sceneBrightness(page);
     await toggle(page).click();
-    await expect(sceneCanvas(page), 'the scene reaches night').toHaveAttribute('data-mode', 'night', { timeout: 30_000 });
+    await expect(sceneCanvas(page), 'the scene reaches night').toHaveAttribute('data-mode', 'night', {
+      timeout: 30_000,
+    });
     await page.waitForTimeout(500);
     const dark = await sceneBrightness(page);
-    test.info().annotations.push({ type: 'brightness', description: `day ${day.toFixed(3)}, night ${dark.toFixed(3)}` });
-    expect(dark, `night frames (${dark.toFixed(3)}) are darker than day frames (${day.toFixed(3)})`).toBeLessThan(day * 0.8);
+    test
+      .info()
+      .annotations.push({ type: 'brightness', description: `day ${day.toFixed(3)}, night ${dark.toFixed(3)}` });
+    expect(dark, `night frames (${dark.toFixed(3)}) are darker than day frames (${day.toFixed(3)})`).toBeLessThan(
+      day * 0.8,
+    );
     await context.close();
   }
 
@@ -192,6 +210,8 @@ test('scene runs when browser storage is blocked', async ({ page }) => {
   await waitForFirstFrame(page);
   await expect(sceneCanvas(page)).toHaveAttribute('data-mode', 'day');
   await toggle(page).click();
-  await expect(sceneCanvas(page), 'the switch still turns the scene to night').toHaveAttribute('data-mode', 'night', { timeout: 15_000 });
+  await expect(sceneCanvas(page), 'the switch still turns the scene to night').toHaveAttribute('data-mode', 'night', {
+    timeout: 15_000,
+  });
   expect(errors).toEqual([]);
 });
