@@ -4,6 +4,12 @@ Each step is one pull request. A step waits for the owner's merge before the nex
 
 Steps are ordered, not scheduled: no dates and no timetable.
 
+Rules for every step:
+- The pull request names the criteria it covers.
+- For a new criterion, write its named check first and see it fail, then write the code.
+- One topic per pull request. Work that belongs to another step waits for that step.
+- When a step is merged, set its status to merged in the next pull request.
+
 ## Version 1: About and CV
 This was the delivery plan in SPEC.md until 2026-12-14. Every step in it is merged, and version 1 was released on 2026-12-11 (see DECISIONS.md).
 
@@ -20,3 +26,13 @@ Each pull request waits for the owner's merge before the next one starts. The st
 5. PR 5 (`claude/figure-in-view`), added on 2026-12-10 after PR 4 showed the head behind the Contact card at the end of About: the empty band and the camera's end view, AC-52 (with its check on the owner's phone), and AC-38 again (measured with the new end view). The still images don't change: the opening view is the same.
 6. PR 6 (`claude/about-copy`), added on 2026-12-10 at the owner's request, after they read About's text: the new bio, their own email, five more certifications shown on the CV only, the About heading with a drop cap, three key skills in place of the tagline and the principles, the raised buttons with the logos in their brands' colours, and the owner's portrait with its layout: AC-4, AC-6, AC-24 and AC-25 rewritten, AC-48 for the portrait, the email and key-skills edge cases, and AC-53.
 7. PR 7 (`claude/cv-grouping`), added on 2026-12-10 at the owner's request, after PR 6 (`claude/about-copy`, About's text and buttons): each role's bullets on the CV grouped under area names, with the role's intro line in its own field, and the skills regrouped on 2026-12-10 into the owner's three groups and the fourth Claude drafted, which the owner kept (no criterion changes: AC-5, AC-6 and AC-28 check whatever groups `cv.md` holds): AC-5 and AC-6 rewritten and the edge case for a role's bullets.
+
+## Workflow standards
+From the owner's workflow standards of 2026-12-11. Housekeeping: no step covers an acceptance criterion.
+
+| Step | Branch | What it delivers | Criteria it covers | Status |
+| --- | --- | --- | --- | --- |
+| 1 | `claude/lint-setup` | ESLint and Prettier, the `lint` and `format` scripts, and a Lint job in CI that also warns when SPEC.md is over its word limit (pull request 46) | None | merged |
+| 2 | `claude/format-pass` | Prettier's layout on every file it covers, the scene's colours measured again, and `npm run format:check` in the Lint job (pull request 47) | None | merged |
+| 3 | `claude/spec-split` | SPEC.md under its word limit: the decision log in DECISIONS.md, the delivery plan in PLAN.md and design detail in docs/ | None | in review |
+| 4 | `claude/claude-files` | The Claude files, from the owner's standards. Also left for this step: CLAUDE.md's Commands and "More commands" lines name `npm run lint` and `npm run format:check`, and its branch rule names PLAN.md instead of "SPEC.md's delivery plan"; the README's two notes on when to run `npm run format` (commit `833aa9b` on `claude/format-pass`; that branch is deleted once the commit is picked) | None | not started |
