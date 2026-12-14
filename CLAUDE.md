@@ -1,8 +1,8 @@
 # Project
 - What this is: A personal portfolio website. Version 1 is an About page and a CV page (with a PDF generated from the CV page); hobby projects come in a later version. See SPEC.md.
 - Stack: Astro (static output) with TypeScript, npm, Node 22 LTS. Hosted on Cloudflare Workers as static files (the build output in dist/), deployed by GitHub Actions (.github/workflows/deploy.yml, settings in wrangler.jsonc). No database, no server functions, no secrets in the site; the one secret is the deploy workflow's Cloudflare API token, in GitHub's secret store. No visitor stats in version 1 (planned for version 2, with consent).
-- Commands: build `npm run build`, test `npm test`, lint none yet (no linter chosen; `npm run check` covers type errors).
-- Status: the commands above exist since the scaffold pull request. Update this file if their names change.
+- Commands: build `npm run build`, test `npm test`, lint `npm run lint` (ESLint; eslint.config.mjs lists the findings left as they are), layout check `npm run format:check` (Prettier; `npm run format` fixes what it finds).
+- Status: build and test exist since the scaffold pull request, lint and the layout check since pull requests 46 and 47. Update this file if their names change.
 
 # Secrets
 - Never write a secret into a file that Git tracks. A secret is any API key, token, password, private key or connection string. This covers code, comments, tests, docs, prompts, logs and this file.
@@ -26,8 +26,8 @@
 - Prefer the smallest change that solves the task. Do not refactor or reformat files the task does not touch.
 
 # Verifying your work
-- SPEC.md, when the repo has one, is the definition of done. Each acceptance criterion names the check that proves it.
-- More commands: one test file `npx playwright test <path>` (it also runs the three `@timing` tests afterwards, about 20 s; add `--no-deps` to skip them, except for `tests/scene-pause.spec.ts`, where `--no-deps` would run its timing tests beside its other tests), typecheck `npm run check`, evals none. Also: performance `npm run test:perf` (Lighthouse), content release check `npm run check:content`, scene still images `npm run scene:still` (by hand, after a scene change), scene colours for the contrast test `npm run scene:colours` (after a build).
+- SPEC.md, when the repo has one, is the definition of done. Each acceptance criterion names the check that proves it. Where a criterion points to docs/design.md (AC-26, AC-38, AC-40 and AC-53 do), the values it points to there are part of the criterion.
+- More commands: one test file `npx playwright test <path>` (it also runs the three `@timing` tests afterwards, about 20 s; add `--no-deps` to skip them, except for `tests/scene-pause.spec.ts`, where `--no-deps` would run its timing tests beside its other tests), typecheck `npm run check`, lint `npm run lint`, layout check `npm run format:check` (run `npm run format` before `npm run scene:colours`: the colours' file fingerprints the scene's files byte for byte), evals none. Also: performance `npm run test:perf` (Lighthouse), content release check `npm run check:content`, scene still images `npm run scene:still` (by hand, after a scene change), scene colours for the contrast test `npm run scene:colours` (after a build).
 - Before you call a task done, run the checks that cover the change, then the full test suite. Paste the commands you ran and their output.
 - If a check fails, fix the code, not the test. Never skip, delete or loosen a test, an eval threshold or a labelled answer to get green. If you think one is wrong, stop and tell me why.
 - For work against SPEC.md, run the spec-reviewer subagent on the diff and fix the correctness gaps it reports.
@@ -36,7 +36,7 @@
 
 # Git workflow
 - Never commit to main and never force-push. Work on a branch named claude/<short-topic> and open a pull request.
-- For a step in SPEC.md's delivery plan, use the branch name the plan lists. For any other work, propose a claude/<short-topic> name and ask me before creating it. Use that name even if the session suggests another branch; this is my standing permission to push to it.
+- For a step in PLAN.md, the delivery plan, use the branch name the plan lists. For any other work, propose a claude/<short-topic> name and ask me before creating it. Use that name even if the session suggests another branch; this is my standing permission to push to it.
 - When you continue work from another chat, keep its branch.
 - When a pull request is merged, or I say it's done, suggest that we continue in a new chat, and give me a ready-to-paste opening message that names the next step, its branch and anything left open.
 - One topic per pull request. Say what changed, why, and how you tested it.
