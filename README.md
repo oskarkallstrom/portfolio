@@ -1,6 +1,6 @@
 # portfolio
 
-A personal portfolio website, built with Astro as a static site. Version 1 has an About page and a CV page with a downloadable PDF, in a light and a dark theme. See [SPEC.md](SPEC.md) for scope and acceptance criteria, and [CLAUDE.md](CLAUDE.md) for the rules Claude Code follows in this repo.
+A personal portfolio website, built with Astro as a static site. Version 1 has an About page and a CV page with a downloadable PDF, in a light and a dark theme. See [SPEC.md](SPEC.md) for scope and acceptance criteria, [DECISIONS.md](DECISIONS.md) for the decision log, [PLAN.md](PLAN.md) for the delivery plan, [docs/](docs/) for design detail, and [CLAUDE.md](CLAUDE.md) for the rules Claude Code follows in this repo.
 
 ## Run it on your computer
 
@@ -42,7 +42,7 @@ The About page draws a live 3D scene of Vasastan behind the content; every other
 
 - When it runs: after the page has finished loading, a small script in the page (`src/components/SceneLoader.astro`) checks the device and only then downloads the scene. It needs WebGL 2 on a graphics card: a "major performance caveat" or a software renderer by name (SwiftShader, llvmpipe, Microsoft Basic Render Driver) means no live scene. So do reduced motion and Save-Data. If anything fails along the way (WebGL, a download, the browser taking the graphics back), the still image stays.
 - `?scene=force`: add it to About's address (`/?scene=force`) to skip the graphics-card check, for example in a browser without one. It never overrides reduced motion, Save-Data or missing WebGL 2. The browser tests and Lighthouse use it, because their browser draws on the processor.
-- Detail: phones and small or low-memory devices get the low setting (fewer trees and people, no shadows, a lower pixel ratio); see "Detail settings" in SPEC.md.
+- Detail: phones and small or low-memory devices get the low setting (fewer trees and people, no shadows, a lower pixel ratio); see "Detail settings" in [docs/design.md](docs/design.md).
 - Pause: the round button next to the theme switch stops and restarts the drawing. It shows only while the live scene runs.
 - Performance with a graphics card (AC-13, AC-39, by hand): open the pull request's preview address (`https://pr-<number>-portfolio.oskarkallstrom.workers.dev`, see Deploys below) with `/?scene=force` in a Chrome incognito window on a computer with a graphics card, open the developer tools, choose Lighthouse, Mobile, Performance, and analyze the page load. Keep the pointer off the page while it runs: a run where the pointer moved over the page doesn't count for Total Blocking Time (AC-39). Performance must be at least 90 and Total Blocking Time at most 200 ms, and "User Timing marks and measures" under Diagnostics must list `scene-first-frame` (proof the scene drew). Report the numbers in the pull request. If a number falls short, also save the report with "Save as JSON" in the Lighthouse panel's ⋮ menu and share the file: it lists the long tasks and the computer's CPU speed, which the numbers alone don't show.
 - Budget: the scene's files (three.js with the scene code, the background thread and the map file) may add up to 350 KB compressed; `npm test` checks it ("scene stays within its size budget").
@@ -72,7 +72,7 @@ GitHub Actions runs the type check, the linter, the layout check (`npm run forma
 
 ## Deploys
 
-The site is hosted on Cloudflare Workers as static files: the Worker runs no code of its own. GitHub Actions builds the site and uploads it (`.github/workflows/deploy.yml`, with the Worker's settings in `wrangler.jsonc`). SPEC's decision log says why it isn't built on Cloudflare.
+The site is hosted on Cloudflare Workers as static files: the Worker runs no code of its own. GitHub Actions builds the site and uploads it (`.github/workflows/deploy.yml`, with the Worker's settings in `wrangler.jsonc`). The decision log ([DECISIONS.md](DECISIONS.md)) says why it isn't built on Cloudflare.
 
 - Each pull request to `main` from a branch in this repo gets its own preview at `https://pr-<number>-portfolio.oskarkallstrom.workers.dev`. It shows as "View deployment" on the pull request and follows every push. Anyone with the link can open it; search engines are told not to list it. Closing the pull request deletes it.
 - Each merge to `main` deploys the real site at https://portfolio.oskarkallstrom.workers.dev.
