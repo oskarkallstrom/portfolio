@@ -54,7 +54,10 @@ The About page draws a live 3D scene of Vasastan behind the content; every other
 | --- | --- |
 | `npm run dev` | Local preview while editing |
 | `npm run build` | Builds the site into `dist/`, including `dist/cv.pdf` |
-| `npm run check` | Type check |
+| `npm run check` | Type check. `npm run typecheck` is the same command under a second name |
+| `npm run lint` | ESLint: looks for likely mistakes in the code (a name that doesn't exist, a variable nobody reads). Its rules, and the findings left as they are, are in `eslint.config.mjs` |
+| `npm run format` | Prettier: rewrites the files in one layout (line breaks, quotes, spacing). Settings in `.prettierrc.json`; the files it leaves alone are in `.prettierignore` |
+| `npm run format:check` | Lists the files that aren't in Prettier's layout, without changing them |
 | `npm test` | Builds, then runs the browser tests (pages, links, accessibility, layout, themes, privacy, PDF, the still image, the map credit, the live scene and contrast over both). The tests of the scene's frame rate and longest tasks (tagged `@timing`) run last, one at a time, so no other test takes the processor they measure. A run of any other test file runs these three after it too; add `--no-deps` to leave them out |
 | `npm run test:perf` | Builds, then runs Lighthouse on every page and on About with the scene forced on (each score must be at least 90; the forced runs' performance score and Total Blocking Time are only warnings, because this browser has no graphics card), then checks that each forced run really drew the scene (`scripts/lighthouse-scene-ran.mjs`) |
 | `npm run check:content` | Release check: fails while any `[PLACEHOLDER]` text is left |
@@ -65,7 +68,7 @@ The About page draws a live 3D scene of Vasastan behind the content; every other
 | `node tools/deploy/check-site.mjs <address> --preview\|--production --dist dist` | Checks a deployed copy of the site from the outside (AC-51). The deploy workflow runs it after each upload |
 | `node scripts/design-text.mjs <canvas.html> <classification.json>` | Remakes `tests/fixtures/design-text.json`, the fingerprints of the design's stand-in text. Both inputs stay outside the repo |
 
-GitHub Actions runs the type check, build, browser tests and Lighthouse on every pull request (`.github/workflows/ci.yml`).
+GitHub Actions runs the type check, the linter, the build, the browser tests and Lighthouse on every pull request (`.github/workflows/ci.yml`).
 
 ## Deploys
 

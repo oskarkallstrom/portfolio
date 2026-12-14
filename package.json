@@ -11,6 +11,10 @@
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check",
+    "typecheck": "astro check",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "check:content": "node scripts/check-content.mjs",
     "scene:still": "node scripts/scene-still.mjs",
     "scene:colours": "node scripts/scene-colours.mjs",
@@ -20,12 +24,19 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "10.0.1",
     "@lhci/cli": "^0.16.1",
     "@playwright/test": "^1.65.2",
     "@types/three": "^0.187.0",
     "astro": "^7.4.14",
+    "eslint": "10.16.0",
+    "eslint-plugin-astro": "3.2.3",
+    "globals": "17.15.0",
     "pdfjs-dist": "^6.5.438",
-    "typescript": "^6.0.3"
+    "prettier": "3.10.2",
+    "prettier-plugin-astro": "1.1.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "8.74.0"
   },
   "dependencies": {
     "three": "^0.187.0"
