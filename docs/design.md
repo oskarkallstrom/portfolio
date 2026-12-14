@@ -1,6 +1,6 @@
 # Design: Portfolio site, version 1
 
-Design detail that SPEC.md links to: the look, the 3D background and the avatar. An AC number names an acceptance criterion in SPEC.md, "the decision log" is DECISIONS.md, and "PR 3" and the other step numbers are the steps in PLAN.md. These sections were in SPEC.md until 2026-12-14.
+Design detail that SPEC.md links to: the look, the 3D background and the avatar. An AC number names an acceptance criterion in SPEC.md, "the decision log" is DECISIONS.md, and PR 1 to PR 7 (PR 3 in four parts, 3a to 3d) are the steps in PLAN.md, and a higher number, such as PR 33, is a pull request on GitHub. These sections were in SPEC.md until 2026-12-14.
 
 ## The look
 The Console palette, by role:
