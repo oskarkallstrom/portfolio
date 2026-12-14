@@ -27,21 +27,23 @@
 
 # Verifying your work
 - SPEC.md, when the repo has one, is the definition of done. Each acceptance criterion names the check that proves it. Where a criterion points to docs/design.md (AC-26, AC-38, AC-40 and AC-53 do), the values it points to there are part of the criterion.
-- More commands: one test file `npx playwright test <path>` (it also runs the three `@timing` tests afterwards, about 20 s; add `--no-deps` to skip them, except for `tests/scene-pause.spec.ts`, where `--no-deps` would run its timing tests beside its other tests), typecheck `npm run check`, lint `npm run lint`, layout check `npm run format:check` (run `npm run format` before `npm run scene:colours`: the colours' file fingerprints the scene's files byte for byte), evals none. Also: performance `npm run test:perf` (Lighthouse), content release check `npm run check:content`, scene still images `npm run scene:still` (by hand, after a scene change), scene colours for the contrast test `npm run scene:colours` (after a build).
+- More commands: one test file `npx playwright test <path>` (it also runs the three `@timing` tests afterwards, about 20 s; add `--no-deps` to skip them, except for `tests/scene-pause.spec.ts`, where `--no-deps` would run its timing tests beside its other tests), typecheck `npm run check` (`npm run typecheck` is the same command), lint `npm run lint`, layout check `npm run format:check`, format `npm run format` (run it before `npm run scene:colours`: the colours' file fingerprints the scene's files byte for byte), evals none. Also: performance `npm run test:perf` (Lighthouse), content release check `npm run check:content`, scene still images `npm run scene:still` (by hand, after a scene change), scene colours for the contrast test `npm run scene:colours` (after a build).
 - Before you call a task done, run the checks that cover the change, then the full test suite. Paste the commands you ran and their output.
 - If a check fails, fix the code, not the test. Never skip, delete or loosen a test, an eval threshold or a labelled answer to get green. If you think one is wrong, stop and tell me why.
-- For work against SPEC.md, run the spec-reviewer subagent on the diff and fix the correctness gaps it reports.
+- For work against SPEC.md, run the oskar:spec-reviewer subagent on the diff (this repo's own spec-reviewer if the plugin isn't loaded) and fix the correctness gaps it reports.
+- For a new acceptance criterion, write its named check first, run it and see it fail, then write the code.
+- DECISIONS.md holds the decision log and PLAN.md the delivery plan when the repo has them. Otherwise they are sections of SPEC.md.
 - List any acceptance criterion you could not verify, and why.
 - For a bug fix, first write a test that reproduces the bug and confirm it fails, then fix it.
 
 # Git workflow
 - Never commit to main and never force-push. Work on a branch named claude/<short-topic> and open a pull request.
-- For a step in PLAN.md, the delivery plan, use the branch name the plan lists. For any other work, propose a claude/<short-topic> name and ask me before creating it. Use that name even if the session suggests another branch; this is my standing permission to push to it.
+- For a step in the delivery plan, use the branch name the plan lists. For any other work, propose a claude/<short-topic> name and ask me before creating it. Use that name even if the session suggests another branch; this is my standing permission to push to it.
 - When you continue work from another chat, keep its branch.
-- When a pull request is merged, or I say it's done, suggest that we continue in a new chat, and give me a ready-to-paste opening message that names the next step, its branch and anything left open.
-- One topic per pull request. Say what changed, why, and how you tested it.
+- When a pull request is merged, or I say it's done, suggest that we continue in a new chat, and give me a ready-to-paste opening message that names the next step, its branch and anything left open. Use the oskar:pr-handover skill if the session has it.
+- One topic per pull request. Say what changed, why, how you tested it and which acceptance criteria it covers.
 - Watch every pull request you open (subscribe to its activity) without asking, so comments and check results reach you. Stop watching once it is merged or closed.
-- Ask before you edit .github/workflows/, .claude/settings.json, .gitignore or .env.
+- Ask before you edit .github/workflows/, .claude/settings.json, .claude/hooks/, .gitignore or .env.
 - Workflows use the `pull_request` trigger, never `pull_request_target`, and set `permissions: contents: read` at the top. Grant more only to the job that needs it. This repo is public, so anyone can open a pull request from a fork.
 - Never commit build output, node_modules, logs or data exports.
 - Follow Verifying your work before you call a task done, and report a failure as a failure.

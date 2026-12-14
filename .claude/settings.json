@@ -11,7 +11,32 @@
       "Bash(git push -f *)",
       "Bash(git push * main)"
     ],
-    "ask": ["Edit(.github/workflows/**)"],
+    "ask": ["Edit(.github/workflows/**)", "Edit(.claude/hooks/**)"],
     "disableBypassPermissionsMode": "disable"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session-start.sh",
+            "timeout": 300
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop-checks.sh",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
   }
 }

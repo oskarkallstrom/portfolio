@@ -1,6 +1,6 @@
 # portfolio
 
-A personal portfolio website, built with Astro as a static site. Version 1 has an About page and a CV page with a downloadable PDF, in a light and a dark theme. See [SPEC.md](SPEC.md) for scope and acceptance criteria, [DECISIONS.md](DECISIONS.md) for the decision log, [PLAN.md](PLAN.md) for the delivery plan, [docs/](docs/) for design detail, and [CLAUDE.md](CLAUDE.md) for the rules Claude Code follows in this repo.
+A personal portfolio website, built with Astro as a static site. Version 1 has an About page and a CV page with a downloadable PDF, in a light and a dark theme. See [SPEC.md](SPEC.md) for scope and acceptance criteria, [DECISIONS.md](DECISIONS.md) for the decision log, [PLAN.md](PLAN.md) for the delivery plan, [docs/](docs/) for design detail, [CLAUDE.md](CLAUDE.md) for the rules Claude Code follows in this repo, and [REVIEW.md](REVIEW.md) for the rules its code review follows. In a Claude Code cloud session, two hooks in `.claude/hooks/` install the packages when the session starts and run `npm run lint` and `npm run typecheck` each time Claude tries to finish.
 
 ## Run it on your computer
 
