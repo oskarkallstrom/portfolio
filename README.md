@@ -1,6 +1,6 @@
 # portfolio
 
-A personal portfolio website, built with Astro as a static site. Version 1 has an About page and a CV page with a downloadable PDF, in a light and a dark theme. See [SPEC.md](SPEC.md) for scope and acceptance criteria, [DECISIONS.md](DECISIONS.md) for the decision log, [PLAN.md](PLAN.md) for the delivery plan, [docs/](docs/) for design detail, [CLAUDE.md](CLAUDE.md) for the rules Claude Code follows in this repo, and [REVIEW.md](REVIEW.md) for the rules its code review follows. In a Claude Code cloud session, two hooks in `.claude/hooks/` install the packages when the session starts and run `npm run lint` and `npm run typecheck` each time Claude tries to finish.
+A personal portfolio website, built with Astro as a static site. Version 1 has an About page and a CV page with a downloadable PDF, in a light and a dark theme. See [SPEC.md](SPEC.md) for scope and acceptance criteria, [DECISIONS.md](DECISIONS.md) for the decision log, [PLAN.md](PLAN.md) for the delivery plan, [docs/](docs/) for design detail, [CLAUDE.md](CLAUDE.md) for the rules Claude Code follows in this repo, and [REVIEW.md](REVIEW.md) for the rules its code review follows. Two Claude Code hooks in `.claude/hooks/`: one installs the packages when a cloud session starts; the other runs `npm run lint` and `npm run typecheck` each time Claude tries to finish, in any session where the packages are installed.
 
 ## Run it on your computer
 
@@ -95,6 +95,7 @@ Names only. Values never go in this file, the code or the repo.
 | `CLOUDFLARE_API_TOKEN` | Secret | Lets the deploy workflow upload the site to Cloudflare. Permission: Account, Workers Scripts, Edit, on the one account | GitHub repository secret (Settings, Secrets and variables, Actions). Never on your own computer |
 | `CLOUDFLARE_ACCOUNT_ID` | Setting, not a secret | Which Cloudflare account the deploy workflow uploads to | GitHub repository variable (same page, Variables tab) |
 | `PUBLIC_SITE_URL` | Public setting | The address a build is for, used for canonical links | Set for each build by `.github/workflows/deploy.yml`: the real site's address for `main`, the preview's own address for a pull request. `.env.local` on your own computer |
+| Network access | Setting, not a secret | Lets the SessionStart hook install the packages from registry.npmjs.org in a Claude Code cloud session: "Limited", with "Allow package managers" ticked | The Claude cloud environment's network settings |
 | `CHROME_PATH` | Optional local setting | Path to a Chrome or Chromium binary for the tests, the PDF step, Lighthouse and the map tool's `plot.js`, when Playwright can't install its own browser | Your shell environment; unset in CI |
 
 The only secret is `CLOUDFLARE_API_TOKEN`, and its value lives only in GitHub's secret store. A new secret goes in this table by name, and its value in the platform's secret store.
