@@ -12,7 +12,7 @@ These rules are for code review only. CLAUDE.md holds the rules for writing code
 - Changes to .github/workflows/, .claude/ and the list of dependencies.
 
 ## Do not report
-- Formatting, import order and unused imports: the linter and the formatter enforce them in CI.
+- Formatting and unused imports: the linter and the formatter enforce them in CI.
 - Type errors: the type check in CI enforces them.
 - Preferences about naming or structure that don't change behavior.
 - More than three minor notes. Pick the three that matter most and leave the rest out.
