@@ -40,7 +40,8 @@
 - Never commit to main and never force-push. Work on a branch named claude/<short-topic> and open a pull request.
 - For a step in the delivery plan, use the branch name the plan lists. For any other work, propose a claude/<short-topic> name and ask me before creating it. Use that name even if the session suggests another branch; this is my standing permission to push to it.
 - When you continue work from another chat, keep its branch.
-- When a pull request is merged, or I say it's done, suggest that we continue in a new chat, and give me a ready-to-paste opening message that names the next step, its branch and anything left open. Use the oskar:pr-handover skill if the session has it.
+- When a pull request is merged, or I say it's done, find the next decided step: the first step in the delivery plan that isn't merged. If there is one, suggest that we continue in a new chat, and give me a ready-to-paste opening message that names it, its branch and anything left open. Use the oskar:pr-handover skill if the session has it.
+- If no decided step is left, say "Everything decided is done" and give no opening message. Decided means the plan lists it or I have said yes to it. Anything you would do next is then a suggestion: put it under the heading "Suggestion, not decided" with what it is, why, and what happens if I skip it, and start any opening message for it with that heading. Things left open are a list for later, not a next step.
 - One topic per pull request. Say what changed, why, how you tested it and which acceptance criteria it covers.
 - Watch every pull request you open (subscribe to its activity) without asking, so comments and check results reach you. Stop watching once it is merged or closed.
 - Ask before you edit .github/workflows/, .claude/settings.json, .claude/hooks/, .gitignore or .env.
