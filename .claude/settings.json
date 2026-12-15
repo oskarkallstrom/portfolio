@@ -11,7 +11,13 @@
       "Bash(git push -f *)",
       "Bash(git push * main)"
     ],
-    "ask": ["Edit(.github/workflows/**)", "Edit(.claude/hooks/**)"],
+    "ask": [
+      "Edit(.github/workflows/**)",
+      "Edit(.claude/hooks/**)",
+      "Edit(.claude/settings.json)",
+      "Edit(.gitignore)",
+      "Edit(.env)"
+    ],
     "disableBypassPermissionsMode": "disable"
   },
   "hooks": {
