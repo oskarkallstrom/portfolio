@@ -15,10 +15,11 @@ for tool in eslint prettier astro; do
   [ -x "node_modules/.bin/$tool" ] || exit 0
 done
 # What the working tree holds: the commit, the changes to tracked files, and each untracked file's
-# name and contents. No state when `git rev-parse HEAD` fails, so the checks then run at every stop.
+# name and contents. No state when `git rev-parse HEAD` fails or sha256sum is missing, so the checks
+# then run at every stop. `--` keeps a file name that starts with "-" from being read as an option.
 state=
-if head=$(git rev-parse --verify --quiet HEAD 2>/dev/null); then
-  state=$( { echo "$head"; git diff HEAD; git ls-files --others --exclude-standard -z | xargs -0 -r sha256sum; } 2>/dev/null | git hash-object --stdin )
+if command -v sha256sum >/dev/null && head=$(git rev-parse --verify --quiet HEAD 2>/dev/null); then
+  state=$( { echo "$head"; git diff HEAD; git ls-files --others --exclude-standard -z | xargs -0 -r sha256sum --; } 2>/dev/null | git hash-object --stdin )
 fi
 stamp=node_modules/.stop-checks-ok
 failed_file=node_modules/.stop-checks-failed
@@ -30,8 +31,10 @@ if [ -n "$state" ]; then
     exit 0
   fi
   # Nothing has changed since Claude was let stop after three blocks: that failure was reported.
+  # Once something has changed, that release is over, even if the tree later comes back to that state.
   [ "$(cat "$failed_file" 2>/dev/null)" = "$state" ] && exit 0
 fi
+rm -f "$failed_file"
 run_checks() {
   npm run --silent lint || return 1
   npm run --silent format:check || return 1
