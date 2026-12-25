@@ -107,7 +107,7 @@ experience:
 
 education:
   - degree: "Master of Science in Business & Economics (major: Business Administration; thesis: Marketing; 240 ECTS)"
-    school: "Jönköpings Universitet"
+    school: "Jönköping University"
     location: "Jönköping, Sweden"
     start: "Aug 2014"
     end: "Jun 2019"
@@ -138,6 +138,8 @@ certifications:
     issuer: "Scaled Agile"
   - name: "Professional Scrum Product Owner I (PSPO I)"
     issuer: "Scrum.org"
+  - name: "Claude Certified Associate: Foundations"
+    issuer: "Anthropic"
   - name: "Professional Scrum Master I (PSM I)"
     issuer: "Scrum.org"
   - name: "Learn SQL Course"

@@ -33,4 +33,4 @@ linkedin: "https://www.linkedin.com/in/oskar-kallstrom/"
 github: "https://github.com/oskarkallstrom"
 ---
 
-I’m a Senior Consultant specializing in agile delivery at Capgemini in Stockholm, where I work as Product Owner, Scrum Master and Team Lead on enterprise projects. Before that, I owned Cramo’s e-commerce store across five markets and spent three years at Bannerflow, a Swedish AdTech/MarTech SaaS company, turning customer feedback into product insights. I studied business and economics at Jönköpings Universitet and am certified in SAFe and Scrum.
+I’m a Senior Consultant specializing in agile delivery at Capgemini in Stockholm, where I work as Product Owner, Scrum Master and Team Lead on enterprise projects. Before that, I owned Cramo’s e-commerce store across five markets and spent three years at Bannerflow, a Swedish AdTech/MarTech SaaS company, turning customer feedback into product insights. I studied business and economics at Jönköping University and am certified in SAFe and Scrum.
