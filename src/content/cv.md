@@ -107,7 +107,7 @@ experience:
 
 education:
   - degree: "Master of Science in Business & Economics (major: Business Administration; thesis: Marketing; 240 ECTS)"
-    school: "Jönköpings Universitet"
+    school: "Jönköping University"
     location: "Jönköping, Sweden"
     start: "Aug 2014"
     end: "Jun 2019"
