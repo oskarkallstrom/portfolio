@@ -138,6 +138,8 @@ certifications:
     issuer: "Scaled Agile"
   - name: "Professional Scrum Product Owner I (PSPO I)"
     issuer: "Scrum.org"
+  - name: "Claude Certified Associate: Foundations"
+    issuer: "Anthropic"
   - name: "Professional Scrum Master I (PSM I)"
     issuer: "Scrum.org"
   - name: "Learn SQL Course"
