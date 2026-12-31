@@ -25,7 +25,7 @@
     "@astrojs/check": "^0.9.12",
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "10.0.1",
-    "@lhci/cli": "^0.16.1",
+    "@lhci/cli": "^0.18.0",
     "@playwright/test": "^1.65.2",
     "@types/three": "^0.187.0",
     "astro": "^7.4.14",
